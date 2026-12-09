@@ -39,12 +39,16 @@ struct ConversationPage: View {
                 } else {
                     dynamics(report)
                 }
+                ConversationReactions(store: store, summary: report.reactionSummary, them: them).id("reactions")
                 Columns {
                     WordCount(store: store, scope: scope, them: them)
                 } trailing: {
                     EmojiSection(report: report, limit: 18)
                 }
                 .id("words")
+                if let history = report.history {
+                    PersonHistorySection(history: history, them: them, calendar: store.calendar).id("history")
+                }
             } else {
                 ProgressView().frame(maxWidth: .infinity, minHeight: 300)
             }

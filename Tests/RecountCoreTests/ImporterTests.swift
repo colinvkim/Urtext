@@ -193,6 +193,72 @@ struct ImporterTests {
         #expect(dataset.messages.first { $0.kind == .edit }?.date == Date(timeIntervalSinceReferenceDate: 700000020))
         #expect(dataset.notes.contains(.unrecognizedEvents(2)))
         #expect(dataset.notes.contains(.editedMessages(1)))
+        #expect(dataset.messages.filter { $0.kind != .reaction }.allSatisfy { $0.reaction == nil })
+        // This schema has no emoji column, so the emoji reaction can't say which emoji it was.
+        #expect(dataset.messages.first { $0.id == "emoji" }?.reaction == Reaction(tapback: .emoji(nil), targetID: nil))
+    }
+
+    @Test("Every reaction code keeps its tapback, removal, and target, with part prefixes stripped")
+    func reactionDetail() throws {
+        let fixture = try DatabaseFixture()
+        try fixture.createSchema()
+        try fixture.execute("""
+            ALTER TABLE message ADD COLUMN associated_message_emoji TEXT;
+            INSERT INTO handle (ROWID, id) VALUES (1, 'person@example.com');
+            INSERT INTO chat (ROWID, style, chat_identifier) VALUES (1, 45, 'person@example.com');
+            INSERT INTO chat_handle_join VALUES (1, 1);
+            INSERT INTO message (ROWID, guid, date, is_from_me, handle_id, associated_message_type,
+                                 associated_message_guid, associated_message_emoji) VALUES
+              (1, 'AB12-TARGET', 700000000, 1, 0, 0, NULL, NULL),
+              (2, 'love', 700000001, 0, 1, 2000, 'p:0/AB12-TARGET', NULL),
+              (3, 'like', 700000002, 0, 1, 2001, 'p:12/AB12-TARGET', NULL),
+              (4, 'dislike', 700000003, 0, 1, 2002, 'bp:AB12-TARGET', NULL),
+              (5, 'laugh', 700000004, 0, 1, 2003, 'AB12-TARGET', NULL),
+              (6, 'emphasize', 700000005, 0, 1, 2004, 'p:0/AB12-TARGET', NULL),
+              (7, 'question', 700000006, 0, 1, 2005, 'p:0/AB12-TARGET', NULL),
+              (8, 'emoji', 700000007, 0, 1, 2006, 'p:0/AB12-TARGET', '🫶🏽'),
+              (9, 'sticker', 700000008, 0, 1, 2007, 'p:0/AB12-TARGET', NULL),
+              (10, 'old-sticker', 700000009, 0, 1, 1000, 'p:0/AB12-TARGET', NULL),
+              (11, 'unlove', 700000010, 0, 1, 3000, 'p:0/AB12-TARGET', NULL),
+              (12, 'unlike', 700000011, 0, 1, 3001, 'p:0/AB12-TARGET', NULL),
+              (13, 'undislike', 700000012, 0, 1, 3002, 'p:0/AB12-TARGET', NULL),
+              (14, 'unlaugh', 700000013, 0, 1, 3003, 'p:0/AB12-TARGET', NULL),
+              (15, 'unemphasize', 700000014, 0, 1, 3004, 'p:0/AB12-TARGET', NULL),
+              (16, 'unquestion', 700000015, 0, 1, 3005, 'p:0/AB12-TARGET', NULL),
+              (17, 'unemoji', 700000016, 0, 1, 3006, 'p:0/AB12-TARGET', '🫶🏽'),
+              (18, 'unsticker', 700000017, 0, 1, 3007, 'p:0/AB12-TARGET', NULL),
+              (19, 'untargeted', 700000018, 1, 0, 2000, NULL, NULL);
+            INSERT INTO chat_message_join SELECT 1, ROWID FROM message;
+            """)
+        let dataset = try MessagesImporter().load(from: fixture.url)
+        let target = "ab12-target"
+        let expected: [String: Reaction] = [
+            "love": Reaction(tapback: .loved, targetID: target),
+            "like": Reaction(tapback: .liked, targetID: target),
+            "dislike": Reaction(tapback: .disliked, targetID: target),
+            "laugh": Reaction(tapback: .laughed, targetID: target),
+            "emphasize": Reaction(tapback: .emphasized, targetID: target),
+            "question": Reaction(tapback: .questioned, targetID: target),
+            "emoji": Reaction(tapback: .emoji("🫶🏽"), targetID: target),
+            "sticker": Reaction(tapback: .sticker, targetID: target),
+            "old-sticker": Reaction(tapback: .sticker, targetID: target),
+            "unlove": Reaction(tapback: .loved, isRemoval: true, targetID: target),
+            "unlike": Reaction(tapback: .liked, isRemoval: true, targetID: target),
+            "undislike": Reaction(tapback: .disliked, isRemoval: true, targetID: target),
+            "unlaugh": Reaction(tapback: .laughed, isRemoval: true, targetID: target),
+            "unemphasize": Reaction(tapback: .emphasized, isRemoval: true, targetID: target),
+            "unquestion": Reaction(tapback: .questioned, isRemoval: true, targetID: target),
+            "unemoji": Reaction(tapback: .emoji("🫶🏽"), isRemoval: true, targetID: target),
+            "unsticker": Reaction(tapback: .sticker, isRemoval: true, targetID: target),
+            "untargeted": Reaction(tapback: .loved, targetID: nil)
+        ]
+        let imported = Dictionary(uniqueKeysWithValues: dataset.messages.map { ($0.id, $0) })
+        for (id, reaction) in expected {
+            #expect(imported[id]?.kind == .reaction, "\(id)")
+            #expect(imported[id]?.reaction == reaction, "\(id)")
+        }
+        #expect(imported[target]?.kind == .message)
+        #expect(imported[target]?.reaction == nil)
     }
 
     @Test("Groups count outgoing messages once and never become direct contacts")

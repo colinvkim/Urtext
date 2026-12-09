@@ -1,0 +1,134 @@
+import Foundation
+import Testing
+@testable import RecountCore
+
+@Suite("Reactions")
+struct ReactionTests {
+    private var calendar: Calendar {
+        var value = Calendar(identifier: .gregorian)
+        value.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+        return value
+    }
+    private func date(_ day: Int, _ minute: Int = 0) -> Date {
+        calendar.date(from: DateComponents(year: 2025, month: 3, day: day, hour: 12, minute: minute))!
+    }
+    private var march: DateRange { DateRange(start: date(1).addingTimeInterval(-86_400), end: date(31)) }
+
+    /// Alice and Bob have direct chats. Carol is only in the group.
+    private func engine(_ records: [MessageRecord], hiding hidden: Set<String> = []) -> StatisticsEngine {
+        let people = ["alice", "bob", "carol"].map { Person(id: $0, addresses: ["\($0)@example.com"]) }
+        let conversations = [Conversation(id: "a", participantIDs: ["alice"], isGroup: false),
+                             Conversation(id: "b", participantIDs: ["bob"], isGroup: false),
+                             Conversation(id: "g", participantIDs: ["alice", "bob", "carol"], isGroup: true)]
+        return StatisticsEngine(dataset: MessageDataset(messages: records, people: people, conversations: conversations),
+                                excludedPersonIDs: hidden, calendar: calendar)
+    }
+    private func message(_ id: String, _ date: Date, in chat: String, from sender: String?) -> MessageRecord {
+        MessageRecord(id: id, date: date, conversationID: chat, senderID: sender, isFromMe: sender == nil)
+    }
+    /// A reaction by `sender`, or by me when `sender` is nil.
+    private func reaction(_ id: String, _ date: Date, in chat: String, from sender: String?, _ tapback: Tapback,
+                          on target: String?, removing: Bool = false) -> MessageRecord {
+        MessageRecord(id: id, date: date, conversationID: chat, senderID: sender, isFromMe: sender == nil, kind: .reaction,
+                      reaction: Reaction(tapback: tapback, isRemoval: removing, targetID: target))
+    }
+    private func counts(_ tapbacks: [TapbackCount]) -> [Tapback: Int] {
+        Dictionary(uniqueKeysWithValues: tapbacks.map { ($0.tapback, $0.count) })
+    }
+    private func counts(_ people: [PersonCount]) -> [String: Int] {
+        Dictionary(uniqueKeysWithValues: people.map { ($0.personID, $0.count) })
+    }
+
+    @Test("A removal cancels the earlier add only with the same sender, target, and tapback")
+    func removalCancelsMatchingAdd() {
+        let records = [message("mine", date(2), in: "a", from: nil),
+                       message("theirs", date(2, 1), in: "a", from: "alice"),
+                       reaction("love", date(2, 2), in: "a", from: "alice", .loved, on: "mine"),
+                       reaction("unlove", date(2, 3), in: "a", from: "alice", .loved, on: "mine", removing: true),
+                       reaction("like", date(2, 4), in: "a", from: "alice", .liked, on: "mine"),
+                       reaction("unlaugh", date(2, 5), in: "a", from: "alice", .laughed, on: "mine", removing: true),
+                       reaction("my-like", date(2, 6), in: "a", from: nil, .liked, on: "theirs"),
+                       reaction("their-unlike-of-mine", date(2, 7), in: "a", from: "alice", .liked, on: "theirs", removing: true),
+                       reaction("fire", date(2, 8), in: "a", from: nil, .emoji("🔥"), on: "theirs"),
+                       reaction("un-heart-eyes", date(2, 9), in: "a", from: nil, .emoji("😍"), on: "theirs", removing: true)]
+        let summary = engine(records).report(for: .person("alice"), in: march).reactionSummary
+        #expect(counts(summary.theirs) == [.liked: 1])
+        #expect(counts(summary.mine) == [.liked: 1, .emoji("🔥"): 1])
+    }
+
+    @Test("A removal with no earlier add counts nothing, and a reaction added again after removal counts once")
+    func unmatchedRemovalCountsNothing() {
+        let records = [message("mine", date(2), in: "a", from: nil),
+                       reaction("unlove-first", date(2, 1), in: "a", from: "alice", .loved, on: "mine", removing: true),
+                       reaction("love", date(2, 2), in: "a", from: "alice", .loved, on: "mine"),
+                       reaction("love-again", date(2, 3), in: "a", from: "alice", .loved, on: "mine"),
+                       reaction("unsticker", date(2, 4), in: "a", from: "alice", .sticker, on: nil, removing: true)]
+        let summary = engine(records).report(for: .person("alice"), in: march).reactionSummary
+        #expect(counts(summary.theirs) == [.loved: 1])
+        #expect(summary.mine.isEmpty)
+    }
+
+    @Test("Reactions to my messages and my reactions to theirs land on separate lists, groups included")
+    func reactionsToMeAndFromMe() {
+        let records = [message("to-alice", date(3), in: "a", from: nil),
+                       message("from-alice", date(3, 1), in: "a", from: "alice"),
+                       message("to-group", date(3, 2), in: "g", from: nil),
+                       message("from-bob", date(3, 3), in: "g", from: "bob"),
+                       message("from-carol", date(3, 4), in: "g", from: "carol"),
+                       reaction("alice-loves-mine", date(3, 5), in: "a", from: "alice", .loved, on: "to-alice"),
+                       reaction("alice-laughs-at-mine", date(3, 6), in: "g", from: "alice", .laughed, on: "to-group"),
+                       reaction("bob-loves-mine", date(3, 7), in: "g", from: "bob", .loved, on: "to-group"),
+                       reaction("carol-loves-mine", date(3, 8), in: "g", from: "carol", .loved, on: "to-group"),
+                       reaction("alice-on-bob", date(3, 9), in: "g", from: "alice", .liked, on: "from-bob"),
+                       reaction("i-like-alice", date(3, 10), in: "a", from: nil, .liked, on: "from-alice"),
+                       reaction("i-laugh-at-bob", date(3, 11), in: "g", from: nil, .laughed, on: "from-bob"),
+                       reaction("i-laugh-at-carol", date(3, 12), in: "g", from: nil, .laughed, on: "from-carol"),
+                       reaction("i-love-mine", date(3, 13), in: "g", from: nil, .loved, on: "to-group"),
+                       reaction("unknown-target", date(3, 14), in: "g", from: nil, .loved, on: "not-imported")]
+        let summary = engine(records).report(in: march).reactionSummary
+        // Carol has no direct chat, so she isn't listed, though her reactions still count.
+        #expect(summary.reactingToMe == [PersonCount(personID: "alice", count: 2), PersonCount(personID: "bob", count: 1)])
+        #expect(summary.reactedToByMe == [PersonCount(personID: "alice", count: 1), PersonCount(personID: "bob", count: 1)])
+        // Ties follow the order Messages shows tapbacks in.
+        #expect(summary.mine == [TapbackCount(tapback: .loved, count: 2), TapbackCount(tapback: .laughed, count: 2),
+                                 TapbackCount(tapback: .liked, count: 1)])
+        #expect(counts(summary.theirs) == [.loved: 3, .laughed: 1, .liked: 1])
+        #expect(summary.reactors.isEmpty)
+
+        let group = engine(records).report(for: .group("g"), in: march).reactionSummary
+        #expect(group.reactors.map(\.count) == [4, 2, 1, 1])
+        #expect(group.reactors.first?.isMe == true)
+        #expect(group.reactingToMe.isEmpty && group.reactedToByMe.isEmpty)
+
+        let alice = engine(records).report(for: .person("alice"), in: march).reactionSummary
+        #expect(counts(alice.mine) == [.liked: 1])
+        #expect(counts(alice.theirs) == [.loved: 1])
+    }
+
+    @Test("Only reactions dated inside the range count, and a removal after the range still cancels")
+    func rangeLimitsReactions() {
+        let records = [message("mine", date(1), in: "a", from: nil),
+                       reaction("before", date(1, 1).addingTimeInterval(-40 * 86_400), in: "a", from: "alice", .liked, on: "mine"),
+                       reaction("inside", date(2), in: "a", from: "alice", .loved, on: "mine"),
+                       reaction("removed-later", date(3), in: "a", from: "alice", .laughed, on: "mine"),
+                       reaction("removal", date(3).addingTimeInterval(40 * 86_400), in: "a", from: "alice", .laughed,
+                                on: "mine", removing: true)]
+        let summary = engine(records).report(in: march).reactionSummary
+        #expect(counts(summary.theirs) == [.loved: 1])
+        #expect(summary.reactingToMe == [PersonCount(personID: "alice", count: 1)])
+    }
+
+    @Test("Hiding a person drops their direct reactions and keeps them off the lists")
+    func hiddenPeopleAreExcluded() {
+        let records = [message("to-alice", date(4), in: "a", from: nil),
+                       message("to-group", date(4, 1), in: "g", from: nil),
+                       reaction("direct", date(4, 2), in: "a", from: "alice", .loved, on: "to-alice"),
+                       reaction("in-group", date(4, 3), in: "g", from: "alice", .liked, on: "to-group"),
+                       reaction("bob-in-group", date(4, 4), in: "g", from: "bob", .liked, on: "to-group")]
+        let hidden = engine(records, hiding: ["alice"])
+        let summary = hidden.report(in: march).reactionSummary
+        #expect(summary.reactingToMe == [PersonCount(personID: "bob", count: 1)])
+        #expect(counts(summary.theirs) == [.liked: 2])
+        #expect(hidden.report(for: .person("alice"), in: march).reactionSummary.isEmpty)
+    }
+}

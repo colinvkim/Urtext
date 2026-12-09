@@ -72,6 +72,10 @@ public struct StatisticsEngine: Sendable {
     private let firstDatasetMessage: Date?
     private let importedThrough: Date
     private let emojiAnalysisEnabled: Bool
+    /// Reactions that still stand, by record ID.
+    private let standingReactions: [String: StandingReaction]
+    /// People with an included direct conversation.
+    private let directPeople: Set<String>
 
     public init(dataset: MessageDataset, excludedPersonIDs: Set<String> = [],
                 excludedConversationIDs: Set<String> = [], calendar: Calendar = .current) {
@@ -96,6 +100,8 @@ public struct StatisticsEngine: Sendable {
         }
         self.firstDatasetMessage = first
         self.messages = kept.sorted { $0.date == $1.date ? $0.id < $1.id : $0.date < $1.date }
+        self.standingReactions = Self.standingReactions(in: messages)
+        self.directPeople = Set(included.compactMap { conversations[$0]?.personID })
     }
 
     /// Uses the same canonical records, exclusions, scope, and dates as the statistics.
@@ -115,6 +121,7 @@ public struct StatisticsEngine: Sendable {
         var sessions = SessionTracker()
         var total = 0, sent = 0, reactions = 0, systemEvents = 0, edits = 0, directCount = 0, allDirectCount = 0
         var emojis = EmojiTally()
+        var tapbacks = ReactionTally()
         var senders: [String: Int] = [:]
         var people: [String: PersonTally] = [:]
         var groupTotals: [String: Int] = [:]
@@ -125,7 +132,10 @@ public struct StatisticsEngine: Sendable {
             if message.kind == .message && !conversation.isGroup { allDirectCount += 1 }
             guard covers(conversation.id) else { continue }
             switch message.kind {
-            case .reaction: reactions += 1; continue
+            case .reaction:
+                reactions += 1
+                if let standing = standingReactions[message.id] { tapbacks.add(standing, by: Self.author(of: message)) }
+                continue
             case .system: systemEvents += 1; continue
             case .edit: edits += 1; continue
             case .message: break
@@ -137,9 +147,7 @@ public struct StatisticsEngine: Sendable {
             punchcard[hours.cell(of: message.date, calendar: calendar)] += 1
             let replyTime = sessions.add(message, isDirect: !conversation.isGroup)
             if emojiAnalysisEnabled { emojis.add(message) }
-            if case .group = scope {
-                senders[message.isFromMe ? Self.meID : (message.senderID ?? Self.unknownID), default: 0] += 1
-            }
+            if case .group = scope { senders[Self.author(of: message), default: 0] += 1 }
             guard isOverview else { continue }
             if conversation.isGroup {
                 groupTotals[conversation.id, default: 0] += 1
@@ -181,8 +189,69 @@ public struct StatisticsEngine: Sendable {
             participants: participants(scope: scope, senders: senders), dynamics: dynamics,
             highlights: highlights(daily: daily, monthly: monthly, days: days, people: knownPeople, groupTotals: groupTotals),
             topContactsByMonth: isOverview ? monthlyLeaders(months: months.starts, contacts: monthlyContacts) : [],
-            emojiAnalysisEnabled: emojiAnalysisEnabled, emojis: emojis.ranked, emojiAnalyzedMessages: emojis.analyzedMessages
+            emojiAnalysisEnabled: emojiAnalysisEnabled, emojis: emojis.ranked, emojiAnalyzedMessages: emojis.analyzedMessages,
+            reactionSummary: tapbacks.summary(for: scope, directPeople: directPeople),
+            history: { if case .person(let id) = scope { history(for: id) } else { nil } }(),
+            drifted: isOverview ? driftedPeople() : []
         )
+    }
+
+    /// People you texted often who have gone quiet, as of the import and whatever dates are selected.
+    /// The most earlier messages first, at most `DriftedPerson.limit`.
+    public func driftedPeople() -> [DriftedPerson] {
+        let recentStart = calendar.date(byAdding: .day, value: -DriftedPerson.recentDays, to: importedThrough)!
+        let earlierStart = calendar.date(byAdding: .month, value: -DriftedPerson.earlierMonths, to: recentStart)!
+        let earlierDays = calendar.dateComponents([.day], from: earlierStart, to: recentStart).day!
+        var tallies: [String: (earlier: Int, recent: Int, last: Date)] = [:]
+        for message in messages[indices(of: DateRange(start: earlierStart, end: importedThrough))] where message.kind == .message {
+            guard let personID = conversationsByID[message.conversationID]?.personID, peopleByID[personID] != nil else { continue }
+            var tally = tallies[personID] ?? (0, 0, message.date)
+            if message.date < recentStart { tally.earlier += 1 } else { tally.recent += 1 }
+            tally.last = message.date
+            tallies[personID] = tally
+        }
+        return tallies.compactMap { id, tally -> DriftedPerson? in
+            // recent < earlier × recentDays ÷ earlierDays ÷ paceDivisor, kept in whole numbers.
+            guard tally.earlier >= DriftedPerson.minimumEarlierMessages,
+                  tally.recent * DriftedPerson.paceDivisor * earlierDays < tally.earlier * DriftedPerson.recentDays
+            else { return nil }
+            return DriftedPerson(personID: id, earlierCount: tally.earlier, recentCount: tally.recent, lastMessage: tally.last)
+        }
+        .sorted { $0.earlierCount == $1.earlierCount ? $0.personID < $1.personID : $0.earlierCount > $1.earlierCount }
+        .prefix(DriftedPerson.limit).map { $0 }
+    }
+
+    /// Every direct message with a person, whatever dates are selected. Nil without any.
+    /// Each year starts fresh sessions, so its numbers match a report for that year's dates.
+    public func history(for personID: String) -> PersonHistory? {
+        let covers = coverage(of: .person(personID))
+        let direct = messages.filter { $0.kind == .message && covers($0.conversationID) }
+        guard let first = direct.first, let last = direct.last else { return nil }
+        var months: [DateBucket] = []
+        var monthStart = calendar.dateInterval(of: .month, for: first.date)!.start
+        while monthStart <= last.date || monthStart < importedThrough {
+            months.append(DateBucket(date: monthStart))
+            monthStart = calendar.dateInterval(of: .month, for: monthStart)!.end
+        }
+        var month = 0
+        var years: [YearTrend] = []
+        var year = calendar.dateInterval(of: .year, for: first.date)!
+        var sessions = SessionTracker()
+        func endYear() {
+            if let trend = YearTrend(year: year.start, sessions: sessions) { years.append(trend) }
+        }
+        for message in direct {
+            while month + 1 < months.count && message.date >= months[month + 1].date { month += 1 }
+            if message.isFromMe { months[month].sent += 1 } else { months[month].received += 1 }
+            if message.date >= year.end {
+                endYear()
+                year = calendar.dateInterval(of: .year, for: message.date)!
+                sessions = SessionTracker()
+            }
+            _ = sessions.add(message, isDirect: true)
+        }
+        endYear()
+        return PersonHistory(firstMessage: first.date, months: months, years: years)
     }
 
     public func people(in range: DateRange) -> [PersonStatistics] {
@@ -205,8 +274,40 @@ public struct StatisticsEngine: Sendable {
 
     // MARK: - Scope and dates
 
-    private static let meID = "__recount_me__"
+    fileprivate static let meID = "__recount_me__"
     private static let unknownID = "__recount_unknown__"
+
+    /// Who wrote a record: me, a person ID, or the unknown-sender placeholder.
+    private static func author(of message: MessageRecord) -> String {
+        message.isFromMe ? meID : message.senderID ?? unknownID
+    }
+
+    /// Records arrive in date order. A removal cancels the standing reaction with the same sender,
+    /// target, and tapback, and a repeat of a standing reaction adds nothing. A removal with no
+    /// target cancels nothing, and a reaction with no target always stands.
+    private static func standingReactions(in messages: [MessageRecord]) -> [String: StandingReaction] {
+        struct Key: Hashable { var sender: String; var target: String; var tapback: Tapback }
+        var open: [Key: String] = [:]
+        var standing: [String: Reaction] = [:]
+        for message in messages {
+            guard let reaction = message.reaction else { continue }
+            guard let target = reaction.targetID else {
+                if !reaction.isRemoval { standing[message.id] = reaction }
+                continue
+            }
+            let key = Key(sender: author(of: message), target: target, tapback: reaction.tapback)
+            if reaction.isRemoval {
+                if let add = open.removeValue(forKey: key) { standing[add] = nil }
+            } else if open[key] == nil {
+                open[key] = message.id
+                standing[message.id] = reaction
+            }
+        }
+        let targets = Set(standing.values.compactMap(\.targetID))
+        var authors: [String: String] = [:]
+        for message in messages where targets.contains(message.id) { authors[message.id] = author(of: message) }
+        return standing.mapValues { StandingReaction(tapback: $0.tapback, targetAuthor: $0.targetID.flatMap { authors[$0] }) }
+    }
 
     /// Whether a conversation ID belongs to the scope.
     private func coverage(of scope: StatisticsScope) -> (String) -> Bool {
@@ -473,6 +574,79 @@ private struct EmojiTally {
 
     var ranked: [EmojiStatistics] {
         counts.values.sorted { $0.total == $1.total ? $0.emoji < $1.emoji : $0.total > $1.total }
+    }
+}
+
+/// A reaction that still stands. `targetAuthor` wrote the message it answers: me, a person ID,
+/// or nil when that message wasn't imported.
+private struct StandingReaction {
+    var tapback: Tapback
+    var targetAuthor: String?
+}
+
+/// Standing reactions by tapback, by sender, and by whose message they answer.
+private struct ReactionTally {
+    private var mine: [Tapback: Int] = [:]
+    private var theirs: [Tapback: Int] = [:]
+    private var bySender: [String: Int] = [:]
+    /// Reactions to my messages, by sender.
+    private var toMe: [String: Int] = [:]
+    /// My reactions, by the author of the message.
+    private var fromMe: [String: Int] = [:]
+
+    mutating func add(_ reaction: StandingReaction, by sender: String) {
+        let isMine = sender == StatisticsEngine.meID
+        if isMine { mine[reaction.tapback, default: 0] += 1 } else { theirs[reaction.tapback, default: 0] += 1 }
+        bySender[sender, default: 0] += 1
+        guard let author = reaction.targetAuthor else { return }
+        if isMine && author != StatisticsEngine.meID { fromMe[author, default: 0] += 1 }
+        if !isMine && author == StatisticsEngine.meID { toMe[sender, default: 0] += 1 }
+    }
+
+    /// People lists appear in the overview and list only people with direct messages. Reactors appear in a group.
+    func summary(for scope: StatisticsScope, directPeople: Set<String>) -> ReactionSummary {
+        func tapbacks(_ counts: [Tapback: Int]) -> [TapbackCount] {
+            counts.map { TapbackCount(tapback: $0.key, count: $0.value) }
+                .sorted { $0.count == $1.count ? $0.tapback.order < $1.tapback.order : $0.count > $1.count }
+        }
+        func people(_ counts: [String: Int]) -> [PersonCount] {
+            guard scope == .all else { return [] }
+            return counts.filter { directPeople.contains($0.key) }.map { PersonCount(personID: $0.key, count: $0.value) }
+                .sorted { $0.count == $1.count ? $0.personID < $1.personID : $0.count > $1.count }
+        }
+        var reactors: [ParticipantStatistics] = []
+        if case .group = scope {
+            reactors = bySender.map { ParticipantStatistics(id: $0.key, count: $0.value, isMe: $0.key == StatisticsEngine.meID) }
+                .sorted { $0.count == $1.count ? $0.id < $1.id : $0.count > $1.count }
+        }
+        return ReactionSummary(mine: tapbacks(mine), theirs: tapbacks(theirs),
+                               reactingToMe: people(toMe), reactedToByMe: people(fromMe), reactors: reactors)
+    }
+}
+
+private extension YearTrend {
+    /// Nil when either side replied fewer than `minimumReplies` times.
+    init?(year: Date, sessions: SessionTracker) {
+        guard let mine = ReplyTime(sessions.myReplyTimes), let theirs = ReplyTime(sessions.theirReplyTimes),
+              min(mine.samples, theirs.samples) >= Self.minimumReplies else { return nil }
+        self.init(year: year, startedByMe: sessions.startedByMe, startedByThem: sessions.startedByOthers,
+                  myReplies: mine, theirReplies: theirs)
+    }
+}
+
+private extension Tapback {
+    /// Classic tapbacks in the order Messages shows them, then emoji by their text, then stickers.
+    var order: (Int, String) {
+        switch self {
+        case .loved: (0, "")
+        case .liked: (1, "")
+        case .disliked: (2, "")
+        case .laughed: (3, "")
+        case .emphasized: (4, "")
+        case .questioned: (5, "")
+        case .emoji(let emoji): (6, emoji ?? "")
+        case .sticker: (7, "")
+        }
     }
 }
 

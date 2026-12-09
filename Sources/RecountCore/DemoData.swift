@@ -32,6 +32,10 @@ public enum DemoData {
         let otherEmojiCounts = [["❤️": 1], ["🙌": 1, "🎉": 1], ["👍🏽": 1], ["👩🏽‍💻": 1]]
         let distinctHours = Set(hours)
         var hourStarts: [Int: Date] = [:]
+        let myTapbacks: [Tapback] = [.loved, .loved, .loved, .loved, .liked, .liked, .liked, .laughed, .laughed,
+                                     .emphasized, .emoji("🔥"), .questioned]
+        let theirTapbacks: [Tapback] = [.laughed, .laughed, .laughed, .loved, .loved, .loved, .liked, .liked,
+                                        .emphasized, .emoji("🥹"), .emoji("🙏"), .disliked]
         func append(day: Date, conversation: Conversation, count: Int, fromMeRate: Int) {
             for _ in 0..<count {
                 let hour = hours[random.next(hours.count)]
@@ -49,13 +53,30 @@ public enum DemoData {
                 case 2...5: otherEmojiCounts[sequence % 13 - 2]
                 default: [:]
                 }
-                records.append(MessageRecord(id: "demo-\(sequence)", date: date, conversationID: conversation.id,
+                let id = "demo-\(sequence)"
+                records.append(MessageRecord(id: id, date: date, conversationID: conversation.id,
                                              senderID: sender, isFromMe: fromMe, emojiCounts: emojiCounts))
                 let event = random.next(120)
                 if event < 8 {
+                    // Someone else reacts a few minutes later: me to their message, or anyone to mine.
+                    // In a group, others react to each other too. Now and then a reaction is taken back.
+                    let others = conversation.participantIDs.filter { $0 != sender }
+                    let reactor = fromMe || (conversation.isGroup && sequence % 2 == 1 && !others.isEmpty)
+                        ? others[sequence % others.count] : nil
+                    // Halve the sequence first: in a group, its parity already picked who reacts.
+                    let tapback = reactor == nil ? myTapbacks[sequence / 2 % myTapbacks.count]
+                        : theirTapbacks[sequence / 2 % theirTapbacks.count]
+                    let reacted = min(date.addingTimeInterval(Double(60 + sequence % 900)), now)
                     sequence += 1
-                    records.append(MessageRecord(id: "demo-\(sequence)", date: date, conversationID: conversation.id,
-                                                 senderID: sender, isFromMe: fromMe, kind: .reaction))
+                    records.append(MessageRecord(id: "demo-\(sequence)", date: reacted, conversationID: conversation.id,
+                                                 senderID: reactor, isFromMe: reactor == nil, kind: .reaction,
+                                                 reaction: Reaction(tapback: tapback, targetID: id)))
+                    if sequence % 11 == 0 {
+                        sequence += 1
+                        records.append(MessageRecord(id: "demo-\(sequence)", date: min(reacted.addingTimeInterval(20), now),
+                                                     conversationID: conversation.id, senderID: reactor, isFromMe: reactor == nil,
+                                                     kind: .reaction, reaction: Reaction(tapback: tapback, isRemoval: true, targetID: id)))
+                    }
                 } else if event == 8 {
                     sequence += 1
                     records.append(MessageRecord(id: "demo-\(sequence)", date: date, conversationID: conversation.id,
@@ -114,6 +135,19 @@ public enum DemoData {
             day = calendar.date(byAdding: .day, value: 1, to: day)!
             dayIndex += 1
         }
+        // Maya and Alex go back two more years, when you started more of the conversations.
+        hourStarts.removeAll()
+        var earlier = calendar.date(byAdding: .year, value: -2, to: start)!
+        while earlier < start {
+            if Task.isCancelled { return .empty }
+            for (index, conversation) in direct.prefix(2).enumerated() where random.next(100) < 70 {
+                append(day: earlier, conversation: conversation, count: [6, 4][index] + random.next(8), fromMeRate: 62)
+            }
+            earlier = calendar.date(byAdding: .day, value: 1, to: earlier)!
+        }
+        // Leo stopped writing about four months ago.
+        let stopped = calendar.date(byAdding: .month, value: -4, to: end)!
+        records.removeAll { $0.conversationID == direct[9].id && $0.date >= stopped }
         // Maya texts from her phone on weekends, so Messages has her under two handles.
         let mayaPhone = Person(id: "demo-phone-0", addresses: [Self.mayaPhone], displayName: people[0].displayName)
         let mayaPhoneChat = Conversation(id: "direct-\(mayaPhone.id)", participantIDs: [mayaPhone.id], isGroup: false)

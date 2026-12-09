@@ -22,11 +22,13 @@ struct OverviewPage: View {
                         MoversSection(store: store, movers: movers)
                     }
                 }
+                if !report.drifted.isEmpty { DriftedSection(store: store, people: report.drifted).id("drifted") }
                 ReportSection(title: "When you text") {
                     Punchcard(cells: report.punchcard, calendar: store.calendar)
                 }
                 .id("punchcard")
                 MonthlyLeaders(store: store, months: report.topContactsByMonth)
+                ReactionsCard(store: store, summary: report.reactionSummary).id("reactions")
                 EmojiSection(report: report)
             } else {
                 ProgressView().frame(maxWidth: .infinity, minHeight: 300)
@@ -197,6 +199,43 @@ private struct MoversSection: View {
                 .help("\(mover.previous.formatted()) then, \(mover.current.formatted()) now")
             }
         }
+    }
+}
+
+/// People you used to text often who have gone quiet, measured at the import.
+private struct DriftedSection: View {
+    let store: AppStore
+    let people: [DriftedPerson]
+
+    var body: some View {
+        let asOf = store.dataset.map { DateLabels.day($0.importedAt, calendar: store.calendar, includeYear: true) }
+        ReportSection(title: "Drifted apart", subtitle: asOf.map { "As of \($0), whatever period is selected" }) {
+            VStack(spacing: 4) {
+                ForEach(people) { row($0) }
+            }
+        }
+    }
+
+    private func row(_ drifted: DriftedPerson) -> some View {
+        let name = store.person(drifted.personID)?.name ?? "Unknown sender"
+        return Button { store.open(.person(drifted.personID)) } label: {
+            HStack(spacing: 12) {
+                Avatar(name: name, size: 32, photo: store.contactPhoto(for: drifted.personID))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(name).lineLimit(1)
+                    Text("Last message \(drifted.lastMessage, format: .relative(presentation: .named))")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Text("Used to be \(drifted.earlierMonthlyAverage.formatted(.number.precision(.fractionLength(0)))) a month")
+                    .monospacedDigit().foregroundStyle(.secondary)
+            }
+            .padding(.vertical, 4)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .help("\(plural(drifted.earlierCount, "message")) in the year before the last \(DriftedPerson.recentDays) days, \(drifted.recentCount.formatted()) since")
+        .accessibilityLabel(name)
     }
 }
 

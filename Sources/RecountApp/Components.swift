@@ -208,7 +208,6 @@ struct ActivityChart: View {
     let report: StatisticsReport
     let calendar: Calendar
     @State private var showsCalendar = false
-    @State private var selectedDate: Date?
 
     private var unit: Calendar.Component {
         switch report.activityGranularity { case .day: .day; case .week: .weekOfYear; case .month: .month }
@@ -234,17 +233,45 @@ struct ActivityChart: View {
             if showsCalendar {
                 CalendarHeatmap(days: report.dailyActivity, calendar: calendar)
             } else {
-                chart.frame(height: 200)
+                SentReceivedBars(buckets: report.activity, unit: unit, calendar: calendar,
+                                 labelsEveryMonth: labelsEveryMonth, label: bucketLabel)
+                    .frame(height: 200)
+                    .accessibilityLabel(title)
+                    .accessibilityValue("\(report.sent.formatted()) sent, \(report.received.formatted()) received")
             }
         }
     }
 
-    private var chart: some View {
+    /// Weekly bars over a year or less have room for every month's name.
+    private var labelsEveryMonth: Bool {
+        guard report.activityGranularity == .week, let first = report.activity.first?.date,
+              let last = report.activity.last?.date else { return false }
+        return last.timeIntervalSince(first) < 400 * 86_400
+    }
+
+    private func bucketLabel(_ date: Date) -> String {
+        let dates = [report.dailyActivity.first?.date, report.dailyActivity.last?.date].compactMap { $0 }
+        return DateLabels.bucket(date, granularity: report.activityGranularity, calendar: calendar,
+                                 includeYear: DateLabels.spansYears(dates, calendar: calendar))
+    }
+}
+
+/// Sent and received messages as stacked bars in the accent color, with a callout for the hovered bar.
+struct SentReceivedBars: View {
+    let buckets: [DateBucket]
+    let unit: Calendar.Component
+    let calendar: Calendar
+    var labelsEveryMonth = false
+    /// Names the hovered bar's period.
+    let label: (Date) -> String
+    @State private var selectedDate: Date?
+
+    var body: some View {
         let selected = selectedDate.flatMap { date in
-            report.activity.first { calendar.isDate($0.date, equalTo: date, toGranularity: unit) }
+            buckets.first { calendar.isDate($0.date, equalTo: date, toGranularity: unit) }
         }
-        return Chart {
-            ForEach(report.activity) { bucket in
+        Chart {
+            ForEach(buckets) { bucket in
                 BarMark(x: .value("Date", bucket.date, unit: unit), y: .value("Messages", bucket.sent))
                     .foregroundStyle(by: .value("Direction", "Sent"))
                 BarMark(x: .value("Date", bucket.date, unit: unit), y: .value("Messages", bucket.received))
@@ -254,7 +281,7 @@ struct ActivityChart: View {
                 RuleMark(x: .value("Date", selected.date, unit: unit))
                     .foregroundStyle(.secondary.opacity(0.3))
                     .annotation(position: .top, overflowResolution: .init(x: .fit, y: .disabled)) {
-                        ChartCallout(title: bucketLabel(selected.date),
+                        ChartCallout(title: label(selected.date),
                                      lines: ["\(selected.count.formatted()) messages",
                                              "\(selected.sent.formatted()) sent, \(selected.received.formatted()) received"])
                     }
@@ -277,21 +304,6 @@ struct ActivityChart: View {
         .chartXSelection(value: $selectedDate)
         .environment(\.calendar, calendar)
         .environment(\.timeZone, calendar.timeZone)
-        .accessibilityLabel(title)
-        .accessibilityValue("\(report.sent.formatted()) sent, \(report.received.formatted()) received")
-    }
-
-    /// Weekly bars over a year or less have room for every month's name.
-    private var labelsEveryMonth: Bool {
-        guard report.activityGranularity == .week, let first = report.activity.first?.date,
-              let last = report.activity.last?.date else { return false }
-        return last.timeIntervalSince(first) < 400 * 86_400
-    }
-
-    private func bucketLabel(_ date: Date) -> String {
-        let dates = [report.dailyActivity.first?.date, report.dailyActivity.last?.date].compactMap { $0 }
-        return DateLabels.bucket(date, granularity: report.activityGranularity, calendar: calendar,
-                                 includeYear: DateLabels.spansYears(dates, calendar: calendar))
     }
 }
 

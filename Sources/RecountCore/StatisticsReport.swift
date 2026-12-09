@@ -31,6 +31,11 @@ public struct StatisticsReport: Sendable {
     public var emojis: [EmojiStatistics]
     /// Actual messages with readable, analyzed text, including messages that contain no emojis.
     public var emojiAnalyzedMessages: Int
+    public var reactionSummary: ReactionSummary
+    /// A person's whole history, whatever the range. Person scope only, and nil without direct messages.
+    public var history: PersonHistory?
+    /// People who went quiet, as of the import and whatever the range. Overview only.
+    public var drifted: [DriftedPerson]
 
     public var received: Int { total - sent }
     public var groupCount: Int { total - directCount }
@@ -146,6 +151,87 @@ public struct EmojiStatistics: Identifiable, Sendable, Hashable {
     public var received: Int
     public var total: Int { sent + received }
     public var id: String { emoji }
+}
+
+/// Reactions dated inside the range that still stand. A reaction removed later never counts.
+public struct ReactionSummary: Sendable {
+    /// The tapbacks I used, most used first.
+    public var mine: [TapbackCount]
+    /// The tapbacks everyone else used, most used first.
+    public var theirs: [TapbackCount]
+    /// Overview only: people who reacted to my messages in any conversation, most first.
+    /// Only people with direct messages in the statistics appear.
+    public var reactingToMe: [PersonCount]
+    /// Overview only: people whose messages I reacted to in any conversation, most first.
+    /// Only people with direct messages in the statistics appear.
+    public var reactedToByMe: [PersonCount]
+    /// Group only: everyone who reacted in the group, me included, most first.
+    public var reactors: [ParticipantStatistics]
+
+    public var isEmpty: Bool { mine.isEmpty && theirs.isEmpty }
+}
+
+public struct TapbackCount: Identifiable, Sendable, Hashable {
+    public var tapback: Tapback
+    public var count: Int
+    public var id: Tapback { tapback }
+}
+
+public struct PersonCount: Identifiable, Sendable, Hashable {
+    public var personID: String
+    public var count: Int
+    public var id: String { personID }
+}
+
+/// Every direct message with one person, whatever dates are selected.
+public struct PersonHistory: Sendable, Hashable {
+    public var firstMessage: Date
+    /// One bucket per calendar month from the first message through the import, empty months included.
+    public var months: [DateBucket]
+    /// Calendar years in which each side replied at least `YearTrend.minimumReplies` times, oldest first.
+    public var years: [YearTrend]
+}
+
+/// Who started conversations in one calendar year, and how fast each side replied. These are the
+/// same numbers `ConversationDynamics` gives for that year's dates.
+public struct YearTrend: Identifiable, Sendable, Hashable {
+    /// A year appears only when each side replied at least this many times in it.
+    public static let minimumReplies = 10
+
+    /// The start of the year.
+    public var year: Date
+    public var startedByMe: Int
+    public var startedByThem: Int
+    public var myReplies: ReplyTime
+    public var theirReplies: ReplyTime
+    public var id: Date { year }
+    /// The fraction of conversations I started.
+    public var startShare: Double { Double(startedByMe) / Double(max(startedByMe + startedByThem, 1)) }
+}
+
+/// Someone you used to text often who has gone quiet. Their direct messages in the last
+/// `recentDays` before the import fell below a tenth of their pace in the `earlierMonths` before that.
+public struct DriftedPerson: Identifiable, Sendable, Hashable {
+    /// The recent window ends with the day of the import.
+    public static let recentDays = 90
+    /// The earlier window ends where the recent window starts.
+    public static let earlierMonths = 12
+    /// The fewest direct messages in the earlier window that count as texting often.
+    public static let minimumEarlierMessages = 200
+    /// The recent count must fall below the earlier window's pace for `recentDays`, divided by this.
+    public static let paceDivisor = 10
+    /// The most people listed.
+    public static let limit = 5
+
+    public var personID: String
+    /// Direct messages in the earlier window.
+    public var earlierCount: Int
+    /// Direct messages in the recent window.
+    public var recentCount: Int
+    /// The latest direct message before the end of the import day.
+    public var lastMessage: Date
+    public var id: String { personID }
+    public var earlierMonthlyAverage: Double { Double(earlierCount) / Double(Self.earlierMonths) }
 }
 
 public struct MonthlyTopContact: Identifiable, Sendable {

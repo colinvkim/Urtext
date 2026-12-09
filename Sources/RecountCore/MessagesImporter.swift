@@ -135,8 +135,10 @@ public struct MessagesImporter: Sendable {
         // Attachment-only and multipart bubbles use the same single message identifier.
         let metadata = ["guid", "date", "is_from_me", "handle_id", "associated_message_type",
                         "item_type", "group_action_type", "date_edited", "is_system_message", "is_service_message",
-                        "balloon_bundle_id", "associated_message_guid", "is_sent", "date_delivered"]
+                        "balloon_bundle_id", "associated_message_guid", "is_sent", "date_delivered",
+                        "associated_message_emoji"]
         var fields = ["m.ROWID"] + metadata.map { column($0, in: messageColumns, prefix: "m.") } + ["j.chat_id"]
+        let chatColumn = Int32(metadata.count + 1)
         if analyzeEmojis {
             fields += [column("text", in: messageColumns, prefix: "m."), column("attributedBody", in: messageColumns, prefix: "m.")]
         }
@@ -211,7 +213,8 @@ public struct MessagesImporter: Sendable {
                 messageIndexes[id] = records.count
                 records.append(MessageRecord(id: id, date: date, conversationID: conversationID, senderID: sender,
                                              isFromMe: message.isFromMe, kind: classification.kind,
-                                             emojiCounts: emojiCounts, sourceRowID: message.rowID))
+                                             emojiCounts: emojiCounts, sourceRowID: message.rowID,
+                                             reaction: message.reaction))
             } else { duplicates += 1 }
 
             // date_edited belongs to the original message, not another sent message.
@@ -241,10 +244,10 @@ public struct MessagesImporter: Sendable {
                 let message = RawMessage(row: row)
                 pending = message
                 pendingText = analyzeEmojis && Self.classify(message).kind == .message
-                    ? AttributedBody.text(plain: row.string(16), body: row.blob(17)) : nil
+                    ? AttributedBody.text(plain: row.string(chatColumn + 1), body: row.blob(chatColumn + 2)) : nil
                 pendingChats.removeAll(keepingCapacity: true)
             }
-            if let chat = row.optionalInteger(15) { pendingChats.insert(chat) }
+            if let chat = row.optionalInteger(chatColumn) { pendingChats.insert(chat) }
         }
         if let pending { try append(pending, chats: pendingChats, text: pendingText) }
         let counted: [(Int, (Int) -> ImportNote)] = [
@@ -292,10 +295,8 @@ public struct MessagesImporter: Sendable {
     }
 
     private static func classify(_ message: RawMessage) -> (kind: MessageKind, isUnrecognized: Bool) {
+        if message.reaction != nil { return (.reaction, false) }
         let associated = message.associatedType ?? 0
-        if associated == 1000 || (2000...2007).contains(associated) || (3000...3007).contains(associated) {
-            return (.reaction, false)
-        }
         if associated == 4000 { return (.system, false) } // A poll vote is an event.
         if message.itemType != 0 || message.groupAction != 0 || message.isSystem || message.isService {
             return (.system, !(0...8).contains(message.itemType))
@@ -342,6 +343,7 @@ private struct RawMessage {
     let associatedGUID: String?
     let isSent: Int64?
     let dateDelivered: Int64?
+    let reaction: Reaction?
 
     init(row: MetadataRow) {
         rowID = row.integer(0); guid = row.nonemptyString(1); date = row.optionalInteger(2)
@@ -350,6 +352,33 @@ private struct RawMessage {
         dateEdited = row.optionalInteger(8); isSystem = row.integer(9) != 0; isService = row.integer(10) != 0
         balloonID = row.nonemptyString(11); associatedGUID = row.nonemptyString(12)
         isSent = row.optionalInteger(13); dateDelivered = row.optionalInteger(14)
+        reaction = Reaction(code: associatedType, emoji: row.nonemptyString(15), target: associatedGUID)
+    }
+}
+
+private extension Reaction {
+    /// Reads `associated_message_type`. 2000–2005 add a classic tapback and 3000–3005 remove one,
+    /// 2006 and 3006 do the same for an emoji, and 1000, 2007, and 3007 are stickers. Nil for other codes.
+    init?(code: Int64?, emoji: String?, target: String?) {
+        guard let code, code == 1000 || (2000...2007).contains(code) || (3000...3007).contains(code) else { return nil }
+        let classic: [Tapback] = [.loved, .liked, .disliked, .laughed, .emphasized, .questioned]
+        let variant = Int(code % 1000)
+        let tapback: Tapback = switch code {
+        case 1000: .sticker
+        case _ where variant < classic.count: classic[variant]
+        case _ where variant == 6: .emoji(emoji)
+        default: .sticker
+        }
+        self.init(tapback: tapback, isRemoval: code >= 3000, targetID: target.map(Self.messageID(target:)))
+    }
+
+    /// "p:1/GUID" names part 1 of a message and "bp:GUID" its body. Either way the message is GUID,
+    /// lowercased like `MessageRecord.id`.
+    static func messageID(target: String) -> String {
+        if target.hasPrefix("p:"), let slash = target.firstIndex(of: "/") {
+            return target[target.index(after: slash)...].lowercased()
+        }
+        return (target.hasPrefix("bp:") ? target.dropFirst(3) : Substring(target)).lowercased()
     }
 }
 

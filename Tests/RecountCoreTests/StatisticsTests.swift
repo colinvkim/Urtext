@@ -229,9 +229,29 @@ struct StatisticsTests {
         #expect(first.conversations.contains { $0.isGroup })
         #expect(first.messages.allSatisfy { $0.date <= now })
         let selected = DatePreset.thisYear.resolve(now: now, availableDates: first.messages.map(\.date), calendar: calendar)
+        let allTime = DatePreset.allTime.resolve(now: now, availableDates: first.messages.map(\.date), calendar: calendar)
         let engine = StatisticsEngine(dataset: first, calendar: calendar)
-        #expect(Set(engine.people(in: selected).map(\.id)) == Set(first.people.map(\.id)))
+        #expect(Set(engine.people(in: allTime).map(\.id)) == Set(first.people.map(\.id)))
         #expect(Set(engine.groups(in: selected).map(\.id)) == Set(first.conversations.filter(\.isGroup).map(\.id)))
         #expect(engine.report(in: selected).percentChange != nil)
+    }
+
+    @Test("Demo data shows reactions both ways, long histories, and someone who drifted")
+    func demoCoversNewFeatures() throws {
+        let now = date(2025, 4, 3)
+        let demo = DemoData.make(now: now, calendar: calendar)
+        let engine = StatisticsEngine(dataset: demo, calendar: calendar)
+        let ids = Set(demo.messages.filter { $0.kind == .message }.map(\.id))
+        let reactions = demo.messages.compactMap(\.reaction)
+        let targeted = reactions.filter { ids.contains($0.targetID ?? "") }
+        #expect(!reactions.isEmpty && targeted.count == reactions.count)
+        #expect(reactions.contains { $0.isRemoval })
+        let summary = engine.report(in: DatePreset.past12Months.resolve(now: now, calendar: calendar)).reactionSummary
+        #expect(!summary.mine.isEmpty && !summary.reactingToMe.isEmpty && !summary.reactedToByMe.isEmpty)
+        let maya = try #require(demo.people.first)
+        let history = try #require(engine.history(for: maya.id))
+        #expect(history.months.count >= 36)
+        #expect(history.years.count >= 3)
+        #expect(engine.driftedPeople().count == 1)
     }
 }

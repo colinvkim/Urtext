@@ -153,6 +153,9 @@ private struct NumbersSettings: View {
                 definition("Reply time", "The typical wait before one side answers the other, in direct messages only.")
                 definition("Comparisons", "Each period is compared with the one before it. This Year is compared with the same dates last year.")
                 definition("Emoji", "Every emoji in message text counts, repeats included. Reactions don’t count.")
+                definition("Reactions", "Tapbacks, emoji reactions, and stickers count while they stand, so a removed reaction never counts. In the Overview, reactions in groups count too.")
+                definition("All-time history", "Each person’s page ends with your whole history together, whatever period is selected. A year appears when each of you replied at least \(YearTrend.minimumReplies) times.")
+                definition("Drifted apart", "People with at least \(DriftedPerson.minimumEarlierMessages) direct messages in the 12 months before the last \(DriftedPerson.recentDays) days, whose last \(DriftedPerson.recentDays) days fell below a tenth of that pace. Measured at the import, whatever period is selected.")
                 definition("Dates", "Days follow this Mac’s time zone, \(store.calendar.timeZone.identifier.replacingOccurrences(of: "_", with: " ")).")
                 definition("History", "Recount sees the history stored on this Mac. Messages kept only in iCloud are missing.")
             }
