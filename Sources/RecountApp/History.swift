@@ -10,12 +10,6 @@ struct PersonHistorySection: View {
 
     var body: some View {
         ReportSection(title: "History", subtitle: "Texting since \(monthName(history.firstMessage))") {
-            Text("All time")
-                .font(.caption.weight(.medium))
-                .padding(.horizontal, 8).padding(.vertical, 3)
-                .background(.fill.tertiary, in: .capsule)
-                .help("Covers every message, whatever period is selected.")
-        } content: {
             VStack(alignment: .leading, spacing: 20) {
                 SentReceivedBars(buckets: history.months, unit: .month, calendar: calendar, label: monthName)
                     .frame(height: 170)

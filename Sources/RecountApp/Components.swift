@@ -34,6 +34,34 @@ extension ReportSection where Accessory == EmptyView {
     }
 }
 
+/// A run of cards under a plain heading, the way Music and Fitness label the parts of a page.
+struct PageSection<Content: View>: View {
+    let title: String
+    var subtitle: String? = nil
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                if let subtitle { Text(subtitle).foregroundStyle(.secondary) }
+            }
+            content
+        }
+        .padding(.top, 16)
+    }
+}
+
+/// The end of a page, for cards that cover every message instead of the selected period.
+struct AllTimeSection<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        PageSection(title: "All time", subtitle: "The selected period doesn’t apply here.") { content }
+            .id("all-time")
+    }
+}
+
 /// A labeled number.
 struct StatView: View {
     let title: String

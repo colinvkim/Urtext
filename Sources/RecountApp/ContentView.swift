@@ -4,16 +4,24 @@ import SwiftUI
 struct ContentView: View {
     @Bindable var store: AppStore
     let onboarding: OnboardingModel
+    @State private var columnVisibility = NavigationSplitViewVisibility.automatic
     @FocusState private var isSearchFocused: Bool
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         Group {
             if onboarding.step == .finished, store.dataset != nil {
-                NavigationSplitView {
+                NavigationSplitView(columnVisibility: $columnVisibility) {
                     Sidebar(store: store, onboarding: onboarding)
+                        .searchable(text: $store.search, placement: .sidebar, prompt: "Search")
+                        .searchFocused($isSearchFocused)
+                        .onSubmit(of: .search) {
+                            store.openFirstSearchResult()
+                            isSearchFocused = false
+                        }
+                        .navigationSplitViewColumnWidth(min: 180, ideal: 200, max: 260)
                 } detail: {
-                    NavigationStack(path: $store.path) {
+                    NavigationStack(path: path(for: store.section)) {
                         root
                             .toolbar { toolbar }
                             .navigationDestination(for: StatisticsScope.self) {
@@ -22,7 +30,10 @@ struct ContentView: View {
                     }
                     .id(store.section)
                 }
-                .focusedSceneValue(\.find, store.section == .overview ? nil : find)
+                .focusedSceneValue(\.find) {
+                    columnVisibility = .all
+                    isSearchFocused = true
+                }
             } else {
                 OnboardingView(model: onboarding)
             }
@@ -53,12 +64,8 @@ struct ContentView: View {
             OverviewPage(store: store)
         case .people:
             PeopleList(store: store)
-                .searchable(text: $store.peopleSearch, prompt: "Search People")
-                .searchFocused($isSearchFocused)
         case .groups:
             GroupsList(store: store)
-                .searchable(text: $store.groupsSearch, prompt: "Search Groups")
-                .searchFocused($isSearchFocused)
         }
     }
 
@@ -72,11 +79,9 @@ struct ContentView: View {
         }
     }
 
-    private var find: FindAction {
-        FindAction(section: store.section) { [store] in
-            store.path = []
-            isSearchFocused = true
-        }
+    /// Each section's stack writes only its own path, even while another section's stack replaces it.
+    private func path(for section: AppSection) -> Binding<[StatisticsScope]> {
+        Binding { store.paths[section, default: []] } set: { store.paths[section] = $0 }
     }
 
     private var isShowingFailure: Binding<Bool> {
@@ -88,16 +93,9 @@ struct ContentView: View {
     }
 }
 
-/// Moves to the search field of the People or Groups list.
-struct FindAction: Equatable {
-    let section: AppSection
-    let perform: () -> Void
-
-    static func == (lhs: Self, rhs: Self) -> Bool { lhs.section == rhs.section }
-}
-
 extension FocusedValues {
-    @Entry var find: FindAction?
+    /// Shows the sidebar and focuses its search field.
+    @Entry var find: (() -> Void)?
 }
 
 extension AppSection {
@@ -123,13 +121,50 @@ private struct Sidebar: View {
     let onboarding: OnboardingModel
 
     var body: some View {
-        List(selection: Binding { store.section } set: { if let section = $0 { store.section = section } }) {
-            ForEach(AppSection.allCases) { section in
-                Label(section.title, systemImage: section.symbol).tag(section)
+        let results = store.searchResults
+        List(selection: Binding { store.sidebarSelection } set: { if let item = $0 { store.sidebarSelection = item } }) {
+            if let results {
+                if !results.people.isEmpty {
+                    Section("People") {
+                        ForEach(results.people) { row($0.person) }
+                    }
+                }
+                if !results.groups.isEmpty {
+                    Section("Groups") {
+                        ForEach(results.groups) { group in
+                            Label {
+                                Text(group.conversation.name)
+                            } icon: {
+                                Avatar(name: group.conversation.name, size: 20, isGroup: true)
+                            }
+                            .tag(SidebarItem.page(.group(group.id)))
+                        }
+                    }
+                }
+            } else {
+                ForEach(AppSection.allCases) { section in
+                    Label(section.title, systemImage: section.symbol).tag(SidebarItem.section(section))
+                }
+                if !store.topPeople.isEmpty {
+                    Section("Top People") {
+                        ForEach(store.topPeople) { row($0.person) }
+                    }
+                }
             }
         }
+        .overlay {
+            if let results, results.first == nil { ContentUnavailableView.search(text: store.search) }
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) { footer }
-        .navigationSplitViewColumnWidth(min: 180, ideal: 200, max: 260)
+    }
+
+    private func row(_ person: Person) -> some View {
+        Label {
+            Text(person.name)
+        } icon: {
+            Avatar(name: person.name, size: 20, photo: store.contactPhoto(for: person.id))
+        }
+        .tag(SidebarItem.page(.person(person.id)))
     }
 
     private var footer: some View {
@@ -226,7 +261,7 @@ private struct DateRangeMenu: View {
 #if DEBUG
 /// Launch arguments that set up a screen for screenshots:
 /// `-RecountSection people`, `-RecountOpen person:<id>` or `group:<id>`, `-RecountHide person:<id>`, `-RecountSeparate <person id>`,
-/// `-RecountAppearance dark`, `-RecountSettings YES`, `-RecountCustomRange YES`, `-RecountWindowWidth 820`.
+/// `-RecountSearch <text>`, `-RecountAppearance dark`, `-RecountSettings YES`, `-RecountCustomRange YES`, `-RecountWindowWidth 820`.
 private struct ScreenshotArguments: ViewModifier {
     let store: AppStore
     @State private var isApplied = false
@@ -264,6 +299,7 @@ private struct ScreenshotArguments: ViewModifier {
                 if let scope = defaults.string(forKey: "RecountHide").flatMap(Self.scope) { store.setHidden(true, scope) }
                 if let id = defaults.string(forKey: "RecountSeparate") { store.setAddressesSeparate(true, for: id) }
                 if let scope = defaults.string(forKey: "RecountOpen").flatMap(Self.scope) { store.open(scope) }
+                if let search = defaults.string(forKey: "RecountSearch") { store.search = search }
             }
     }
 }

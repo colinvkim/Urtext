@@ -7,12 +7,7 @@ struct PeopleList: View {
     @Environment(\.undoManager) private var undoManager
 
     private var rows: [PersonStatistics] {
-        let query = store.peopleSearch.trimmingCharacters(in: .whitespacesAndNewlines)
-        return store.people.filter {
-            query.isEmpty || $0.person.name.localizedCaseInsensitiveContains(query)
-                || $0.person.addresses.contains { $0.localizedCaseInsensitiveContains(query) }
-        }
-        .sorted(using: sortOrder + [KeyPathComparator(\PersonStatistics.person.name), KeyPathComparator(\PersonStatistics.id)])
+        store.people.sorted(using: sortOrder + [KeyPathComparator(\PersonStatistics.person.name), KeyPathComparator(\PersonStatistics.id)])
     }
 
     var body: some View {
@@ -57,7 +52,6 @@ struct PeopleList: View {
         .overlay {
             if rows.isEmpty {
                 if store.isCalculating { ProgressView() }
-                else if !store.peopleSearch.isEmpty { ContentUnavailableView.search(text: store.peopleSearch) }
                 else { ContentUnavailableView("No People", systemImage: "person", description: Text("No direct messages in this period.")) }
             }
         }
@@ -72,9 +66,7 @@ struct GroupsList: View {
     @Environment(\.undoManager) private var undoManager
 
     private var rows: [GroupStatistics] {
-        let search = GroupSearch(query: store.groupsSearch, people: store.dataset?.people ?? [])
-        return store.groups.filter { search.matches($0.conversation) }
-            .sorted(using: sortOrder + [KeyPathComparator(\GroupStatistics.conversation.name), KeyPathComparator(\GroupStatistics.id)])
+        store.groups.sorted(using: sortOrder + [KeyPathComparator(\GroupStatistics.conversation.name), KeyPathComparator(\GroupStatistics.id)])
     }
 
     var body: some View {
@@ -118,7 +110,6 @@ struct GroupsList: View {
         .overlay {
             if rows.isEmpty {
                 if store.isCalculating { ProgressView() }
-                else if !store.groupsSearch.isEmpty { ContentUnavailableView.search(text: store.groupsSearch) }
                 else { ContentUnavailableView("No Groups", systemImage: "person.2", description: Text("No group messages in this period.")) }
             }
         }

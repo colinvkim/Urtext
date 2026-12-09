@@ -44,6 +44,12 @@ enum AppSection: String, CaseIterable, Identifiable {
     var id: Self { self }
 }
 
+/// A sidebar row: a section, or a person or group listed under it.
+enum SidebarItem: Hashable {
+    case section(AppSection)
+    case page(StatisticsScope)
+}
+
 @MainActor @Observable
 final class AppStore {
     // MARK: Data
@@ -96,8 +102,8 @@ final class AppStore {
 
     var section: AppSection = .overview
     var paths: [AppSection: [StatisticsScope]] = [:]
-    var peopleSearch = ""
-    var groupsSearch = ""
+    /// The sidebar search, which Find focuses from any page.
+    var search = ""
     var peopleSelection: String?
     var groupSelection: String?
 
@@ -194,6 +200,55 @@ final class AppStore {
         paths[section, default: []].append(scope)
     }
 
+    /// The busiest people in the selected period, as the sidebar and the Overview list them.
+    var topPeople: [PersonStatistics] { Array(people.prefix(5)) }
+
+    /// The person on top of People when the sidebar lists them, otherwise the current section.
+    var sidebarSelection: SidebarItem {
+        get {
+            if section == .people, case .person(let id)? = path.last, topPeople.contains(where: { $0.id == id }) {
+                return .page(.person(id))
+            }
+            return .section(section)
+        }
+        set {
+            switch newValue {
+            case .section(let section):
+                // Moving from a person's row to the section they're shown in goes back to its list.
+                if section == self.section, case .page = sidebarSelection { path = [] }
+                self.section = section
+            case .page(let scope):
+                reveal(scope)
+                search = ""
+            }
+        }
+    }
+
+    /// The people and groups the sidebar search finds, or nil when the search is blank.
+    var searchResults: SearchResults? {
+        let search = Search(query: search, people: dataset?.people ?? [])
+        guard !search.isBlank else { return nil }
+        return SearchResults(people: people.filter { search.matches($0.person) },
+                             groups: groups.filter { search.matches($0.conversation) })
+    }
+
+    /// Opens the top search result, as Return in the search field does.
+    func openFirstSearchResult() {
+        guard let first = searchResults?.first else { return }
+        sidebarSelection = .page(first)
+    }
+
+    /// Shows a person on People, or a group on Groups, as the one page on that stack with its row selected.
+    func reveal(_ scope: StatisticsScope) {
+        guard exists(scope) else { return }
+        switch scope {
+        case .all: return
+        case .person(let id): section = .people; peopleSelection = id
+        case .group(let id): section = .groups; groupSelection = id
+        }
+        path = [scope]
+    }
+
     private func exists(_ scope: StatisticsScope) -> Bool {
         switch scope {
         case .all: false
@@ -224,7 +279,7 @@ final class AppStore {
     private func resetNavigation() {
         section = .overview
         paths = [:]
-        peopleSearch = ""; groupsSearch = ""
+        search = ""
         peopleSelection = nil; groupSelection = nil
     }
 

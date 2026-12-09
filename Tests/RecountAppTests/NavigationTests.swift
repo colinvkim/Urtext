@@ -57,6 +57,146 @@ struct NavigationTests {
         #expect(await calculator.detailCalls.isEmpty)
     }
 
+    /// Seven people. This year p1 is busiest and p7 quietest; last year the order is reversed.
+    private var sevenPeople: MessageDataset {
+        let lastYear = Calendar.current.date(byAdding: .year, value: -1, to: .now)!
+        var messages: [MessageRecord] = []
+        for index in 1...7 {
+            for count in 0..<(10 - index) {
+                messages.append(MessageRecord(id: "now-\(index)-\(count)", date: .now, conversationID: "c\(index)",
+                                              senderID: "p\(index)", isFromMe: false))
+            }
+            for count in 0..<(index + 2) {
+                messages.append(MessageRecord(id: "then-\(index)-\(count)", date: lastYear, conversationID: "c\(index)",
+                                              senderID: nil, isFromMe: true))
+            }
+        }
+        return MessageDataset(messages: messages,
+                              people: (1...7).map { Person(id: "p\($0)", addresses: ["p\($0)@example.com"]) },
+                              conversations: (1...7).map { Conversation(id: "c\($0)", participantIDs: ["p\($0)"], isGroup: false) })
+    }
+
+    @Test("Top people are the five busiest in the selected period, without hidden people")
+    func topPeopleFollowPeriodAndHiding() async throws {
+        let (store, defaults, suite) = makeStore(using: LocalStatisticsCalculator())
+        defer { defaults.removePersistentDomain(forName: suite) }
+        store.install(sevenPeople, from: source)
+        try await waitForStatistics(store)
+        #expect(store.topPeople.map(\.id) == ["p1", "p2", "p3", "p4", "p5"])
+
+        store.preset = .lastYear
+        store.refreshStatistics()
+        try await waitForStatistics(store)
+        #expect(store.topPeople.map(\.id) == ["p7", "p6", "p5", "p4", "p3"])
+
+        store.setHidden(true, .person("p6"))
+        try await waitForStatistics(store)
+        #expect(store.topPeople.map(\.id) == ["p7", "p5", "p4", "p3", "p2"])
+    }
+
+    @Test("A top person opens on People with their row selected, and Back or People returns to the list")
+    func sidebarOpensTopPeopleOnPeople() async throws {
+        let (store, defaults, suite) = makeStore(using: LocalStatisticsCalculator())
+        defer { defaults.removePersistentDomain(forName: suite) }
+        store.install(sevenPeople, from: source)
+        try await waitForStatistics(store)
+        #expect(store.sidebarSelection == .section(.overview))
+
+        store.sidebarSelection = .page(.person("p2"))
+        #expect(store.section == .people)
+        #expect(store.path == [.person("p2")])
+        #expect(store.peopleSelection == "p2")
+        #expect(store.sidebarSelection == .page(.person("p2")))
+        #expect(store.paths[.overview, default: []].isEmpty)
+
+        store.path.removeLast()
+        #expect(store.sidebarSelection == .section(.people))
+        #expect(store.peopleSelection == "p2")
+
+        store.sidebarSelection = .page(.person("p3"))
+        store.sidebarSelection = .section(.groups)
+        #expect(store.path.isEmpty)
+        store.sidebarSelection = .section(.people)
+        #expect(store.path == [.person("p3")])
+        #expect(store.sidebarSelection == .page(.person("p3")))
+        store.sidebarSelection = .section(.people)
+        #expect(store.path.isEmpty)
+        #expect(store.sidebarSelection == .section(.people))
+    }
+
+    @Test("A person outside the top five leaves People selected in the sidebar")
+    func sidebarSelectsPeopleForOtherPeople() async throws {
+        let (store, defaults, suite) = makeStore(using: LocalStatisticsCalculator())
+        defer { defaults.removePersistentDomain(forName: suite) }
+        store.install(sevenPeople, from: source)
+        try await waitForStatistics(store)
+        store.section = .people
+        store.open(.person("p7"))
+        #expect(store.sidebarSelection == .section(.people))
+
+        store.section = .overview
+        store.open(.person("p1"))
+        #expect(store.sidebarSelection == .section(.overview))
+    }
+
+    @Test("Searching from the Overview finds people and groups, and Return opens a person on People")
+    func searchFromOverviewOpensPerson() async throws {
+        let (store, defaults, suite) = makeStore(using: LocalStatisticsCalculator())
+        defer { defaults.removePersistentDomain(forName: suite) }
+        store.install(fixture, from: source)
+        try await waitForStatistics(store)
+        #expect(store.searchResults == nil)
+
+        store.search = "alice"
+        #expect(store.searchResults?.people.map(\.id) == ["a"])
+        #expect(store.searchResults?.groups.map(\.id) == ["group"])
+        store.openFirstSearchResult()
+        #expect(store.section == .people)
+        #expect(store.path == [.person("a")])
+        #expect(store.peopleSelection == "a")
+        #expect(store.sidebarSelection == .page(.person("a")))
+        #expect(store.paths[.overview, default: []].isEmpty)
+        #expect(store.search.isEmpty)
+        #expect(store.searchResults == nil)
+    }
+
+    @Test("Searching from a person's page opens a group on Groups and keeps the person on People")
+    func searchFromPersonOpensGroup() async throws {
+        let (store, defaults, suite) = makeStore(using: LocalStatisticsCalculator())
+        defer { defaults.removePersistentDomain(forName: suite) }
+        store.install(fixture, from: source)
+        try await waitForStatistics(store)
+        store.sidebarSelection = .page(.person("b"))
+
+        store.search = " FRIENDS "
+        #expect(store.searchResults?.people.isEmpty == true)
+        store.sidebarSelection = .page(.group("group"))
+        #expect(store.section == .groups)
+        #expect(store.path == [.group("group")])
+        #expect(store.groupSelection == "group")
+        #expect(store.paths[.people] == [.person("b")])
+        #expect(store.search.isEmpty)
+    }
+
+    @Test("Search leaves out hidden people, and Return with no results goes nowhere")
+    func searchSkipsHiddenPeople() async throws {
+        let (store, defaults, suite) = makeStore(using: LocalStatisticsCalculator())
+        defer { defaults.removePersistentDomain(forName: suite) }
+        store.install(fixture, from: source)
+        try await waitForStatistics(store)
+        store.setHidden(true, .person("b"))
+        try await waitForStatistics(store)
+
+        store.search = "bob"
+        #expect(store.searchResults?.people.isEmpty == true)
+        store.search = "nobody"
+        #expect(store.searchResults?.first == nil)
+        store.openFirstSearchResult()
+        #expect(store.section == .overview)
+        #expect(store.paths.values.joined().isEmpty)
+        #expect(store.search == "nobody")
+    }
+
     @Test("Details are calculated lazily once per scope without rebuilding the summary")
     func detailsAreCachedByScope() async throws {
         let calculator = RecordingStatisticsCalculator()
@@ -230,8 +370,7 @@ struct NavigationTests {
         try await waitForStatistics(store)
         let person = try #require(store.dataset?.people.first)
         store.section = .people
-        store.peopleSearch = "alice"
-        store.groupsSearch = "friends"
+        store.search = "ali"
         store.peopleSelection = person.id
         store.open(.person(person.id))
 
@@ -240,8 +379,7 @@ struct NavigationTests {
         #expect(store.section == .people)
         #expect(store.path == [.person(person.id)])
         #expect(store.peopleSelection == person.id)
-        #expect(store.peopleSearch == "alice")
-        #expect(store.groupsSearch == "friends")
+        #expect(store.search == "ali")
         await store.loadReport(for: .person(person.id))
         #expect(store.report(for: .person(person.id))?.total == 1)
 
@@ -250,8 +388,7 @@ struct NavigationTests {
         #expect(store.section == .overview)
         #expect(store.paths.isEmpty)
         #expect(store.peopleSelection == nil)
-        #expect(store.peopleSearch.isEmpty)
-        #expect(store.groupsSearch.isEmpty)
+        #expect(store.search.isEmpty)
     }
 
     private func fixtureDatabase() throws -> URL {
