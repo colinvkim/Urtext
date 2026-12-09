@@ -27,7 +27,6 @@ struct OnboardingView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .animation(.smooth(duration: 0.4), value: model.step)
-        .tint(RecountStyle.forest)
         .toolbar {
             if model.flow.exit == .back {
                 ToolbarItem(placement: .navigation) {
@@ -50,9 +49,10 @@ struct OnboardingView: View {
     }
 
     private var welcome: some View {
-        OnboardingPage(title: "Welcome to Recount",
-                       message: "Who you text most, when, and how it changes over time.") {
+        OnboardingPage(title: "Welcome to Recount") {
             model.access.icon(size: 128)
+        } message: {
+            Text("Who you text most, when, and how it changes over time.")
         } actions: {
             ActionButton(title: "Get Started", isPrimary: true, action: model.checkAccess)
             ActionButton(title: "Try with Sample Data", action: model.loadSample)
@@ -62,13 +62,12 @@ struct OnboardingView: View {
     }
 
     private func fullDiskAccess(settingsOpened: Bool) -> some View {
-        OnboardingPage(title: "Allow Full Disk Access",
-                       message: settingsOpened
-                           ? "Drag Recount into the list, then turn it on."
-                           : "macOS keeps Messages private. Open Full Disk Access and drag Recount into the list.") {
+        OnboardingPage(title: "Allow Full Disk Access") {
             DragIllustration(access: model.access)
+        } message: {
+            FullDiskAccessSteps(settingsOpened: settingsOpened)
         } actions: {
-            ActionButton(title: "Open Full Disk Access", isPrimary: true, action: model.openSettings)
+            ActionButton(title: "Open System Settings", isPrimary: true, action: model.openSettings)
             if settingsOpened {
                 ActionButton(title: "Reopen Recount", action: model.access.relaunch)
             }
@@ -97,9 +96,10 @@ struct OnboardingView: View {
     }
 
     private var contacts: some View {
-        OnboardingPage(title: "Show names and photos?",
-                       message: "Recount can match phone numbers to people in Contacts. They stay on this Mac.") {
+        OnboardingPage(title: "Show names and photos?") {
             HeroSymbol(name: "person.crop.circle").foregroundStyle(.tint)
+        } message: {
+            Text("Recount can match phone numbers to people in Contacts. They stay on this Mac.")
         } actions: {
             Group {
                 ActionButton(title: "Use Contacts", isPrimary: true) { Task { await model.answerContacts(use: true) } }
@@ -119,10 +119,10 @@ struct OnboardingView: View {
     }
 }
 
-private struct OnboardingPage<Hero: View, Actions: View, Footnote: View>: View {
+private struct OnboardingPage<Hero: View, Message: View, Actions: View, Footnote: View>: View {
     let title: String
-    let message: String
     @ViewBuilder var hero: Hero
+    @ViewBuilder var message: Message
     @ViewBuilder var actions: Actions
     @ViewBuilder var footnote: Footnote
 
@@ -133,7 +133,7 @@ private struct OnboardingPage<Hero: View, Actions: View, Footnote: View>: View {
                 .font(.largeTitle.weight(.semibold))
                 .accessibilityAddTraits(.isHeader)
                 .padding(.top, 26)
-            Text(message)
+            message
                 .font(.title3)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -153,14 +153,15 @@ private struct OnboardingPage<Hero: View, Actions: View, Footnote: View>: View {
 }
 
 extension OnboardingPage where Footnote == EmptyView {
-    init(title: String, message: String, @ViewBuilder hero: () -> Hero, @ViewBuilder actions: () -> Actions) {
-        self.init(title: title, message: message, hero: hero, actions: actions) { EmptyView() }
+    init(title: String, @ViewBuilder hero: () -> Hero, @ViewBuilder message: () -> Message,
+         @ViewBuilder actions: () -> Actions) {
+        self.init(title: title, hero: hero, message: message, actions: actions) { EmptyView() }
     }
 }
 
 extension OnboardingPage where Actions == EmptyView, Footnote == EmptyView {
-    init(title: String, message: String, @ViewBuilder hero: () -> Hero) {
-        self.init(title: title, message: message, hero: hero, actions: { EmptyView() })
+    init(title: String, @ViewBuilder hero: () -> Hero, @ViewBuilder message: () -> Message) {
+        self.init(title: title, hero: hero, message: message, actions: { EmptyView() })
     }
 }
 
@@ -185,8 +186,7 @@ private struct ActionButton: View {
     var body: some View {
         let button = Button(action: action) { Text(title).frame(minWidth: 200) }
         if isPrimary {
-            // The fixed dark green keeps white text readable in both appearances.
-            button.buttonStyle(.glassProminent).tint(RecountStyle.forestFill).keyboardShortcut(.defaultAction)
+            button.buttonStyle(.glassProminent).keyboardShortcut(.defaultAction)
         } else {
             button.buttonStyle(.glass)
         }
@@ -207,12 +207,38 @@ private struct AccessGranted: View {
     @State private var landed = false
 
     var body: some View {
-        OnboardingPage(title: "Access granted", message: "Reading your messages…") {
+        OnboardingPage(title: "Access granted") {
             HeroSymbol(name: "checkmark.circle.fill")
                 .foregroundStyle(.tint)
                 .symbolEffect(.bounce, value: landed)
                 .onAppear { landed = true }
+        } message: {
+            Text("Reading your messages…")
         }
+    }
+}
+
+/// The three moves in System Settings. The first one checks off once Settings is open.
+private struct FullDiskAccessSteps: View {
+    let settingsOpened: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            row(1, "Open System Settings", isDone: settingsOpened)
+            row(2, "Drag Recount into the list")
+            row(3, "Turn it on")
+        }
+    }
+
+    private func row(_ number: Int, _ text: String, isDone: Bool = false) -> some View {
+        Label {
+            Text(text).foregroundStyle(isDone ? .secondary : .primary)
+        } icon: {
+            Image(systemName: isDone ? "checkmark.circle.fill" : "\(number).circle.fill")
+                .foregroundStyle(.tint)
+                .contentTransition(.symbolEffect(.replace))
+        }
+        .accessibilityLabel(isDone ? "Done: \(text)" : "Step \(number): \(text)")
     }
 }
 
