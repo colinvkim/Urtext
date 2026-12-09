@@ -15,8 +15,7 @@ staged_executable=""
 trap 'rm -rf "$staging_directory"; [[ -z "$staged_executable" ]] || rm -f "$staged_executable"' EXIT
 
 # Let Xcode resolve the shared xcconfig, including inherited or conditional values.
-# Preserve raw JSON for plutil instead of filtering it through rtk's build formatter.
-rtk proxy xcodebuild -project Recount.xcodeproj -target Recount \
+xcodebuild -project Recount.xcodeproj -target Recount \
     -configuration "${(C)configuration}" -showBuildSettings -json \
     > "$staging_directory/settings.json"
 
@@ -48,7 +47,7 @@ if /usr/bin/grep -Eq '\$\(|\$\{' "$info_plist"; then
     exit 1
 fi
 
-rtk swift build --configuration "$configuration" --product Recount
+swift build --configuration "$configuration" --product Recount
 
 app_path="$recount_root/build/$app_name"
 mkdir -p "$app_path/Contents/MacOS" "$app_path/Contents/Resources"
