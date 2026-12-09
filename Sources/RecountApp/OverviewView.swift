@@ -7,29 +7,39 @@ struct OverviewPage: View {
     var body: some View {
         ReportScroll(anchor: store.isCalculating ? nil : "overview") {
             if let report = store.overviewReport {
-                Summary(report: report, stats: [
-                    StatView(title: "Active days", value: report.activeDays.formatted(),
-                             detail: "of \(report.periodDays.formatted()) days"),
-                    StatView(title: "Per active day", value: report.perActiveDay, detail: "messages on average"),
-                    StatView(title: "You start", value: report.dynamics.startShare, detail: "of conversations")
-                ])
-                ActivityChart(report: report, calendar: store.calendar)
-                Highlights(store: store, report: report)
-                Columns {
-                    TopPeople(store: store)
-                } trailing: {
-                    if let movers = report.movers, !movers.rising.isEmpty || !movers.falling.isEmpty {
-                        MoversSection(store: store, movers: movers)
+                PageSection(title: "Summary") {
+                    Summary(report: report, stats: [
+                        StatView(title: "Active days", value: report.activeDays.formatted(),
+                                 detail: "of \(report.periodDays.formatted()) days"),
+                        StatView(title: "Per active day", value: report.perActiveDay, detail: "messages on average"),
+                        StatView(title: "You start", value: report.dynamics.startShare, detail: "of conversations")
+                    ])
+                    ActivityChart(report: report, calendar: store.calendar)
+                    Highlights(store: store, report: report)
+                }
+                PageSection(title: "People") {
+                    Columns {
+                        TopPeople(store: store)
+                    } trailing: {
+                        if let movers = report.movers, !movers.rising.isEmpty || !movers.falling.isEmpty {
+                            MoversSection(store: store, movers: movers)
+                        }
                     }
+                    MonthlyLeaders(store: store, months: report.topContactsByMonth)
                 }
-                if !report.drifted.isEmpty { DriftedSection(store: store, people: report.drifted).id("drifted") }
-                ReportSection(title: "When you text") {
-                    Punchcard(cells: report.punchcard, calendar: store.calendar)
+                .id("people")
+                PageSection(title: "Habits") {
+                    ReportSection(title: "When you text") {
+                        Punchcard(cells: report.punchcard, calendar: store.calendar)
+                    }
+                    .id("punchcard")
+                    ReactionsCard(store: store, summary: report.reactionSummary).id("reactions")
+                    EmojiSection(report: report)
                 }
-                .id("punchcard")
-                MonthlyLeaders(store: store, months: report.topContactsByMonth)
-                ReactionsCard(store: store, summary: report.reactionSummary).id("reactions")
-                EmojiSection(report: report)
+                .id("habits")
+                if !report.drifted.isEmpty {
+                    AllTimeSection { DriftedSection(store: store, people: report.drifted).id("drifted") }
+                }
             } else {
                 ProgressView().frame(maxWidth: .infinity, minHeight: 300)
             }
@@ -209,7 +219,7 @@ private struct DriftedSection: View {
 
     var body: some View {
         let asOf = store.dataset.map { DateLabels.day($0.importedAt, calendar: store.calendar, includeYear: true) }
-        ReportSection(title: "Drifted apart", subtitle: asOf.map { "As of \($0), whatever period is selected" }) {
+        ReportSection(title: "Drifted apart", subtitle: asOf.map { "As of \($0)" }) {
             VStack(spacing: 4) {
                 ForEach(people) { row($0) }
             }

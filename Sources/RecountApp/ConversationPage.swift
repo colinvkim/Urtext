@@ -47,7 +47,7 @@ struct ConversationPage: View {
                 }
                 .id("words")
                 if let history = report.history {
-                    PersonHistorySection(history: history, them: them, calendar: store.calendar).id("history")
+                    AllTimeSection { PersonHistorySection(history: history, them: them, calendar: store.calendar).id("history") }
                 }
             } else {
                 ProgressView().frame(maxWidth: .infinity, minHeight: 300)
