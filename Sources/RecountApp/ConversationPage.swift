@@ -189,7 +189,7 @@ private struct Participants: View {
     }
 }
 
-/// Counts one word in this conversation's plain text, for the selected period.
+/// Counts one word in this conversation's text, for the selected period.
 private struct WordCount: View {
     let store: AppStore
     let scope: StatisticsScope
@@ -239,7 +239,7 @@ private struct WordCount: View {
                 Text("You \(counted.sentOccurrences.formatted()), \(them) \(counted.receivedOccurrences.formatted())")
                     .foregroundStyle(.secondary).monospacedDigit()
                 if counted.unavailableMessages > 0 {
-                    Text("\(plural(counted.unavailableMessages, "message")) had no plain text to search.")
+                    Text("\(plural(counted.unavailableMessages, "message")) had no text to search.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }

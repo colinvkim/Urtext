@@ -6,12 +6,12 @@ Recount runs only on your Mac. It has no server, account, analytics, advertising
 
 **Messages.** Recount reads `~/Library/Messages/chat.db`, or a database file you open, through a read-only SQLite connection. It reads message dates, identifiers, direction, senders, conversation membership, participant phone numbers and email addresses, group titles, and event and status flags. [Parsing](Parsing.md) lists every field. Recount never edits the database, makes a copy of it, sends messages, or opens attachments.
 
-**Message text.** Recount reads the plain `message.text` field for two features and nothing else:
+**Message text.** Recount reads message text for two features and nothing else. The text comes from `message.text` or, when that field is empty, from the string inside `message.attributedBody`, where recent versions of Messages store most bodies. Recount reads only that string, never the formatting, attachments, or other objects in the body:
 
 - **Count emoji**, which is on by default, reads the text of each message during an import. Recount keeps only the emoji counts for each message and discards the text. You can turn it off in Settings › General. Changing it reads the database again.
 - **Word count** reads the text of one person's or group's messages in the selected dates, and only after you submit a word. Recount keeps only the word and the counts in memory, and saves no search history.
 
-An SQLite authorizer blocks reads of `subject`, `attributedBody`, `payload_data`, `message_summary_info`, and attachment `filename`. It also blocks every write.
+An SQLite authorizer allows `message.text` and `message.attributedBody` only while one of those features is reading. It always blocks `subject`, `payload_data`, `message_summary_info`, and attachment `filename`, and every write.
 
 **Full Disk Access.** macOS protects the Messages database, so Recount needs Full Disk Access. At launch, Recount tests access with one read-only query. If macOS refuses, Recount shows the welcome screen. **Get Started** leads to a page that explains the permission and opens System Settings. While that step is on screen, Recount checks again once a second and continues when access appears. Once Recount has access, it reads Messages at each launch. Instead of granting access, you can open a database copy you can already read.
 

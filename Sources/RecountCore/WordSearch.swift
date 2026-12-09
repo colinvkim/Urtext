@@ -41,18 +41,20 @@ public enum MessageWordSearch {
         guard columns.contains("date"), columns.contains("is_from_me") else {
             throw MessagesImportError.unsupportedSchema
         }
-        guard columns.contains("text") else { return result }
+        guard columns.contains("text") || columns.contains("attributedbody") else { return result }
         let byRow = Dictionary(messages.compactMap { message in
             message.sourceRowID.map { ($0, message) }
         }, uniquingKeysWith: { first, _ in first })
         let rows = byRow.keys.sorted()
         let guid = columns.contains("guid") ? "guid" : "NULL"
+        let text = columns.contains("text") ? "text" : "NULL"
+        let body = columns.contains("attributedbody") ? "attributedBody" : "NULL"
         // Bounded primary-key lookups read text only for the selected imported records.
         // The query contains numeric row IDs; the user's word never enters SQL.
         for start in stride(from: 0, to: rows.count, by: 500) {
             try Task.checkCancellation()
             let ids = rows[start..<min(start + 500, rows.count)].map(String.init).joined(separator: ",")
-            try db.query("SELECT ROWID, \(guid), text, date, is_from_me FROM message WHERE ROWID IN (\(ids))") { row in
+            try db.query("SELECT ROWID, \(guid), \(text), date, is_from_me, \(body) FROM message WHERE ROWID IN (\(ids))") { row in
                 try Task.checkCancellation()
                 guard let message = byRow[row.integer(0)] else { return }
                 let id = row.nonemptyString(1)?.lowercased() ?? "row:\(row.integer(0))"
@@ -60,7 +62,8 @@ public enum MessageWordSearch {
                 let rawDate = row.integer(3)
                 let seconds = rawDate >= 1_000_000_000_000 ? Double(rawDate) / 1_000_000_000 : Double(rawDate)
                 guard message.id == id, message.date == Date(timeIntervalSinceReferenceDate: seconds),
-                      message.isFromMe == (row.integer(4) != 0), let text = row.string(2) else { return }
+                      message.isFromMe == (row.integer(4) != 0),
+                      let text = AttributedBody.text(plain: row.string(2), body: row.blob(5)) else { return }
                 try result.include(text, fromMe: message.isFromMe, counter: counter)
             }
         }

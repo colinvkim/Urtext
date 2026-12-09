@@ -8,6 +8,7 @@ struct WordSearchTests {
     func conversationCounts() throws {
         let fixture = try DatabaseFixture()
         try fixture.createSchema()
+        let body = archivedBody("Hello from the body").map { String(format: "%02X", $0) }.joined()
         try fixture.execute("""
             INSERT INTO handle (ROWID, id) VALUES (1, 'friend@example.com');
             INSERT INTO chat (ROWID, style, chat_identifier) VALUES
@@ -24,8 +25,10 @@ struct WordSearchTests {
               (8, 'group', 700000005, 1, NULL, 'hello hello hello hello', 0, 0, 0),
               (9, 'other-service', 700000006, 0, 1, 'Hello', 0, 0, 0),
               (10, 'unsent', 700000007, 1, NULL, 'hello', 0, 0, 0),
-              (11, 'end-boundary', 700000010, 1, NULL, 'hello', 0, 0, 0);
+              (11, 'end-boundary', 700000010, 1, NULL, 'hello', 0, 0, 0),
+              (12, 'body-only', 700000008, 0, 1, NULL, 0, 0, 0);
             UPDATE message SET is_sent = 0 WHERE ROWID = 10;
+            UPDATE message SET attributedBody = X'\(body)' WHERE ROWID = 12;
             INSERT INTO chat_message_join SELECT 1, ROWID FROM message WHERE ROWID NOT IN (8, 9);
             INSERT INTO chat_message_join VALUES (1, 1), (2, 8), (3, 9);
             """)
@@ -38,12 +41,12 @@ struct WordSearchTests {
         let messages = engine.searchableMessages(for: .person(person), in: range)
         let count = try MessageWordSearch.count("  HeLLo  ", in: messages, from: fixture.url)
         #expect(count.word == "hello")
-        #expect(count.totalOccurrences == 6)
+        #expect(count.totalOccurrences == 7)
         #expect(count.sentOccurrences == 2)
-        #expect(count.receivedOccurrences == 4)
-        #expect(count.matchingMessages == 3)
-        #expect(count.searchedMessages == 3)
-        #expect(count.totalMessages == 4)
+        #expect(count.receivedOccurrences == 5)
+        #expect(count.matchingMessages == 4)
+        #expect(count.searchedMessages == 4)
+        #expect(count.totalMessages == 5)
         #expect(count.unavailableMessages == 1)
         let group = engine.searchableMessages(for: .group("group:group"), in: range)
         #expect(try MessageWordSearch.count("hello", in: group, from: fixture.url).totalOccurrences == 4)

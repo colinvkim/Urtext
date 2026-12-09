@@ -69,7 +69,7 @@ extension ImportNote {
         case .uncertainConversations(let count): "\(plural(count, "conversation")) have unclear participants."
         case .unrecognizedEvents(let count): "Counted \(plural(count, "unrecognized record")) as events, not messages."
         case .editedMessages(let count): "\(plural(count, "edited message")) count once, on the day they were sent."
-        case .messagesWithoutText(let count): "\(plural(count, "message")) have no plain text, so their emoji aren’t counted."
+        case .messagesWithoutText(let count): "\(plural(count, "message")) have no text, so their emoji aren’t counted."
         }
     }
 }

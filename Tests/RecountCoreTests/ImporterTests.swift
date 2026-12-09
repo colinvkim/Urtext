@@ -72,18 +72,63 @@ struct ImporterTests {
         #expect(!encoded.contains("🎉"))
     }
 
+    @Test("Emoji are counted from the archived body when the text column is empty")
+    func emojiFromBody() throws {
+        let fixture = try DatabaseFixture()
+        try fixture.createSchema()
+        let hex = archivedBody("see you soon 🎉🎉").map { String(format: "%02X", $0) }.joined()
+        try fixture.execute("""
+            INSERT INTO chat (ROWID, style, chat_identifier) VALUES (1, 45, 'person@example.com');
+            INSERT INTO message (ROWID, guid, date, is_from_me, text, attributedBody) VALUES
+              (1, 'body-only', 700000000, 0, NULL, X'\(hex)'),
+              (2, 'damaged-body', 700000001, 0, NULL, X'FF0102');
+            INSERT INTO chat_message_join SELECT 1, ROWID FROM message;
+            """)
+        let dataset = try MessagesImporter().load(from: fixture.url, analyzeEmojis: true)
+        #expect(dataset.messages.first { $0.id == "body-only" }?.emojiCounts == ["🎉": 2])
+        #expect(dataset.messages.first { $0.id == "damaged-body" }?.emojiCounts == nil)
+        #expect(dataset.notes == [.messagesWithoutText(1)])
+        let encoded = String(decoding: try JSONEncoder().encode(dataset), as: UTF8.self)
+        #expect(!encoded.contains("see you soon"))
+    }
+
+    @Test("Group chat rows linked across services in chat_lookup are one group")
+    func linkedGroupRows() throws {
+        let fixture = try DatabaseFixture()
+        try fixture.createSchema()
+        try fixture.execute("""
+            CREATE TABLE chat_lookup (identifier TEXT NOT NULL, domain TEXT NOT NULL, chat INTEGER NOT NULL, priority INTEGER DEFAULT 0);
+            INSERT INTO handle (ROWID, id) VALUES (1, '+15550000001'), (2, '+15550000002');
+            INSERT INTO chat (ROWID, style, chat_identifier, display_name) VALUES
+              (1, 43, 'chat-imessage', 'Climbing'), (2, 43, 'chat-rcs', NULL), (3, 43, 'chat-other', NULL);
+            INSERT INTO chat_handle_join VALUES (1, 1), (1, 2), (2, 1), (2, 2), (3, 1), (3, 2);
+            INSERT INTO chat_lookup VALUES ('group-1', 'iMessageGroupID', 1, 0), ('group-1', 'RCSConversationID', 2, 0),
+              ('group-2', 'iMessageGroupID', 3, 0);
+            INSERT INTO message (ROWID, guid, date, is_from_me) VALUES
+              (1, 'a', 700000000, 1), (2, 'b', 700000001, 0), (3, 'c', 700000002, 0);
+            INSERT INTO chat_message_join VALUES (1, 1), (2, 2), (3, 3);
+            """)
+        let dataset = try MessagesImporter().load(from: fixture.url)
+        let groups = dataset.conversations.filter(\.isGroup)
+        #expect(groups.map(\.id).sorted() == ["group:chat-imessage", "group:chat-other"])
+        #expect(groups.first { $0.id == "group:chat-imessage" }?.title == "Climbing")
+        #expect(dataset.messages.filter { $0.conversationID == "group:chat-imessage" }.count == 2)
+    }
+
     @Test("Database authorizer permits only opted-in message text and always blocks other content and writes", arguments: [true, false])
     func contentAuthorizer(analyzeEmojis: Bool) throws {
         let fixture = try DatabaseFixture()
         try fixture.createSchema()
         try fixture.execute("ALTER TABLE message ADD COLUMN subject TEXT; CREATE TABLE attachment (filename TEXT); CREATE TABLE other (text TEXT);")
         let database = try MetadataDatabase(url: fixture.url, allowsPlainText: analyzeEmojis)
-        if analyzeEmojis {
-            try database.execute("SELECT text FROM message")
-        } else {
-            #expect(throws: MessagesImportError.self) { try database.execute("SELECT text FROM message") }
+        for field in ["text", "attributedBody"] {
+            if analyzeEmojis {
+                try database.execute("SELECT \(field) FROM message")
+            } else {
+                #expect(throws: MessagesImportError.self) { try database.execute("SELECT \(field) FROM message") }
+            }
         }
-        for field in ["subject", "attributedBody", "payload_data", "message_summary_info"] {
+        for field in ["subject", "payload_data", "message_summary_info"] {
             #expect(throws: MessagesImportError.self) { try database.execute("SELECT \(field) FROM message") }
         }
         #expect(throws: MessagesImportError.self) { try database.execute("SELECT filename FROM attachment") }
@@ -134,13 +179,15 @@ struct ImporterTests {
               (14, 'future-item', 700000013, 0, 0, 50, 0, 0),
               (15, 'poll-vote', 700000014, 1, 4000, 0, 0, 0),
               (16, 'standard-2', 700000015, 0, 2, 0, 0, 0),
-              (17, 'standard-3', 700000016, 1, 3, 0, 0, 0);
+              (17, 'standard-3', 700000016, 1, 3, 0, 0, 0),
+              (18, 'transcript-sharing-stopped', 700000017, 0, 0, 7, 0, 0),
+              (19, 'emergency-location', 700000018, 1, 0, 8, 0, 0);
             INSERT INTO chat_message_join SELECT 1, ROWID FROM message;
             """)
         let dataset = try MessagesImporter().load(from: fixture.url)
         #expect(dataset.messages.filter { $0.kind == .message }.count == 3)
         #expect(dataset.messages.filter { $0.kind == .reaction }.count == 7)
-        #expect(dataset.messages.filter { $0.kind == .system }.count == 7)
+        #expect(dataset.messages.filter { $0.kind == .system }.count == 9)
         #expect(dataset.messages.filter { $0.kind == .edit }.count == 1)
         #expect(dataset.messages.first { $0.id == "original" }?.kind == .message)
         #expect(dataset.messages.first { $0.kind == .edit }?.date == Date(timeIntervalSinceReferenceDate: 700000020))

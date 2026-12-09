@@ -61,6 +61,28 @@ public struct MessagesImporter: Sendable {
             }
         }
 
+        // chat_lookup ties one conversation's chat rows across services (iMessage, SMS, RCS).
+        // Rows sharing an identifier are one conversation, kept under its oldest row.
+        var oldestLinkedChat: [Int64: Int64] = [:]
+        let lookupColumns = try db.columns(in: "chat_lookup")
+        if ["identifier", "chat"].allSatisfy(lookupColumns.contains) {
+            func oldest(_ chat: Int64) -> Int64 {
+                var chat = chat
+                while let next = oldestLinkedChat[chat], next != chat { chat = next }
+                return chat
+            }
+            var chatsByIdentifier: [String: [Int64]] = [:]
+            try db.query("SELECT identifier, chat FROM chat_lookup") { row in
+                if let identifier = row.string(0) { chatsByIdentifier[identifier, default: []].append(row.integer(1)) }
+            }
+            for chats in chatsByIdentifier.values where Set(chats).count > 1 {
+                let roots = Set(chats.map(oldest))
+                let root = roots.min()!
+                for chat in roots { oldestLinkedChat[chat] = root }
+            }
+            for chat in oldestLinkedChat.keys { oldestLinkedChat[chat] = oldest(chat) }
+        }
+
         var conversations: [String: Conversation] = [:]
         var chatToConversation: [Int64: String] = [:]
         var uncertainChats = 0
@@ -94,7 +116,10 @@ public struct MessagesImporter: Sendable {
             }
             let sortedMembers = members.sorted()
             let id: String
-            if isGroup { id = "group:\(identifier ?? guid ?? String(rowID))" }
+            if isGroup, let oldest = oldestLinkedChat[rowID], oldest != rowID, let linked = chatToConversation[oldest],
+               conversations[linked]?.isGroup == true {
+                id = linked
+            } else if isGroup { id = "group:\(identifier ?? guid ?? String(rowID))" }
             else { id = "direct:\(sortedMembers[0])" }
             let mergedMembers = Array(Set(conversations[id]?.participantIDs ?? []).union(members)).sorted()
             var conversation = conversations[id] ?? Conversation(id: id, participantIDs: [], isGroup: isGroup)
@@ -105,14 +130,16 @@ public struct MessagesImporter: Sendable {
         }
         try Task.checkCancellation()
 
-        // Never SELECT *, join attachments, or decode body archives/edit history. The optional
-        // text field is analyzed in memory and only its emoji counts enter the dataset.
+        // Never SELECT *, join attachments, or decode edit history. With emoji counting on, the
+        // text (or the body's string) is analyzed in memory and only its emoji counts are kept.
         // Attachment-only and multipart bubbles use the same single message identifier.
         let metadata = ["guid", "date", "is_from_me", "handle_id", "associated_message_type",
                         "item_type", "group_action_type", "date_edited", "is_system_message", "is_service_message",
                         "balloon_bundle_id", "associated_message_guid", "is_sent", "date_delivered"]
         var fields = ["m.ROWID"] + metadata.map { column($0, in: messageColumns, prefix: "m.") } + ["j.chat_id"]
-        if analyzeEmojis { fields.append(column("text", in: messageColumns, prefix: "m.")) }
+        if analyzeEmojis {
+            fields += [column("text", in: messageColumns, prefix: "m."), column("attributedBody", in: messageColumns, prefix: "m.")]
+        }
         let query = """
             SELECT \(fields.joined(separator: ", "))
             FROM message AS m LEFT JOIN chat_message_join AS j ON j.message_id = m.ROWID
@@ -213,7 +240,8 @@ public struct MessagesImporter: Sendable {
                 if let pending { try append(pending, chats: pendingChats, text: pendingText) }
                 let message = RawMessage(row: row)
                 pending = message
-                pendingText = analyzeEmojis && Self.classify(message).kind == .message ? row.string(16) : nil
+                pendingText = analyzeEmojis && Self.classify(message).kind == .message
+                    ? AttributedBody.text(plain: row.string(16), body: row.blob(17)) : nil
                 pendingChats.removeAll(keepingCapacity: true)
             }
             if let chat = row.optionalInteger(15) { pendingChats.insert(chat) }
@@ -270,7 +298,7 @@ public struct MessagesImporter: Sendable {
         }
         if associated == 4000 { return (.system, false) } // A poll vote is an event.
         if message.itemType != 0 || message.groupAction != 0 || message.isSystem || message.isService {
-            return (.system, !(0...6).contains(message.itemType))
+            return (.system, !(0...8).contains(message.itemType))
         }
         guard [0, 2, 3].contains(associated) else { return (.system, true) }
         if message.balloonID?.contains("com.apple.messages.Polls") == true,
@@ -334,6 +362,10 @@ struct MetadataRow {
         let bytes = UnsafeBufferPointer(start: text, count: Int(sqlite3_column_bytes(statement, index)))
         return String(decoding: bytes, as: UTF8.self)
     }
+    func blob(_ index: Int32) -> Data? {
+        guard let bytes = sqlite3_column_blob(statement, index) else { return nil }
+        return Data(bytes: bytes, count: Int(sqlite3_column_bytes(statement, index)))
+    }
     func nonemptyString(_ index: Int32) -> String? {
         guard let value = string(index)?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { return nil }
         return value
@@ -354,8 +386,8 @@ final class MetadataDatabase {
         }
         connection = db
         sqlite3_busy_timeout(connection, 3_000)
-        // A second guard: permit only message.text with explicit opt-in, deny every other
-        // content field and every SQL write even if a future query changes.
+        // A second guard: permit only message.text and message.attributedBody with explicit
+        // opt-in, deny every other content field and every SQL write even if a future query changes.
         sqlite3_set_authorizer(connection, { context, action, first, second, _, _ in
             switch action {
             case SQLITE_SELECT, SQLITE_FUNCTION, SQLITE_TRANSACTION: return SQLITE_OK
@@ -365,7 +397,7 @@ final class MetadataDatabase {
             case SQLITE_READ:
                 let table = first.map { String(cString: $0).lowercased() } ?? ""
                 let field = second.map { String(cString: $0).lowercased() } ?? ""
-                if table == "message", field == "text", let context,
+                if table == "message", field == "text" || field == "attributedbody", let context,
                    Unmanaged<MetadataDatabase>.fromOpaque(context).takeUnretainedValue().allowsPlainText {
                     return SQLITE_OK
                 }
