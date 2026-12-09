@@ -15,12 +15,34 @@ public struct MessageRecord: Codable, Identifiable, Sendable, Hashable {
     public var sourceRowID: Int64?
     /// Nil means text was unavailable or not analyzed; an empty dictionary means no emoji were found.
     public var emojiCounts: [String: Int]?
-    public init(id: String, date: Date, conversationID: String, senderID: String?, isFromMe: Bool, kind: MessageKind = .message, emojiCounts: [String: Int]? = nil, sourceRowID: Int64? = nil) {
+    /// What a reaction record adds or removes. Nil for every other kind.
+    public var reaction: Reaction?
+    public init(id: String, date: Date, conversationID: String, senderID: String?, isFromMe: Bool, kind: MessageKind = .message,
+                emojiCounts: [String: Int]? = nil, sourceRowID: Int64? = nil, reaction: Reaction? = nil) {
         self.id = id; self.date = date; self.conversationID = conversationID
         self.senderID = senderID; self.isFromMe = isFromMe; self.kind = kind
         self.emojiCounts = emojiCounts
         self.sourceRowID = sourceRowID
+        self.reaction = reaction
     }
+}
+
+/// A tapback, sticker, or emoji reaction, or the removal of one.
+public struct Reaction: Codable, Sendable, Hashable {
+    public var tapback: Tapback
+    public var isRemoval: Bool
+    /// The `MessageRecord.id` of the message reacted to. Nil when the database doesn't say.
+    public var targetID: String?
+    public init(tapback: Tapback, isRemoval: Bool = false, targetID: String?) {
+        self.tapback = tapback; self.isRemoval = isRemoval; self.targetID = targetID
+    }
+}
+
+public enum Tapback: Codable, Sendable, Hashable {
+    case loved, liked, disliked, laughed, emphasized, questioned
+    /// Any emoji as a reaction. Nil when the database doesn't store which one.
+    case emoji(String?)
+    case sticker
 }
 
 public struct Person: Codable, Identifiable, Sendable, Hashable {

@@ -8,7 +8,7 @@ An SQLite authorizer is a second guard. It allows reads, transactions, and the `
 
 Columns are discovered with `PRAGMA table_info`. A missing optional column reads as `NULL`. The importer never uses `SELECT *`, never joins attachments, and never reads edit history. It reads these fields:
 
-- The `message` row ID, `guid`, `date`, `is_from_me`, `handle_id`, `associated_message_type`, `item_type`, `group_action_type`, `date_edited`, `is_system_message`, `is_service_message`, `balloon_bundle_id`, `associated_message_guid`, `is_sent`, and `date_delivered`, plus `text` and `attributedBody` when emoji counting is on.
+- The `message` row ID, `guid`, `date`, `is_from_me`, `handle_id`, `associated_message_type`, `item_type`, `group_action_type`, `date_edited`, `is_system_message`, `is_service_message`, `balloon_bundle_id`, `associated_message_guid`, `is_sent`, `date_delivered`, and `associated_message_emoji`, plus `text` and `attributedBody` when emoji counting is on.
 - `chat_message_join`, which links each message to its chats.
 - The `handle` row ID and `id`, which holds the address.
 - The `chat` row ID, `style`, `chat_identifier`, `display_name`, and `guid`.
@@ -21,7 +21,7 @@ Import errors are fixed messages. They never include database contents or SQL va
 
 - An included message has a valid date and a conversation. It stands for one original message you sent or received. Attachment-only, app, poll-creation, and multipart messages each count once. Attachments and body parts do not multiply the total.
 - A message row joined to several chats counts once. Rows that repeat a GUID count once. A row without a GUID uses its row ID. If the `guid` column is missing, an import note says repeated rows can't be merged.
-- Tapbacks, sticker reactions, custom emoji reactions, and their removals are reaction events. A removal is its own event. It does not subtract a message or work out which reactions are still visible.
+- Tapbacks, sticker reactions, custom emoji reactions, and their removals are reaction events. They never count as messages. `associated_message_type` 2000–2005 add the six classic tapbacks and 3000–3005 remove them. 2006 and 3006 add and remove an emoji reaction, whose emoji is in `associated_message_emoji`. 1000, 2007, and 3007 are stickers. `associated_message_guid` names the message reacted to. Recount drops its `p:<part>/` or `bp:` prefix to get that message's GUID.
 - Group membership and title changes, location-sharing notices, kept-audio notices, SharePlay, stopped transcript sharing, emergency location notices, poll votes and updates, and rows flagged as system or service messages are system events. An unrecognized event code also becomes a system event, with an import note.
 - An edited message stays one message at its original date. A separate edit event records its latest edit date. Recount counts edited messages, not edit revisions.
 - An outgoing row marked as neither sent nor delivered is skipped. Incoming rows, and older databases without send-status columns, are unaffected.
