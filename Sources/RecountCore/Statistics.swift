@@ -117,7 +117,7 @@ public struct StatisticsEngine: Sendable {
         var total = 0, sent = 0, reactions = 0, systemEvents = 0, edits = 0, directCount = 0, allDirectCount = 0
         var emojis = EmojiTally()
         var senders: [String: Int] = [:]
-        var personTotals: [String: Int] = [:]
+        var people: [String: PersonTally] = [:]
         var groupTotals: [String: Int] = [:]
         var monthlyContacts = Array(repeating: [String: ContactTally](), count: months.starts.count)
 
@@ -136,7 +136,7 @@ public struct StatisticsEngine: Sendable {
             if message.isFromMe { sent += 1; daily[day].sent += 1 } else { daily[day].received += 1 }
             if !conversation.isGroup { directCount += 1 }
             punchcard[hours.cell(of: message.date, calendar: calendar)] += 1
-            _ = sessions.add(message, isDirect: !conversation.isGroup)
+            let replyTime = sessions.add(message, isDirect: !conversation.isGroup)
             if emojiAnalysisEnabled { emojis.add(message) }
             if case .group = scope {
                 senders[message.isFromMe ? Self.meID : (message.senderID ?? Self.unknownID), default: 0] += 1
@@ -145,7 +145,7 @@ public struct StatisticsEngine: Sendable {
             if conversation.isGroup {
                 groupTotals[conversation.id, default: 0] += 1
             } else if let personID = conversation.personID {
-                personTotals[personID, default: 0] += 1
+                people[personID, default: PersonTally()].add(day: day, theirReplyTime: message.isFromMe ? nil : replyTime)
                 monthlyContacts[months.ofDay[day]][personID, default: ContactTally()].add(message, day: day)
             }
         }
@@ -165,14 +165,12 @@ public struct StatisticsEngine: Sendable {
         let isAvailable = { (message: MessageRecord) in
             message.kind == .message && (scopeIDs?.contains(message.conversationID) ?? true)
         }
-        let knownPeople = personTotals.filter { peopleByID[$0.key] != nil }
         var streak = StreakTracker()
         for (index, day) in daily.enumerated() where day.count > 0 { streak.add(day: index) }
         let dynamics = ConversationDynamics(
             startedByMe: sessions.startedByMe, startedByOthers: sessions.startedByOthers,
             myReplies: ReplyTime(sessions.myReplyTimes), theirReplies: ReplyTime(sessions.theirReplyTimes),
-            longestStreak: streak.longest.map { DayStreak(start: days.starts[$0.start], days: $0.days) })
-        let activeDays = daily.count { $0.count > 0 }
+            longestStreak: days.streak(streak))
         return StatisticsReport(
             total: total, sent: sent, reactions: reactions, systemEvents: systemEvents, edits: edits,
             directCount: directCount, directShare: directShare,
@@ -182,7 +180,8 @@ public struct StatisticsEngine: Sendable {
             dailyActivity: daily, monthlyActivity: monthly, activity: activity, activityGranularity: granularity,
             punchcard: punchcardCells(punchcard),
             participants: participants(scope: scope, senders: senders), dynamics: dynamics,
-            highlights: highlights(monthly: monthly, activeDays: activeDays, personTotals: knownPeople, groupTotals: groupTotals),
+            highlights: highlights(daily: daily, monthly: monthly, days: days,
+                                   people: people.filter { peopleByID[$0.key] != nil }, groupTotals: groupTotals),
             topContactsByMonth: isOverview ? monthlyLeaders(months: months.starts, contacts: monthlyContacts) : [],
             emojiAnalysisEnabled: emojiAnalysisEnabled, emojis: emojis.ranked, emojiAnalyzedMessages: emojis.analyzedMessages
         )
@@ -300,32 +299,42 @@ public struct StatisticsEngine: Sendable {
         }
     }
 
-    private func highlights(monthly: [DateBucket], activeDays: Int, personTotals: [String: Int],
-                            groupTotals: [String: Int]) -> [StatisticsHighlight] {
-        guard activeDays > 0 else { return [] }
+    /// Busiest dates for every scope. People and groups only in the overview, where `people` and
+    /// `groupTotals` are filled, and only when no one ties the leader.
+    private func highlights(daily: [DateBucket], monthly: [DateBucket], days: DayGrid,
+                            people: [String: PersonTally], groupTotals: [String: Int]) -> [StatisticsHighlight] {
         var result: [StatisticsHighlight] = []
         if let month = StatisticsReport.busiest(monthly) {
-            result.append(StatisticsHighlight(kind: .busiestMonth, date: month.date, name: nil, count: month.count,
-                                              isTie: monthly.count { $0.count == month.count } > 1, targetID: nil))
+            result.append(.busiestMonth(month.date, messages: month.count, isTie: monthly.count { $0.count == month.count } > 1))
         }
-        if let topPerson = Self.soleLeader(personTotals), let person = peopleByID[topPerson.key] {
-            result.append(StatisticsHighlight(kind: .topPerson, date: nil, name: person.name,
-                                              count: topPerson.value, isTie: false, targetID: person.id))
+        if let day = StatisticsReport.busiest(daily) {
+            result.append(.busiestDay(day.date, messages: day.count, isTie: daily.count { $0.count == day.count } > 1))
         }
-        if let topGroup = Self.soleLeader(groupTotals), let group = conversationsByID[topGroup.key] {
-            result.append(StatisticsHighlight(kind: .topGroup, date: nil, name: group.name,
-                                              count: topGroup.value, isTie: false, targetID: group.id))
+        if let top = Self.soleBest(people.mapValues(\.total), by: >) {
+            result.append(.topPerson(personID: top.key, messages: top.value))
         }
-        result.append(StatisticsHighlight(kind: .activeDays, date: nil, name: nil, count: activeDays,
-                                          isTie: false, targetID: nil))
+        if let top = Self.soleBest(groupTotals, by: >) {
+            result.append(.topGroup(conversationID: top.key, messages: top.value))
+        }
+        let streaks = people.compactMapValues { days.streak($0.streak) }.filter { $0.value.days >= 2 }
+        if let top = Self.soleBest(streaks, by: { $0.days > $1.days }) {
+            result.append(.longestStreak(personID: top.key, streak: top.value))
+        }
+        let replies = people.compactMapValues {
+            $0.replyTimes.count >= StatisticsHighlight.quickestReplierMinimumReplies ? ReplyTime($0.replyTimes) : nil
+        }
+        if let top = Self.soleBest(replies, by: { $0.median < $1.median }) {
+            result.append(.quickestReplier(personID: top.key, replies: top.value))
+        }
         return result
     }
 
-    /// The entry with the highest value, or nil when another entry ties it.
-    private static func soleLeader(_ counts: [String: Int]) -> (key: String, value: Int)? {
-        guard let top = counts.max(by: { $0.value < $1.value }),
-              !counts.contains(where: { $0.key != top.key && $0.value == top.value }) else { return nil }
-        return top
+    /// The entry that beats every other entry, or nil when another entry ties it.
+    private static func soleBest<Value>(_ values: [String: Value],
+                                        by isBetter: (Value, Value) -> Bool) -> (key: String, value: Value)? {
+        guard let best = values.max(by: { isBetter($1.value, $0.value) }),
+              values.allSatisfy({ $0.key == best.key || isBetter(best.value, $0.value) }) else { return nil }
+        return best
     }
 
     /// Orders by name, then ID, so equal names sort the same way every time.
@@ -373,6 +382,23 @@ private struct DayGrid {
     mutating func index(of date: Date) -> Int {
         while current + 1 < starts.count && date >= starts[current + 1] { current += 1 }
         return current
+    }
+
+    func streak(_ tracker: StreakTracker) -> DayStreak? {
+        tracker.longest.map { DayStreak(start: starts[$0.start], days: $0.days) }
+    }
+}
+
+/// Direct-message total, daily streak, and reply times for one person in the overview.
+private struct PersonTally {
+    var total = 0
+    var streak = StreakTracker()
+    var replyTimes: [TimeInterval] = []
+
+    mutating func add(day: Int, theirReplyTime: TimeInterval?) {
+        total += 1
+        streak.add(day: day)
+        if let theirReplyTime { replyTimes.append(theirReplyTime) }
     }
 }
 

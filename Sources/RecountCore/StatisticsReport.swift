@@ -132,14 +132,24 @@ public struct MonthlyTopContact: Identifiable, Sendable {
     public var id: Date { date }
 }
 
-/// Facts for local, deterministic highlight templates. Names follow the current contact labels.
-public struct StatisticsHighlight: Identifiable, Sendable, Hashable {
-    public enum Kind: String, Sendable { case busiestMonth, topPerson, topGroup, activeDays }
-    public var kind: Kind
-    public var date: Date?
-    public var name: String?
-    public var count: Int
-    public var isTie: Bool
-    public var targetID: String?
-    public var id: Kind { kind }
+/// A fact worth calling out. Highlights carry IDs, not names, because contact names and local
+/// labels can change after the calculation.
+public enum StatisticsHighlight: Identifiable, Sendable, Hashable {
+    /// The earliest month with the most messages. `isTie` means another month had as many.
+    case busiestMonth(Date, messages: Int, isTie: Bool)
+    /// The earliest day with the most messages. `isTie` means another day had as many.
+    case busiestDay(Date, messages: Int, isTie: Bool)
+    /// The person with the most direct messages, when no one ties them.
+    case topPerson(personID: String, messages: Int)
+    /// The group with the most messages, when no group ties it.
+    case topGroup(conversationID: String, messages: Int)
+    /// The person with the longest daily streak of direct messages, at least two days, when no one ties them.
+    case longestStreak(personID: String, streak: DayStreak)
+    /// The person with the fastest median reply to me, among people with at least
+    /// `quickestReplierMinimumReplies` replies, when no one ties them.
+    case quickestReplier(personID: String, replies: ReplyTime)
+
+    public static let quickestReplierMinimumReplies = 20
+
+    public var id: Self { self }
 }

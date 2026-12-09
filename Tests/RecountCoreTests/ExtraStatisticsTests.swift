@@ -142,43 +142,34 @@ struct ExtraStatisticsTests {
         #expect(engine.report(in: DateRange(start: date(1), end: date(1))).topContactsByMonth.isEmpty)
     }
 
-    @Test("Highlights use included messages, current names, and the selected scope")
-    func testHighlightsUseIncludedMessagesCurrentNamesAndScope() {
+    @Test("Highlights use included messages, IDs, and the selected scope")
+    func testHighlightsUseIncludedMessagesIDsAndScope() {
         let records = [message("a1", date(1)), message("a2", date(1, 2), chat: "a-sms"),
                        message("b1", date(1), chat: "b"), message("group1", date(2), chat: "g"),
                        message("group2", date(2), chat: "g"), message("other", date(2), chat: "g2"),
                        message("reaction", date(2), kind: .reaction), message("outside", date(3), chat: "b")]
-        var data = dataset(records)
-        data.people[0].displayName = "New Name"
-        data.conversations[3].name = "New Group Name"
         let range = DateRange(start: date(1), end: date(3))
-        let engine = StatisticsEngine(dataset: data, calendar: calendar)
-        let highlights = engine.report(in: range).highlights
-        #expect(highlights.map(\.kind) == [.busiestMonth, .topPerson, .topGroup, .activeDays])
-        #expect(highlights[0].date == date(1))
-        #expect(highlights[0].count == 3)
-        #expect(highlights[0].isTie)
-        #expect(highlights[1].name == "New Name")
-        #expect(highlights[1].targetID == "alice")
-        #expect(highlights[1].count == 2)
-        #expect(highlights[2].name == "New Group Name")
-        #expect(highlights[2].targetID == "g")
-        #expect(highlights[2].count == 2)
-        #expect(highlights[3].count == 3)
-        #expect(Set(highlights.map(\.id)).count == highlights.count)
+        let engine = StatisticsEngine(dataset: dataset(records), calendar: calendar)
+        #expect(engine.report(in: range).highlights == [
+            .busiestMonth(date(1), messages: 3, isTie: true),
+            .busiestDay(date(2), messages: 3, isTie: false),
+            .topPerson(personID: "alice", messages: 2),
+            .topGroup(conversationID: "g", messages: 2),
+            .longestStreak(personID: "alice", streak: DayStreak(start: date(1), days: 2))
+        ])
+        #expect(engine.report(for: .person("alice"), in: range).highlights == [
+            .busiestMonth(date(1), messages: 2, isTie: false),
+            .busiestDay(date(1), messages: 1, isTie: true)
+        ])
+        #expect(engine.report(for: .group("g"), in: range).highlights == [
+            .busiestMonth(date(2), messages: 2, isTie: false),
+            .busiestDay(date(2), messages: 2, isTie: false)
+        ])
 
-        let person = engine.report(for: .person("alice"), in: range).highlights
-        #expect(person.map(\.kind) == [.busiestMonth, .activeDays])
-        #expect(person.map(\.count) == [2, 2])
-        #expect(!person[0].isTie)
-        let group = engine.report(for: .group("g"), in: range).highlights
-        #expect(group.map(\.kind) == [.busiestMonth, .activeDays])
-        #expect(group.map(\.count) == [2, 1])
-
-        let excluded = StatisticsEngine(dataset: data, excludedPersonIDs: ["alice"],
+        let excluded = StatisticsEngine(dataset: dataset(records), excludedPersonIDs: ["alice"],
                                         excludedConversationIDs: ["g"], calendar: calendar).report(in: range).highlights
-        #expect(excluded.first { $0.kind == .topPerson }?.targetID == "bob")
-        #expect(excluded.first { $0.kind == .topGroup }?.targetID == "g2")
+        #expect(excluded.contains(.topPerson(personID: "bob", messages: 1)))
+        #expect(excluded.contains(.topGroup(conversationID: "g2", messages: 1)))
     }
 
     @Test("Highlights omit tied person and group winners and empty activity")
@@ -187,10 +178,53 @@ struct ExtraStatisticsTests {
                        message("g", date(1), chat: "g"), message("g2", date(1), chat: "g2")]
         let engine = StatisticsEngine(dataset: dataset(records), calendar: calendar)
         let report = engine.report(in: DateRange(start: date(1), end: date(2)))
-        #expect(report.highlights.map(\.kind) == [.busiestMonth, .activeDays])
+        #expect(report.highlights == [.busiestMonth(date(1), messages: 4, isTie: false),
+                                      .busiestDay(date(1), messages: 4, isTie: false)])
         #expect(engine.report(in: DateRange(start: date(2), end: date(3))).highlights.isEmpty)
         #expect(engine.report(in: DateRange(start: date(1), end: date(1))).highlights.isEmpty)
         let events = StatisticsEngine(dataset: dataset([message("reaction", date(1), kind: .reaction)]), calendar: calendar)
         #expect(events.report(in: DateRange(start: date(1), end: date(2))).highlights.isEmpty)
+    }
+
+    @Test("The longest-streak highlight needs a sole leader with at least two days")
+    func testLongestStreakHighlightNeedsASoleLeader() {
+        let range = DateRange(start: date(1), end: date(2))
+        func streaks(_ records: [MessageRecord]) -> [StatisticsHighlight] {
+            StatisticsEngine(dataset: dataset(records), calendar: calendar).report(in: range).highlights.filter {
+                if case .longestStreak = $0 { true } else { false }
+            }
+        }
+        let alice = (1...3).map { message("alice-\($0)", date(1, $0)) }
+        let bob = (10...12).map { message("bob-\($0)", date(1, $0), chat: "b") }
+        #expect(streaks(alice + bob).isEmpty)
+        #expect(streaks(alice + bob + [message("bob-13", date(1, 13), chat: "b")])
+                == [.longestStreak(personID: "bob", streak: DayStreak(start: date(1, 10), days: 4))])
+        #expect(streaks([message("one-day", date(1, 5)), message("same-day", date(1, 5, 9))]).isEmpty)
+    }
+
+    @Test("The quickest replier needs enough replies and a sole fastest median")
+    func testQuickestReplierNeedsEnoughRepliesAndASoleLeader() {
+        let range = DateRange(start: date(1), end: date(2))
+        let minimum = StatisticsHighlight.quickestReplierMinimumReplies
+        #expect(minimum == 20)
+        /// I write, then they answer after `wait` seconds, every ten minutes.
+        func exchanges(_ chat: String, _ count: Int, wait: TimeInterval, day: Int) -> [MessageRecord] {
+            (0..<count).flatMap { index in
+                let start = date(1, day).addingTimeInterval(Double(index) * 600)
+                return [message("\(chat)-me-\(index)", start, chat: chat, sent: true),
+                        message("\(chat)-reply-\(index)", start.addingTimeInterval(wait), chat: chat)]
+            }
+        }
+        func quickest(_ records: [MessageRecord]) -> [StatisticsHighlight] {
+            StatisticsEngine(dataset: dataset(records), calendar: calendar).report(in: range).highlights.filter {
+                if case .quickestReplier = $0 { true } else { false }
+            }
+        }
+        let alice = exchanges("a", minimum, wait: 120, day: 5)
+        #expect(quickest(alice + exchanges("b", minimum - 1, wait: 30, day: 6))
+                == [.quickestReplier(personID: "alice", replies: ReplyTime(median: 120, samples: minimum))])
+        #expect(quickest(alice + exchanges("b", minimum, wait: 30, day: 6))
+                == [.quickestReplier(personID: "bob", replies: ReplyTime(median: 30, samples: minimum))])
+        #expect(quickest(alice + exchanges("b", minimum, wait: 120, day: 6)).isEmpty)
     }
 }
