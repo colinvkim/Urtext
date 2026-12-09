@@ -13,7 +13,7 @@ struct ContentView: View {
                 NavigationSplitView {
                     Sidebar(store: store, onboarding: onboarding)
                 } detail: {
-                    NavigationStack(path: $store.path) {
+                    NavigationStack(path: path(for: store.section)) {
                         root
                             .toolbar { toolbar }
                             .navigationDestination(for: StatisticsScope.self) {
@@ -77,6 +77,11 @@ struct ContentView: View {
             store.path = []
             isSearchFocused = true
         }
+    }
+
+    /// Each section's stack writes only its own path, even while another section's stack replaces it.
+    private func path(for section: AppSection) -> Binding<[StatisticsScope]> {
+        Binding { store.paths[section, default: []] } set: { store.paths[section] = $0 }
     }
 
     private var isShowingFailure: Binding<Bool> {
