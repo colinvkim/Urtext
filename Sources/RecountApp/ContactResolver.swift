@@ -62,37 +62,35 @@ enum ContactResolver {
             guard try await store.requestAccess(for: .contacts) else { throw CocoaError(.userCancelled) }
         }
 
-        let worker = Task.detached(priority: .userInitiated) {
-            let store = CNContactStore()
-            let keys: [CNKeyDescriptor] = [
-                CNContactIdentifierKey as CNKeyDescriptor,
-                // macOS evaluates phone/email predicates against fetched contacts.
-                // Omitting these can make that filtering fail with CNErrorDomain 2
-                // ("A property was not requested when contact was fetched").
-                CNContactPhoneNumbersKey as CNKeyDescriptor,
-                CNContactEmailAddressesKey as CNKeyDescriptor,
-                CNContactThumbnailImageDataKey as CNKeyDescriptor,
-                CNContactFormatter.descriptorForRequiredKeys(for: .fullName)
-            ]
-            return try matching(addresses: addresses) { query in
-                let predicate: NSPredicate
-                switch query {
-                case .phone(let number):
-                    predicate = CNContact.predicateForContacts(matching: CNPhoneNumber(stringValue: number))
-                case .email(let address):
-                    predicate = CNContact.predicateForContacts(matchingEmailAddress: address)
-                }
-                return try store.unifiedContacts(matching: predicate, keysToFetch: keys).map {
-                    ContactCandidate(identifier: $0.identifier,
-                                     name: CNContactFormatter.string(from: $0, style: .fullName),
-                                     thumbnailData: $0.thumbnailImageData)
-                }
+        return try await fetch(addresses)
+    }
+
+    /// Looks up every address off the main actor. Matching checks for cancellation between addresses.
+    @concurrent private static func fetch(_ addresses: [String]) async throws -> ContactResolution {
+        let store = CNContactStore()
+        let keys: [CNKeyDescriptor] = [
+            CNContactIdentifierKey as CNKeyDescriptor,
+            // macOS evaluates phone/email predicates against fetched contacts.
+            // Omitting these can make that filtering fail with CNErrorDomain 2
+            // ("A property was not requested when contact was fetched").
+            CNContactPhoneNumbersKey as CNKeyDescriptor,
+            CNContactEmailAddressesKey as CNKeyDescriptor,
+            CNContactThumbnailImageDataKey as CNKeyDescriptor,
+            CNContactFormatter.descriptorForRequiredKeys(for: .fullName)
+        ]
+        return try matching(addresses: addresses) { query in
+            let predicate: NSPredicate
+            switch query {
+            case .phone(let number):
+                predicate = CNContact.predicateForContacts(matching: CNPhoneNumber(stringValue: number))
+            case .email(let address):
+                predicate = CNContact.predicateForContacts(matchingEmailAddress: address)
             }
-        }
-        return try await withTaskCancellationHandler {
-            try await worker.value
-        } onCancel: {
-            worker.cancel()
+            return try store.unifiedContacts(matching: predicate, keysToFetch: keys).map {
+                ContactCandidate(identifier: $0.identifier,
+                                 name: CNContactFormatter.string(from: $0, style: .fullName),
+                                 thumbnailData: $0.thumbnailImageData)
+            }
         }
     }
 

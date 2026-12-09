@@ -307,12 +307,11 @@ final class OnboardingModelTests {
             messages: [MessageRecord(id: "1", date: .now, conversationID: "alice", senderID: "a", isFromMe: false)],
             people: [Person(id: "a", address: "alice@example.com")],
             conversations: [Conversation(id: "alice", title: "Alice", participantIDs: ["a"], isGroup: false)])
-        let store = AppStore(defaults: defaults, contactsAuthorized: { false },
+        let store = AppStore(defaults: defaults, contactAccess: { contacts },
                              messageLoader: { [unowned self] _, _ in
                                  imports.withLock { $0 += 1 }
                                  return dataset
-                             },
-                             contactAccessStatus: { contacts })
+                             })
         return OnboardingModel(store: store,
                                access: FullDiskAccess(databaseURL: database, bringToFront: { self.broughtToFront += 1 }),
                                defaults: defaults,
@@ -367,22 +366,20 @@ final class OnboardingModelTests {
         try await waitUntil { model.store.dataset != nil }
         model.datasetChanged(hasData: true)
         #expect(model.step == .finished)
-        #expect(model.store.isDemo)
+        #expect(model.store.isSample)
     }
 
-    @Test("The import sheet leads into Full Disk Access when Messages can't be read")
-    func importSheetWithoutAccess() async throws {
+    @Test("Importing Messages from the app leads into Full Disk Access when Messages can't be read")
+    func importWithoutAccess() async throws {
         try setDatabase(permissions: 0o000)
         let model = makeModel()
         model.start(arguments: ["Recount", "--demo"])
         try await waitUntil { model.store.dataset != nil }
         model.datasetChanged(hasData: true)
-        model.store.showImport = true
 
-        await model.importMessages(analyzeEmojis: false)
+        await model.importMessages()
         #expect(model.step == .fullDiskAccess(settingsOpened: false))
-        #expect(!model.store.showImport)
-        #expect(model.store.isDemo)
+        #expect(model.store.isSample)
         model.back()
         #expect(model.step == .finished)
     }

@@ -18,14 +18,14 @@ struct GroupNameTests {
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let lookup = GroupNameLookup(names: [phone: "Alex", email: "Blair"])
-        let store = AppStore(defaults: defaults, contactsAuthorized: { false }, contactLookup: { addresses, _ in
+        let store = AppStore(defaults: defaults, contactAccess: { .notDetermined }, contactLookup: { addresses, _ in
             await lookup.resolve(addresses)
         })
         let url = try fixtureDatabase()
         defer { try? FileManager.default.removeItem(at: url) }
 
-        await store.importMessages(from: url)
-        #expect(store.errorMessage == nil)
+        await store.load(.database(url))
+        #expect(store.importState == .idle)
         #expect(conversation("generated", in: store)?.name == addressList)
         #expect(conversation("generated", in: store)?.title == nil)
         #expect(conversation("literal-list", in: store)?.name == addressList)
@@ -40,7 +40,7 @@ struct GroupNameTests {
         #expect(conversation("literal-list", in: store)?.name == addressList)
         #expect(conversation("empty", in: store)?.name == "Unnamed group")
         #expect(await lookup.lastAddresses == Set([phone, email, unknown]))
-        #expect(store.report?.total == 5)
+        #expect(store.overviewReport?.total == 5)
     }
 
     @Test("Generated titles track local labels, refreshed contacts, and lost matches")
@@ -49,26 +49,26 @@ struct GroupNameTests {
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let lookup = GroupNameLookup(names: [phone: "Alex", email: "Blair"])
-        let store = AppStore(defaults: defaults, contactsAuthorized: { true }, contactLookup: { addresses, _ in
+        let store = AppStore(defaults: defaults, contactAccess: { .authorized }, contactLookup: { addresses, _ in
             await lookup.resolve(addresses)
         })
         let url = try fixtureDatabase()
         defer { try? FileManager.default.removeItem(at: url) }
-        await store.importMessages(from: url)
+        await store.load(.database(url))
         #expect(conversation("generated", in: store)?.name == "Alex, Blair, \(unknown)")
         let personID = try #require(store.dataset?.people.first { $0.address == phone }?.id)
 
-        store.setLabel("My label", for: personID)
+        store.setLabel("My label", for: .person(personID))
         #expect(conversation("generated", in: store)?.name == "My label, Blair, \(unknown)")
         await lookup.setNames([phone: "Updated Alex", email: "Blair"])
         await store.resolveContacts()
         #expect(conversation("generated", in: store)?.name == "My label, Blair, \(unknown)")
-        store.setLabel("", for: personID)
+        store.setLabel("", for: .person(personID))
         #expect(conversation("generated", in: store)?.name == "Updated Alex, Blair, \(unknown)")
 
         // Contact names are display labels; two addresses may resolve to the same name.
         await lookup.setNames([phone: "Alex", email: "Alex"])
-        await store.importMessages(from: url)
+        await store.load(.database(url))
         #expect(conversation("generated", in: store)?.name == "Alex, Alex, \(unknown)")
         #expect(conversation("generated", in: store)?.participantIDs.count == 3)
         await lookup.setNames([:])

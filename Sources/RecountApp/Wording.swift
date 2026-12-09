@@ -1,0 +1,169 @@
+import Foundation
+import RecountCore
+
+// Words for the typed values RecountCore returns. Core holds no user-facing text.
+
+extension Person {
+    var name: String { displayName ?? address ?? "Unknown sender" }
+}
+
+extension Conversation {
+    var name: String { displayName ?? title ?? "Unnamed group" }
+}
+
+extension DataSource {
+    var name: String {
+        switch self {
+        case .sample: "Sample data"
+        case .database(let url):
+            url.standardizedFileURL == URL.messagesDatabase.standardizedFileURL ? "Messages on this Mac" : url.lastPathComponent
+        }
+    }
+}
+
+extension DatePreset {
+    var title: String {
+        switch self {
+        case .thisYear: "This Year"
+        case .lastYear: "Last Year"
+        case .past12Months: "Past 12 Months"
+        case .allTime: "All Time"
+        case .custom: "Custom"
+        }
+    }
+}
+
+extension StatisticsReport {
+    /// How this period compares with the one before, or nil when there is nothing to compare.
+    var change: (text: String, symbol: String)? {
+        switch comparison {
+        case .available(let previous, _) where previous == 0:
+            return ("None in the previous period", "arrow.up.right")
+        case .available(let previous, _):
+            let change = (Double(total - previous) / Double(previous) * 100).rounded()
+            let percent = (abs(change) / 100).formatted(.percent.precision(.fractionLength(0)))
+            if change == 0 { return ("Same as the previous period", "equal") }
+            return change > 0 ? ("Up \(percent) from the previous period", "arrow.up.right")
+                : ("Down \(percent) from the previous period", "arrow.down.right")
+        case .extendsPastImport:
+            return ("Refresh to compare with the previous period", "arrow.clockwise")
+        case .notEnoughHistory:
+            return ("No history for the previous period", "minus")
+        case .noPreviousPeriod:
+            return nil
+        }
+    }
+}
+
+extension ImportNote {
+    var text: String {
+        switch self {
+        case .missingEventMetadata: "This older database doesn’t mark reactions, so some may count as messages."
+        case .missingMessageIdentifiers: "This database has no message IDs, so repeated rows can’t be merged."
+        case .orphanedRecords(let count): "Skipped \(plural(count, "record")) that belong to no conversation."
+        case .multipleConversations(let count): "\(plural(count, "message")) appear in more than one conversation. Each counts once."
+        case .invalidDates(let count): "Skipped \(plural(count, "record")) with no valid date."
+        case .unsentMessages(let count): "Skipped \(plural(count, "message")) that were never sent."
+        case .duplicateMessages(let count): "Counted \(plural(count, "repeated message")) once."
+        case .unknownSenders(let count): "\(plural(count, "sender")) have no phone number or email address."
+        case .uncertainConversations(let count): "\(plural(count, "conversation")) have unclear participants."
+        case .unrecognizedEvents(let count): "Counted \(plural(count, "unrecognized record")) as events, not messages."
+        case .editedMessages(let count): "\(plural(count, "edited message")) count once, on the day they were sent."
+        case .messagesWithoutText(let count): "\(plural(count, "message")) have no plain text, so their emoji aren’t counted."
+        }
+    }
+}
+
+extension MessagesImportError {
+    var message: String {
+        switch self {
+        case .notLocalFile: "Choose a database file on this Mac."
+        case .cannotOpen: "Recount can’t open this database. Check Full Disk Access in System Settings, then reopen Recount."
+        case .unsupportedSchema: "This file isn’t a Messages database."
+        case .busy: "Messages is updating its database. Try again in a moment."
+        case .unreadable: "This database couldn’t be read. It may be damaged."
+        }
+    }
+}
+
+extension WordSearchError {
+    var message: String { "Enter one word." }
+}
+
+extension ReplyTime {
+    /// "4 min", "2 hr", "3 days".
+    var text: String {
+        Duration.seconds(median).formatted(.units(allowed: [.days, .hours, .minutes, .seconds], width: .abbreviated,
+                                                  maximumUnitCount: 1))
+    }
+}
+
+extension StatisticsHighlight {
+    /// The person or group the highlight is about.
+    var subject: StatisticsScope? {
+        switch self {
+        case .topPerson(let id, _), .longestStreak(let id, _), .quickestReplier(let id, _): .person(id)
+        case .topGroup(let id, _): .group(id)
+        case .busiestMonth, .busiestDay: nil
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .busiestMonth: "calendar"
+        case .busiestDay: "sun.max"
+        case .topPerson: "star"
+        case .topGroup: "person.3"
+        case .longestStreak: "flame"
+        case .quickestReplier: "bolt"
+        }
+    }
+
+    /// One sentence. `name` turns a person or group ID into the name on screen.
+    func sentence(calendar: Calendar, locale: Locale = .autoupdatingCurrent, name: (String) -> String) -> String {
+        switch self {
+        case .busiestMonth(let date, let messages, let isTie):
+            let month = DateLabels.bucket(date, granularity: .month, calendar: calendar, includeYear: true, locale: locale)
+            return "\(month) \(isTie ? "tied for" : "was") your busiest month, with \(plural(messages, "message"))."
+        case .busiestDay(let date, let messages, let isTie):
+            let day = DateLabels.day(date, calendar: calendar, includeYear: true, locale: locale)
+            return "\(day) \(isTie ? "tied for" : "was") your busiest day, with \(plural(messages, "message"))."
+        case .topPerson(let id, let messages):
+            return "You texted \(name(id)) most, \(plural(messages, "message")) in all."
+        case .topGroup(let id, let messages):
+            return "\(name(id)) was your busiest group, with \(plural(messages, "message"))."
+        case .longestStreak(let id, let streak):
+            let start = DateLabels.day(streak.start, calendar: calendar, includeYear: false, locale: locale)
+            return "You and \(name(id)) talked \(streak.days.formatted()) days in a row, starting \(start)."
+        case .quickestReplier(let id, let replies):
+            return "\(name(id)) replies fastest, usually within \(replies.text)."
+        }
+    }
+}
+
+/// "1 message", "2 messages". Pass the plural when adding "s" is wrong.
+func plural(_ count: Int, _ noun: String, _ plural: String? = nil) -> String {
+    "\(count.formatted()) \(count == 1 ? noun : plural ?? noun + "s")"
+}
+
+extension StatisticsReport {
+    var perActiveDay: String {
+        activeDays == 0 ? "0" : (Double(total) / Double(activeDays)).formatted(.number.precision(.fractionLength(0)))
+    }
+
+    /// The hour of the day with the most messages, or nil with none.
+    var busiestHour: Int? {
+        var counts = Array(repeating: 0, count: 24)
+        for cell in punchcard { counts[cell.hour] += cell.count }
+        guard let peak = counts.max(), peak > 0 else { return nil }
+        return counts.firstIndex(of: peak)
+    }
+}
+
+extension ConversationDynamics {
+    /// The share of conversations I started, as a percentage.
+    var startShare: String {
+        guard sessions > 0 else { return "None" }
+        return (Double(startedByMe) / Double(sessions)).formatted(.percent.precision(.fractionLength(0)))
+    }
+}

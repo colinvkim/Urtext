@@ -14,36 +14,64 @@ struct RecountApp: App {
     var body: some Scene {
         Window("Recount", id: "main") {
             ContentView(store: store, onboarding: onboarding)
-                .frame(minWidth: 720, minHeight: 540)
+                .frame(minWidth: 760, minHeight: 540)
                 .task { onboarding.start() }
         }
-        .defaultSize(width: 1120, height: 780)
-        .windowToolbarStyle(.unified(showsTitle: false))
-        .commands {
-            CommandGroup(replacing: .newItem) {
-                Button("Import Messages…") { store.showImport = true }.keyboardShortcut("o")
-                    .disabled(store.isImporting)
-                Button("Refresh Messages") { store.reimport() }.keyboardShortcut("r")
-                    .disabled(store.dataset == nil || store.isImporting)
-            }
-            CommandGroup(after: .textEditing) {
-                Button("Find…") { store.focusSearch() }.keyboardShortcut("f")
-                    .disabled(store.dataset == nil || store.section == .overview)
-            }
-            CommandMenu("Navigate") {
-                Button("Back") { store.goBack() }.keyboardShortcut("[")
-                    .disabled(!store.canGoBack)
-                Divider()
-                ForEach(Array(AppSection.allCases.enumerated()), id: \.element) { index, section in
-                    Button(section.rawValue) { store.navigate(to: section) }
-                        .keyboardShortcut(KeyEquivalent(Character(String(index + 1))))
-                }
-            }
-        }
+        .defaultSize(width: 1180, height: 840)
+        .commands { RecountCommands(store: store, onboarding: onboarding) }
         Settings {
-            PrivacyView(store: store)
-                .frame(width: 590)
-                .padding(28)
+            SettingsView(store: store, onboarding: onboarding)
+        }
+    }
+}
+
+private struct RecountCommands: Commands {
+    let store: AppStore
+    let onboarding: OnboardingModel
+    @FocusedValue(\.find) private var find
+
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            Group {
+                Button("Import Messages") { Task { await onboarding.importMessages() } }
+                    .keyboardShortcut("i", modifiers: [.command, .shift])
+                Button("Open Database…") { store.isChoosingDatabase = true }
+                    .keyboardShortcut("o")
+                Divider()
+                Button("Refresh") { store.reload() }
+                    .keyboardShortcut("r")
+                    .disabled(store.source == nil)
+            }
+            .disabled(store.importState.isLoading)
+        }
+        CommandGroup(after: .textEditing) {
+            Button("Find…") { find?.perform() }
+                .keyboardShortcut("f")
+                .disabled(find == nil)
+        }
+        CommandGroup(before: .sidebar) {
+            ForEach(Array(AppSection.allCases.enumerated()), id: \.element) { index, section in
+                Button(section.title) { store.section = section }
+                    .keyboardShortcut(KeyEquivalent(Character(String(index + 1))))
+            }
+            .disabled(store.dataset == nil)
+            Divider()
+        }
+        CommandGroup(replacing: .help) {
+            HowRecountCounts()
+        }
+    }
+}
+
+/// Opens Settings on the tab that explains the numbers.
+private struct HowRecountCounts: View {
+    @Environment(\.openSettings) private var openSettings
+    @AppStorage("settingsTab") private var tab = SettingsTab.general
+
+    var body: some View {
+        Button("How Recount Counts") {
+            tab = .numbers
+            openSettings()
         }
     }
 }

@@ -1,322 +1,438 @@
 import AppKit
-import SwiftUI
 import Charts
 import RecountCore
+import SwiftUI
 
-struct Panel<Content: View>: View {
-    @ViewBuilder var content: Content
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 14)
-        content
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(20)
-            .background(.fill.quinary, in: shape)
-            
-            .accessibilityElement(children: .contain)
-    }
-}
-
-struct ReportPair<Leading: View, Trailing: View>: View {
-    var minimumWidth: CGFloat = 720
-    @ViewBuilder var leading: Leading
-    @ViewBuilder var trailing: Trailing
-    @State private var sideBySide = false
-
-    var body: some View {
-        let layout = sideBySide
-            ? AnyLayout(HStackLayout(alignment: .top, spacing: 16))
-            : AnyLayout(VStackLayout(alignment: .leading, spacing: 16))
-        layout {
-            leading.frame(maxWidth: .infinity)
-            trailing.frame(maxWidth: .infinity)
-        }
-        .onGeometryChange(for: Bool.self) { [minimumWidth] geometry in
-            geometry.size.width >= minimumWidth
-        } action: { sideBySide = $0 }
-    }
-}
-
-struct SectionHeading: View {
+/// A titled block of content on a quiet system fill.
+struct ReportSection<Content: View, Accessory: View>: View {
     let title: String
     var subtitle: String? = nil
+    @ViewBuilder var accessory: Accessory
+    @ViewBuilder var content: Content
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(title).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
-            if let subtitle { Text(subtitle).font(.callout).foregroundStyle(.secondary) }
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+                    if let subtitle { Text(subtitle).font(.subheadline).foregroundStyle(.secondary) }
+                }
+                Spacer(minLength: 0)
+                accessory
+            }
+            content
         }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.fill.quaternary, in: .rect(cornerRadius: 18, style: .continuous))
     }
 }
 
+extension ReportSection where Accessory == EmptyView {
+    init(title: String, subtitle: String? = nil, @ViewBuilder content: () -> Content) {
+        self.init(title: title, subtitle: subtitle, accessory: { EmptyView() }, content: content)
+    }
+}
+
+/// A labeled number.
+struct StatView: View {
+    let title: String
+    let value: String
+    var detail: String? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(.subheadline).foregroundStyle(.secondary)
+            Text(value).font(.title2.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+            if let detail { Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The top of every report: the total in large numerals, the change, the split, and a row of stats.
+struct Summary: View {
+    let report: StatisticsReport
+    var sentTitle = "Sent"
+    var receivedTitle = "Received"
+    let stats: [StatView]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            HStack(alignment: .bottom, spacing: 32) {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Text(report.total.formatted())
+                            .font(.system(size: 60, weight: .regular, design: .serif))
+                            .monospacedDigit()
+                        Text(report.total == 1 ? "message" : "messages").font(.title2).foregroundStyle(.secondary)
+                    }
+                    if let change = report.change {
+                        Label(change.text, systemImage: change.symbol).foregroundStyle(.secondary)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+                Spacer(minLength: 0)
+                DirectionSplit(leading: report.sent, trailing: report.received,
+                               leadingTitle: sentTitle, trailingTitle: receivedTitle)
+                    .frame(maxWidth: 320)
+            }
+            Divider()
+            HStack(alignment: .top, spacing: 24) {
+                ForEach(stats.indices, id: \.self) { stats[$0] }
+            }
+        }
+        .padding(.bottom, 8)
+    }
+}
+
+/// Two counts as one bar, with both labeled.
+struct DirectionSplit: View {
+    let leading: Int
+    let trailing: Int
+    let leadingTitle: String
+    let trailingTitle: String
+    var showsShares = false
+
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("\(leadingTitle) \(value(leading))")
+                Spacer()
+                Text("\(trailingTitle) \(value(trailing))").foregroundStyle(.secondary)
+            }
+            .font(.callout.weight(.medium))
+            .monospacedDigit()
+            .lineLimit(1)
+            SplitBar(leading: leading, trailing: trailing, height: 10)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func value(_ count: Int) -> String {
+        guard showsShares else { return count.formatted() }
+        return (Double(count) / Double(max(leading + trailing, 1))).formatted(.percent.precision(.fractionLength(0)))
+    }
+}
+
+/// A contact photo, or a monogram in the style of Contacts.
 struct Avatar: View {
     let name: String
-    var index = 0
-    var size: CGFloat = 36
+    var size: CGFloat = 32
     var isGroup = false
-    var photoData: Data? = nil
-    @State private var photo: NSImage?
-    private var color: Color {
-        let palette: [Color] = [Color.accentColor, .purple, .orange, .teal, .pink, .indigo, .brown]
-        let hash = name.utf8.reduce(0) { ($0 + Int($1)) % palette.count }
-        return palette[hash]
-    }
+    var photo: Data? = nil
+
     private var initials: String {
-        if name.contains("@") || name.first?.isNumber == true || name.first == "+" { return "" }
+        guard let first = name.first, first.isLetter else { return "" }
         return name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined().uppercased()
     }
+
     var body: some View {
         ZStack {
-            Circle().fill(color.opacity(0.13))
-            if let photo {
-                Image(nsImage: photo).resizable().scaledToFill()
-                    .frame(width: size, height: size).clipShape(Circle())
+            if let photo, let image = NSImage(data: photo) {
+                Image(nsImage: image).resizable().scaledToFill()
+            } else {
+                Circle().fill(.gray.gradient)
+                Group {
+                    if isGroup || initials.isEmpty {
+                        Image(systemName: isGroup ? "person.2.fill" : "person.fill").font(.system(size: size * 0.42))
+                    } else {
+                        Text(initials).font(.system(size: size * 0.4, weight: .medium, design: .rounded))
+                    }
+                }
+                .foregroundStyle(.white)
             }
-            else if isGroup { Image(systemName: "person.3.fill").font(.system(size: size * 0.34)).foregroundStyle(color) }
-            else if initials.isEmpty { Image(systemName: "person.fill").font(.system(size: size * 0.42)).foregroundStyle(color) }
-            else { Text(initials).font(.system(size: max(11, size * 0.33), weight: .semibold, design: .rounded)).foregroundStyle(color) }
         }
         .frame(width: size, height: size)
+        .clipShape(.circle)
         .accessibilityHidden(true)
-        .onChange(of: photoData, initial: true) { _, data in
-            photo = data.flatMap(NSImage.init(data:))
-        }
     }
 }
 
-struct MetricStrip: View {
-    let report: StatisticsReport
-    var calendar: Calendar = .current
-    @State private var showsComparison = false
+/// Two shares of one whole, in the accent color at two strengths.
+struct SplitBar: View {
+    let leading: Int
+    let trailing: Int
+    var height: CGFloat = 8
+
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .top, spacing: 12) {
-                totalMetric
-                sentMetric
-                receivedMetric
-                activeDaysMetric
-            }
-            .frame(minWidth: 700)
-            Grid(alignment: .topLeading, horizontalSpacing: 12, verticalSpacing: 12) {
-                GridRow { totalMetric; sentMetric }
-                GridRow { receivedMetric; activeDaysMetric }
-            }
-        }
-    }
-
-    private var totalMetric: some View {
-        metric("Total messages", value: report.total.formatted(), symbol: "bubble.left.and.bubble.right", featured: true) {
-            if case .available(let previousTotal, let previousRange) = report.comparison {
-                Button { showsComparison.toggle() } label: {
-                    if let change = report.percentChange {
-                        Label(change == 0 ? "No change vs. prior period" : "\(abs(change).formatted(.number.precision(.fractionLength(1))))% vs. prior period",
-                              systemImage: change == 0 ? "minus" : change > 0 ? "arrow.up.right" : "arrow.down.right")
-                            .accessibilityLabel(change == 0 ? "No change versus the previous period" : "\(abs(change).formatted(.number.precision(.fractionLength(1)))) percent \(change > 0 ? "increase" : "decrease") versus the previous period")
-                    } else {
-                        Label(report.comparison.text, systemImage: "info.circle")
-                    }
+        let total = max(leading + trailing, 1)
+        GeometryReader { geometry in
+            HStack(spacing: leading > 0 && trailing > 0 ? 2 : 0) {
+                if leading > 0 {
+                    Capsule().fill(.tint).frame(width: geometry.size.width * CGFloat(leading) / CGFloat(total))
                 }
-                .buttonStyle(.plain)
-                .help("Show comparison dates and message totals")
-                .accessibilityHint("Show comparison dates and message totals")
-                .popover(isPresented: $showsComparison, arrowEdge: .bottom) {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Period comparison").font(.headline)
-                        LabeledContent("Selected period", value: "\(report.total.formatted()) messages")
-                        VStack(alignment: .leading, spacing: 4) {
-                            LabeledContent("Previous period", value: "\(previousTotal.formatted()) messages")
-                            Text(ActivityDateLabels.range(previousRange, calendar: calendar))
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .font(.callout)
-                    .foregroundStyle(Color(nsColor: .labelColor))
-                    .padding(16)
-                    .frame(width: 320)
-                }
-            } else {
-                Text(report.comparison.text)
+                if trailing > 0 { Capsule().fill(.tint.opacity(0.35)) }
             }
         }
-    }
-
-    private var sentMetric: some View {
-        metric("Sent", value: report.sent.formatted(), symbol: "arrow.up.right") {
-            Text("\(percentage(report.sent, of: report.total)) of messages").foregroundStyle(.secondary)
-        }
-    }
-
-    private var receivedMetric: some View {
-        metric("Received", value: report.received.formatted(), symbol: "arrow.down.left") {
-            Text("\(percentage(report.received, of: report.total)) of messages").foregroundStyle(.secondary)
-        }
-    }
-
-    private var activeDaysMetric: some View {
-        metric("Active days", value: report.activeDays.formatted(), symbol: "calendar") {
-            Text("of \(report.periodDays.formatted()) days").foregroundStyle(.secondary)
-        }
-    }
-
-    private func metric<Footer: View>(_ title: String, value: String, symbol: String, featured: Bool = false,
-                                      @ViewBuilder footer: () -> Footer) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 12)
-        return VStack(alignment: .leading, spacing: 6) {
-            Label(title, systemImage: symbol)
-                .font(.callout.weight(.medium))
-                .foregroundStyle(featured ? Color.white : .secondary)
-            Text(value)
-                .font(.system(size: 34, weight: .regular, design: .serif))
-                .monospacedDigit().minimumScaleFactor(0.6).lineLimit(1)
-            footer()
-                .font(.caption)
-                .lineLimit(2, reservesSpace: true)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(minHeight: 28, alignment: .topLeading)
-        }
-        .foregroundStyle(featured ? Color.white : .primary)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(15)
-        .background(featured ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.fill.quinary), in: shape)
-        .accessibilityElement(children: featured ? .contain : .combine)
+        .frame(height: height)
+        .background(.fill.tertiary, in: .capsule)
+        .accessibilityHidden(true)
     }
 }
 
-/// Date labels share the same calendar and timezone as aggregation, including selection annotations.
-enum ActivityDateLabels {
-    static func spansYears(_ dates: [Date], calendar: Calendar) -> Bool {
-        guard let first = dates.first else { return false }
-        let year = calendar.component(.year, from: first)
-        return dates.contains { calendar.component(.year, from: $0) != year }
-    }
+/// One count against the largest, as a thin bar on a track.
+struct Meter: View {
+    let fraction: Double
+    var isEmphasized = true
 
-    static func day(_ date: Date, calendar: Calendar, includeYear: Bool, locale: Locale = .autoupdatingCurrent) -> String {
-        formatted(date, template: includeYear ? "MMMMdy" : "MMMMd", calendar: calendar, locale: locale)
-    }
-
-    static func bucket(_ date: Date, granularity: ActivityGranularity, calendar: Calendar, includeYear: Bool, locale: Locale = .autoupdatingCurrent) -> String {
-        switch granularity {
-        case .day: return day(date, calendar: calendar, includeYear: includeYear, locale: locale)
-        case .week: return "Week of \(day(date, calendar: calendar, includeYear: true, locale: locale))"
-        case .month: return formatted(date, template: "MMMMy", calendar: calendar, locale: locale)
+    var body: some View {
+        GeometryReader { geometry in
+            Capsule()
+                .fill(isEmphasized ? AnyShapeStyle(.tint) : AnyShapeStyle(.tint.opacity(0.45)))
+                .frame(width: geometry.size.width * min(max(fraction, 0), 1))
         }
-    }
-
-    static func range(_ range: DateRange, calendar: Calendar, locale: Locale = .autoupdatingCurrent) -> String {
-        let last = calendar.date(byAdding: .day, value: -1, to: range.end) ?? range.start
-        return "\(day(range.start, calendar: calendar, includeYear: true, locale: locale)) – \(day(max(range.start, last), calendar: calendar, includeYear: true, locale: locale))"
-    }
-
-    static func hour(_ hour: Int, locale: Locale = .autoupdatingCurrent) -> String {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
-        let date = calendar.date(from: DateComponents(year: 2001, month: 1, day: 1, hour: hour))!
-        return formatted(date, template: "jmm", calendar: calendar, locale: locale)
-    }
-
-    static func month(_ date: Date, calendar: Calendar, locale: Locale = .autoupdatingCurrent) -> String {
-        formatted(date, template: "MMM", calendar: calendar, locale: locale)
-    }
-
-    private static func formatted(_ date: Date, template: String, calendar: Calendar, locale: Locale) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = locale
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        formatter.setLocalizedDateFormatFromTemplate(template)
-        return formatter.string(from: date)
+        .frame(height: 6)
+        .background(.fill.tertiary, in: .capsule)
+        .accessibilityHidden(true)
     }
 }
 
-func percentage(_ value: Int, of total: Int) -> String {
-    guard total > 0 else { return "0%" }
-    return (Double(value) / Double(total)).formatted(.percent.precision(.fractionLength(0)))
-}
-
-struct ActivityPanel: View {
+/// Messages over time as stacked bars, or as a calendar of days.
+struct ActivityChart: View {
     let report: StatisticsReport
     let calendar: Calendar
-    var monthlyOnly = false
-    @State private var mode = 0
+    @State private var showsCalendar = false
     @State private var selectedDate: Date?
-    private var buckets: [DateBucket] { monthlyOnly ? report.monthlyActivity : report.activity }
-    private var granularity: ActivityGranularity { monthlyOnly ? .month : report.activityGranularity }
-    private var includesYear: Bool {
-        ActivityDateLabels.spansYears([report.dailyActivity.first?.date, report.dailyActivity.last?.date].compactMap { $0 }, calendar: calendar)
-    }
+
     private var unit: Calendar.Component {
-        switch granularity { case .day: return .day; case .week: return .weekOfYear; case .month: return .month }
+        switch report.activityGranularity { case .day: .day; case .week: .weekOfYear; case .month: .month }
     }
-    private func bucketLabel(_ date: Date) -> String {
-        ActivityDateLabels.bucket(date, granularity: granularity, calendar: calendar, includeYear: includesYear)
+
+    private var title: String {
+        if showsCalendar { return "Messages by day" }
+        switch report.activityGranularity {
+        case .day: return "Messages by day"
+        case .week: return "Messages by week"
+        case .month: return "Messages by month"
+        }
     }
-    private var selectedBucket: DateBucket? {
-        guard let selectedDate else { return nil }
-        return buckets.first { calendar.isDate($0.date, equalTo: selectedDate, toGranularity: unit) }
-    }
+
     var body: some View {
-        Panel {
-            VStack(alignment: .leading, spacing: 18) {
-                HStack(alignment: .top) {
-                    SectionHeading(title: chartTitle)
-                    Spacer()
-                    if !monthlyOnly {
-                        Picker("Activity view", selection: $mode) {
-                            Text("Chart").tag(0)
-                            Text("Calendar").tag(1)
-                        }
-                        .pickerStyle(.segmented).labelsHidden().fixedSize()
-                        .accessibilityLabel("Activity chart or calendar heatmap")
-                    }
-                }
-                if report.total == 0 {
-                    ContentUnavailableView("No messages in this period", systemImage: "bubble.left", description: Text("Try a different date range."))
-                        .frame(height: 205)
-                } else if mode == 1 && !monthlyOnly {
-                    CalendarHeatmap(days: report.dailyActivity, calendar: calendar)
-                        .frame(height: 255)
-                } else {
-                    Chart {
-                        ForEach(buckets, id: \.date) { bucket in
-                            BarMark(x: .value("Date", bucket.date, unit: unit), y: .value("Messages", bucket.sent))
-                                .foregroundStyle(by: .value("Direction", "Sent"))
-                                .accessibilityLabel(Text("\(bucketLabel(bucket.date)), sent"))
-                                .accessibilityValue(Text("\(bucket.sent.formatted()) messages"))
-                            BarMark(x: .value("Date", bucket.date, unit: unit), y: .value("Messages", bucket.received))
-                                .foregroundStyle(by: .value("Direction", "Received"))
-                                .accessibilityLabel(Text("\(bucketLabel(bucket.date)), received"))
-                                .accessibilityValue(Text("\(bucket.received.formatted()) messages"))
-                        }
-                        if let bucket = selectedBucket {
-                            RuleMark(x: .value("Selected date", bucket.date, unit: unit))
-                                .foregroundStyle(.secondary.opacity(0.4))
-                                .annotation(position: .top, overflowResolution: .init(x: .fit, y: .disabled)) {
-                                    VStack(spacing: 3) {
-                                        Text(bucketLabel(bucket.date)).fontWeight(.medium)
-                                        Text("\(bucket.count.formatted()) messages")
-                                        Text("\(bucket.sent.formatted()) sent · \(bucket.received.formatted()) received").foregroundStyle(.secondary)
-                                    }
-                                    .font(.callout).padding(8).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
-                                }
-                                .accessibilityHidden(true)
-                        }
-                    }
-                    .chartForegroundStyleScale(["Sent": Color.accentColor, "Received": Color.accentColor.opacity(0.4)])
-                    .chartLegend(position: .bottom, alignment: .leading, spacing: 18)
-                    .chartXAxis { AxisMarks(values: .automatic(desiredCount: 9)) { _ in AxisValueLabel(); AxisTick() } }
-                    .chartYAxis { AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { _ in AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [3, 3])); AxisValueLabel() } }
-                    .chartXSelection(value: $selectedDate)
-                    .frame(height: 205)
-                    .environment(\.calendar, calendar)
-                    .environment(\.timeZone, calendar.timeZone)
-                    .accessibilityLabel(monthlyOnly ? "Monthly message activity" : "Message activity over time")
-                    .accessibilityValue("\(report.sent.formatted()) sent and \(report.received.formatted()) received messages")
-                }
+        ReportSection(title: title) {
+            Picker("View", selection: $showsCalendar) {
+                Image(systemName: "chart.bar.fill").help("Chart").tag(false)
+                Image(systemName: "calendar").help("Calendar").tag(true)
+            }
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
+        } content: {
+            if showsCalendar {
+                CalendarHeatmap(days: report.dailyActivity, calendar: calendar)
+            } else {
+                chart.frame(height: 200)
             }
         }
     }
-    private var chartTitle: String {
-        if monthlyOnly { return "Monthly messages" }
-        if mode == 1 { return "Daily messages" }
-        switch report.activityGranularity { case .day: return "Daily messages"; case .week: return "Weekly messages"; case .month: return "Monthly messages" }
+
+    private var chart: some View {
+        let selected = selectedDate.flatMap { date in
+            report.activity.first { calendar.isDate($0.date, equalTo: date, toGranularity: unit) }
+        }
+        return Chart {
+            ForEach(report.activity) { bucket in
+                BarMark(x: .value("Date", bucket.date, unit: unit), y: .value("Messages", bucket.sent))
+                    .foregroundStyle(by: .value("Direction", "Sent"))
+                BarMark(x: .value("Date", bucket.date, unit: unit), y: .value("Messages", bucket.received))
+                    .foregroundStyle(by: .value("Direction", "Received"))
+            }
+            if let selected {
+                RuleMark(x: .value("Date", selected.date, unit: unit))
+                    .foregroundStyle(.secondary.opacity(0.3))
+                    .annotation(position: .top, overflowResolution: .init(x: .fit, y: .disabled)) {
+                        ChartCallout(title: bucketLabel(selected.date),
+                                     lines: ["\(selected.count.formatted()) messages",
+                                             "\(selected.sent.formatted()) sent, \(selected.received.formatted()) received"])
+                    }
+            }
+        }
+        .chartForegroundStyleScale(["Sent": Color.accentColor, "Received": Color.accentColor.opacity(0.35)])
+        .chartLegend(position: .bottom, alignment: .leading)
+        .chartXAxis {
+            AxisMarks(values: labelsEveryMonth ? .stride(by: .month) : .automatic) { _ in
+                AxisGridLine()
+                AxisTick()
+                if labelsEveryMonth {
+                    AxisValueLabel(format: .dateTime.month(.abbreviated))
+                } else {
+                    AxisValueLabel()
+                }
+            }
+        }
+        .chartYAxis { AxisMarks(values: .automatic(desiredCount: 4)) { _ in AxisGridLine(); AxisValueLabel() } }
+        .chartXSelection(value: $selectedDate)
+        .environment(\.calendar, calendar)
+        .environment(\.timeZone, calendar.timeZone)
+        .accessibilityLabel(title)
+        .accessibilityValue("\(report.sent.formatted()) sent, \(report.received.formatted()) received")
+    }
+
+    /// Weekly bars over a year or less have room for every month's name.
+    private var labelsEveryMonth: Bool {
+        guard report.activityGranularity == .week, let first = report.activity.first?.date,
+              let last = report.activity.last?.date else { return false }
+        return last.timeIntervalSince(first) < 400 * 86_400
+    }
+
+    private func bucketLabel(_ date: Date) -> String {
+        let dates = [report.dailyActivity.first?.date, report.dailyActivity.last?.date].compactMap { $0 }
+        return DateLabels.bucket(date, granularity: report.activityGranularity, calendar: calendar,
+                                 includeYear: DateLabels.spansYears(dates, calendar: calendar))
+    }
+}
+
+/// The floating label a chart shows for the hovered value.
+struct ChartCallout: View {
+    let title: String
+    let lines: [String]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.callout.weight(.semibold))
+            ForEach(lines, id: \.self) { Text($0).font(.callout).foregroundStyle(.secondary) }
+        }
+        .padding(.horizontal, 10).padding(.vertical, 7)
+        .background(.regularMaterial, in: .rect(cornerRadius: 10, style: .continuous))
+        .fixedSize()
+    }
+}
+
+/// Weekdays by hours of the day, shaded by how many messages fell in each hour.
+struct Punchcard: View {
+    let cells: [PunchcardCell]
+    let calendar: Calendar
+    @State private var hoveredHour: Double?
+    @State private var hoveredRow: Double?
+
+    /// Rows count down from the top so the calendar's first weekday comes first.
+    private func row(_ weekday: Int) -> Int { 6 - (weekday - calendar.firstWeekday + 7) % 7 }
+    private func weekday(row: Int) -> Int { (6 - row + calendar.firstWeekday - 1) % 7 + 1 }
+
+    var body: some View {
+        let maximum = max(cells.map(\.count).max() ?? 0, 1)
+        let hovered = hoveredHour.flatMap { hour in
+            hoveredRow.flatMap { row in
+                cells.first { $0.hour == Int(hour) && self.row($0.weekday) == Int(row) }
+            }
+        }
+        Chart(cells) { cell in
+            let row = Double(row(cell.weekday))
+            RectangleMark(xStart: .value("Hour", Double(cell.hour) + 0.06), xEnd: .value("Hour", Double(cell.hour) + 0.94),
+                          yStart: .value("Day", row + 0.08), yEnd: .value("Day", row + 0.92))
+                .foregroundStyle(cell.count == 0 ? Color.secondary.opacity(0.08)
+                                 : Color.accentColor.opacity(0.2 + 0.8 * Double(cell.count) / Double(maximum)))
+                .clipShape(.rect(cornerRadius: 4, style: .continuous))
+        }
+        .chartXScale(domain: 0...24)
+        .chartYScale(domain: 0...7)
+        .chartXAxis {
+            AxisMarks(values: [0, 6, 12, 18]) { value in
+                AxisValueLabel { if let hour = value.as(Int.self) { Text(DateLabels.hour(hour)) } }
+            }
+        }
+        .chartYAxis {
+            AxisMarks(position: .leading, values: (0..<7).map { Double($0) + 0.5 }) { value in
+                AxisValueLabel {
+                    if let position = value.as(Double.self) {
+                        Text(calendar.shortWeekdaySymbols[weekday(row: Int(position)) - 1])
+                    }
+                }
+            }
+        }
+        .chartXSelection(value: $hoveredHour)
+        .chartYSelection(value: $hoveredRow)
+        .chartOverlay(alignment: .topTrailing) { _ in
+            if let hovered {
+                ChartCallout(title: "\(calendar.weekdaySymbols[hovered.weekday - 1]), \(DateLabels.hour(hovered.hour))",
+                             lines: [plural(hovered.count, "message")])
+                    .offset(y: -8)
+            }
+        }
+        .frame(height: 210)
+        .accessibilityLabel("Messages by weekday and hour")
+    }
+}
+
+/// Every day of the selected period as a square, a year at a time. Arrow keys move the selection.
+struct CalendarHeatmap: View {
+    let days: [DateBucket]
+    let calendar: Calendar
+    @State private var selectedDate: Date?
+    @FocusState private var isFocused: Bool
+    private let cell: CGFloat = 13
+    private let gap: CGFloat = 3
+
+    private var year: Int {
+        calendar.component(.year, from: selectedDate ?? days.last?.date ?? .now)
+    }
+    private var yearDays: [DateBucket] { days.filter { calendar.component(.year, from: $0.date) == year } }
+    private var selected: DateBucket? { days.first { $0.date == selectedDate } }
+
+    var body: some View {
+        let maximum = max(days.map(\.count).max() ?? 0, 1)
+        let shown = yearDays
+        let offset = shown.first.map { HeatmapNavigation.leadingDays($0.date, calendar: calendar) } ?? 0
+        VStack(alignment: .leading, spacing: 8) {
+            ScrollView(.horizontal) {
+                VStack(alignment: .leading, spacing: 4) {
+                    ZStack(alignment: .topLeading) {
+                        ForEach(HeatmapNavigation.monthMarkers(days: shown, calendar: calendar)) { marker in
+                            Text(DateLabels.month(marker.date, calendar: calendar))
+                                .offset(x: CGFloat(marker.column) * (cell + gap))
+                        }
+                    }
+                    .font(.caption).foregroundStyle(.secondary)
+                    .frame(height: 14, alignment: .topLeading)
+                    LazyHGrid(rows: Array(repeating: GridItem(.fixed(cell), spacing: gap), count: 7), spacing: gap) {
+                        ForEach(0..<offset, id: \.self) { _ in Color.clear.frame(width: cell, height: cell) }
+                        ForEach(shown) { day in
+                            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                .fill(day.count == 0 ? AnyShapeStyle(.fill.tertiary)
+                                      : AnyShapeStyle(Color.accentColor.opacity(0.25 + 0.75 * sqrt(Double(day.count) / Double(maximum)))))
+                                .frame(width: cell, height: cell)
+                                .overlay {
+                                    if day.date == selectedDate {
+                                        RoundedRectangle(cornerRadius: 3, style: .continuous).strokeBorder(.primary, lineWidth: 1.5)
+                                    }
+                                }
+                                .onTapGesture { selectedDate = day.date; isFocused = true }
+                                .help("\(DateLabels.day(day.date, calendar: calendar, includeYear: true)): \(day.count.formatted()) messages")
+                        }
+                    }
+                }
+                .padding(2)
+            }
+            .scrollIndicators(.hidden)
+            Text(summary).font(.callout).foregroundStyle(.secondary)
+        }
+        .focusable()
+        .focused($isFocused)
+        .focusEffectDisabled()
+        .onMoveCommand { direction in
+            switch direction {
+            case .left: move(byDays: -7)
+            case .right: move(byDays: 7)
+            case .up: move(byDays: -1)
+            case .down: move(byDays: 1)
+            @unknown default: break
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Messages by day")
+        .accessibilityValue(summary)
+        .accessibilityAdjustableAction { direction in
+            move(byDays: direction == .increment ? 1 : -1)
+        }
+    }
+
+    private var summary: String {
+        guard let selected else { return "Click a day, then use the arrow keys." }
+        let date = DateLabels.day(selected.date, calendar: calendar, includeYear: true)
+        return "\(date): \(selected.count.formatted()) messages, \(selected.sent.formatted()) sent"
+    }
+
+    private func move(byDays offset: Int) {
+        selectedDate = HeatmapNavigation.moving(from: selectedDate, byDays: offset, in: days, calendar: calendar)
     }
 }
 
@@ -340,7 +456,7 @@ enum HeatmapNavigation {
                 markers.append(MonthMarker(date: day.date, column: (offset + index) / 7))
             }
         }
-        // A very short first partial month can share a column with the next one.
+        // A very short first partial month would overlap the next month's label.
         if markers.count > 1, markers[1].column - markers[0].column < 3 { markers.removeFirst() }
         return markers
     }
@@ -354,208 +470,52 @@ enum HeatmapNavigation {
     }
 }
 
-struct CalendarHeatmap: View {
-    let days: [DateBucket]
-    let calendar: Calendar
-    @State private var selectedYear: Int?
-    @State private var selectedDate: Date?
-    @FocusState private var hasKeyboardFocus: Bool
-    private let cell: CGFloat = 14
-    private var years: [Int] { Array(Set(days.map { calendar.component(.year, from: $0.date) })).sorted() }
-    private var visibleYear: Int { selectedYear ?? years.last ?? calendar.component(.year, from: .now) }
-    private var visibleDays: [DateBucket] { days.filter { calendar.component(.year, from: $0.date) == visibleYear } }
-    private var selectedDay: DateBucket? { days.first { $0.date == selectedDate } }
-    private var selectionSummary: String {
-        guard let day = selectedDay else { return "Select a day to see message counts." }
-        return "\(ActivityDateLabels.day(day.date, calendar: calendar, includeYear: true)): \(day.count.formatted()) messages, \(day.sent.formatted()) sent and \(day.received.formatted()) received"
+/// Date labels in the statistics calendar and time zone.
+enum DateLabels {
+    static func spansYears(_ dates: [Date], calendar: Calendar) -> Bool {
+        guard let first = dates.first else { return false }
+        let year = calendar.component(.year, from: first)
+        return dates.contains { calendar.component(.year, from: $0) != year }
     }
 
-    var body: some View {
-        let largestCount = days.map(\.count).max() ?? 0
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Picker("Year", selection: Binding(get: { visibleYear }, set: { selectYear($0) })) {
-                    ForEach(years, id: \.self) { Text(String($0)).tag($0) }
-                }
-                .fixedSize()
-                .disabled(years.count < 2)
-                Button("Latest") { if let year = years.last { selectYear(year) } }
-                    .buttonStyle(.link)
-                    .help("Jump to the latest year and most recent active day")
-                Spacer()
-                Text("Arrow keys explore days").foregroundStyle(.secondary)
-            }
-            .font(.callout)
+    static func day(_ date: Date, calendar: Calendar, includeYear: Bool, locale: Locale = .autoupdatingCurrent) -> String {
+        formatted(date, template: includeYear ? "MMMMdy" : "MMMMd", calendar: calendar, locale: locale)
+    }
 
-            calendarGrid(maximum: max(largestCount, 1))
-
-            Text(selectionSummary)
-                .font(.callout)
-                .lineLimit(2)
-                .frame(maxWidth: .infinity, minHeight: 30, alignment: .topLeading)
-                .accessibilityHidden(true)
-
-            HStack(spacing: 4) {
-                Text("Less").padding(.trailing, 3)
-                ForEach(0..<5) { level in
-                    RoundedRectangle(cornerRadius: 2)
-                        .fill(level == 0 ? Color.primary.opacity(0.1) : Color.accentColor.opacity(Double(level) / 4))
-                        .frame(width: 10, height: 10)
-                }
-                Text("More").padding(.leading, 3)
-                Spacer()
-                Text("Max \(largestCount.formatted()) / day")
-            }
-            .font(.callout).foregroundStyle(.secondary)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Calendar intensity")
-            .accessibilityValue("More intense color indicates more messages. Maximum \(largestCount.formatted()) messages in a day across the selected period.")
-        }
-        .onChange(of: days.map(\.date), initial: true) { _, dates in
-            if selectedDate == nil || !dates.contains(selectedDate!) {
-                if let year = years.last { selectYear(year) }
-            }
+    static func bucket(_ date: Date, granularity: ActivityGranularity, calendar: Calendar, includeYear: Bool,
+                       locale: Locale = .autoupdatingCurrent) -> String {
+        switch granularity {
+        case .day: day(date, calendar: calendar, includeYear: includeYear, locale: locale)
+        case .week: "Week of \(day(date, calendar: calendar, includeYear: true, locale: locale))"
+        case .month: formatted(date, template: "MMMMy", calendar: calendar, locale: locale)
         }
     }
 
-    private func calendarGrid(maximum: Int) -> some View {
-        let yearDays = visibleDays
-        let offset = yearDays.first.map { HeatmapNavigation.leadingDays($0.date, calendar: calendar) } ?? 0
-        let columns = (offset + yearDays.count + 6) / 7
-        return HStack(alignment: .top, spacing: 6) {
-            VStack(spacing: 3) {
-                Color.clear.frame(height: 22)
-                ForEach(0..<7) { row in
-                    Text(row.isMultiple(of: 2) ? calendar.shortStandaloneWeekdaySymbols[(calendar.firstWeekday - 1 + row) % 7] : "")
-                        .font(.callout).frame(width: 30, height: cell)
-                }
-            }
-            .frame(width: 30)
-            .accessibilityHidden(true)
-            ScrollViewReader { proxy in
-                ScrollView(.horizontal) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        ZStack(alignment: .topLeading) {
-                            ForEach(HeatmapNavigation.monthMarkers(days: yearDays, calendar: calendar)) { marker in
-                                Text(ActivityDateLabels.month(marker.date, calendar: calendar))
-                                    .font(.callout).foregroundStyle(.secondary)
-                                    .fixedSize()
-                                    .offset(x: CGFloat(marker.column) * (cell + 3))
-                            }
-                        }
-                        .frame(width: CGFloat(columns) * (cell + 3) + 24, height: 17, alignment: .topLeading)
-                        LazyHGrid(rows: Array(repeating: GridItem(.fixed(cell), spacing: 3), count: 7), spacing: 3) {
-                            ForEach(0..<offset, id: \.self) { _ in Color.clear.frame(width: cell, height: cell) }
-                            ForEach(yearDays) { day in
-                                CalendarHeatmapDay(day: day, calendar: calendar, maximum: maximum, size: cell, isSelected: selectedDate == day.date)
-                                    .id(day.date)
-                                    .onTapGesture {
-                                        selectedDate = day.date
-                                        hasKeyboardFocus = true
-                                    }
-                            }
-                        }
-                        .padding(2)
-                    }
-                }
-                .onChange(of: selectedDate, initial: true) { _, date in
-                    if let date { proxy.scrollTo(date, anchor: .center) }
-                }
-            }
-        }
-        .frame(height: 145, alignment: .top)
-        .focusable()
-        .focused($hasKeyboardFocus)
-        .onMoveCommand { direction in
-            switch direction {
-            case .left: move(byDays: -7)
-            case .right: move(byDays: 7)
-            case .up: move(byDays: -1)
-            case .down: move(byDays: 1)
-            @unknown default: break
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Daily message calendar")
-        .accessibilityValue(selectionSummary)
-        .accessibilityHint("Use up and down arrows to move by day, or left and right arrows to move by week.")
-        .accessibilityAdjustableAction { direction in
-            switch direction {
-            case .increment: move(byDays: 1)
-            case .decrement: move(byDays: -1)
-            @unknown default: break
-            }
-        }
+    static func range(_ range: DateRange, calendar: Calendar, locale: Locale = .autoupdatingCurrent) -> String {
+        let last = calendar.date(byAdding: .day, value: -1, to: range.end) ?? range.start
+        let start = day(range.start, calendar: calendar, includeYear: true, locale: locale)
+        return "\(start) – \(day(max(range.start, last), calendar: calendar, includeYear: true, locale: locale))"
     }
 
-    private func selectYear(_ year: Int) {
-        selectedYear = year
-        let yearDays = days.filter { calendar.component(.year, from: $0.date) == year }
-        selectedDate = (yearDays.last(where: { $0.count > 0 }) ?? yearDays.last)?.date
+    /// "7 PM" where the locale uses a 12-hour clock, "19:00" where it doesn't.
+    static func hour(_ hour: Int, locale: Locale = .autoupdatingCurrent) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let date = calendar.date(from: DateComponents(year: 2001, month: 1, day: 1, hour: hour))!
+        let short = formatted(date, template: "j", calendar: calendar, locale: locale)
+        return short.contains(where: \.isLetter) ? short : formatted(date, template: "Hmm", calendar: calendar, locale: locale)
     }
 
-    private func move(byDays offset: Int) {
-        guard let date = HeatmapNavigation.moving(from: selectedDate, byDays: offset, in: days, calendar: calendar) else { return }
-        selectedYear = calendar.component(.year, from: date)
-        selectedDate = date
-    }
-}
-
-private struct CalendarHeatmapDay: View {
-    let day: DateBucket
-    let calendar: Calendar
-    let maximum: Int
-    let size: CGFloat
-    var isSelected = false
-    @Environment(\.colorSchemeContrast) private var contrast
-
-    private var dateLabel: String {
-        ActivityDateLabels.day(day.date, calendar: calendar, includeYear: true)
+    static func month(_ date: Date, calendar: Calendar, locale: Locale = .autoupdatingCurrent) -> String {
+        formatted(date, template: "MMM", calendar: calendar, locale: locale)
     }
 
-    private var messageSummary: String {
-        let total = day.count.formatted()
-        let sent = day.sent.formatted()
-        let received = day.received.formatted()
-        return "\(total) messages, \(sent) sent and \(received) received"
-    }
-
-    private var color: Color {
-        guard day.count > 0 else { return Color.primary.opacity(contrast == .increased ? 0.2 : 0.1) }
-        let intensity = 0.2 + 0.8 * sqrt(Double(day.count) / Double(maximum))
-        return Color.accentColor.opacity(intensity)
-    }
-
-    var body: some View {
-        RoundedRectangle(cornerRadius: 2)
-            .fill(color)
-            .frame(width: size, height: size)
-            .overlay {
-                if isSelected {
-                    RoundedRectangle(cornerRadius: 2).strokeBorder(Color.primary, lineWidth: 1.5)
-                        .padding(-2)
-                }
-            }
-            .accessibilityLabel(dateLabel)
-            .accessibilityValue(messageSummary)
-    }
-}
-
-struct CompactStat: View {
-    let symbol: String
-    let title: String
-    let value: String
-    var note: String? = nil
-    var body: some View {
-        HStack(alignment: .top, spacing: 11) {
-            Image(systemName: symbol).font(.body).foregroundStyle(Color.accentColor).frame(width: 21).padding(.top, 2).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 5) {
-                Text(title).font(.callout).foregroundStyle(.secondary)
-                Text(value).font(.body.weight(.semibold))
-                if let note { Text(note).font(.callout).foregroundStyle(.secondary) }
-            }
-            Spacer(minLength: 0)
-        }
-        .accessibilityElement(children: .combine)
+    private static func formatted(_ date: Date, template: String, calendar: Calendar, locale: Locale) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.setLocalizedDateFormatFromTemplate(template)
+        return formatter.string(from: date)
     }
 }

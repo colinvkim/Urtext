@@ -16,6 +16,6 @@ func waitUntil(timeout: Duration = .seconds(20), sourceLocation: SourceLocation 
 @MainActor
 func waitForStatistics(_ store: AppStore, sourceLocation: SourceLocation = #_sourceLocation) async throws {
     try await waitUntil(sourceLocation: sourceLocation) {
-        !store.isImporting && !store.isCalculating && store.report != nil
+        !store.importState.isLoading && !store.isCalculating && store.overviewReport != nil
     }
 }

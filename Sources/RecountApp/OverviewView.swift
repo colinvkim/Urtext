@@ -1,252 +1,284 @@
-import SwiftUI
-import Charts
 import RecountCore
+import SwiftUI
 
-struct OverviewView: View {
+struct OverviewPage: View {
+    let store: AppStore
+
+    var body: some View {
+        ReportScroll(anchor: store.isCalculating ? nil : "overview") {
+            if let report = store.overviewReport {
+                Summary(report: report, stats: [
+                    StatView(title: "Active days", value: report.activeDays.formatted(),
+                             detail: "of \(report.periodDays.formatted()) days"),
+                    StatView(title: "Per active day", value: report.perActiveDay, detail: "messages on average"),
+                    StatView(title: "You start", value: report.dynamics.startShare, detail: "of conversations")
+                ])
+                ActivityChart(report: report, calendar: store.calendar)
+                Highlights(store: store, report: report)
+                Columns {
+                    TopPeople(store: store)
+                } trailing: {
+                    if let movers = report.movers, !movers.rising.isEmpty || !movers.falling.isEmpty {
+                        MoversSection(store: store, movers: movers)
+                    }
+                }
+                ReportSection(title: "When you text") {
+                    Punchcard(cells: report.punchcard, calendar: store.calendar)
+                }
+                .id("punchcard")
+                MonthlyLeaders(store: store, months: report.topContactsByMonth)
+                EmojiSection(report: report)
+            } else {
+                ProgressView().frame(maxWidth: .infinity, minHeight: 300)
+            }
+        }
+        .navigationTitle("Overview")
+        .navigationSubtitle(store.periodDescription ?? "")
+    }
+}
+
+/// The scrolling page every report uses. DEBUG builds scroll to `-RecountScrollTo <id>` for screenshots.
+struct ReportScroll<Content: View>: View {
+    var anchor: String? = nil
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) { content }
+                    .padding(.horizontal, 28)
+                    .padding(.vertical, 24)
+                    .frame(maxWidth: 1100)
+                    .frame(maxWidth: .infinity)
+            }
+            #if DEBUG
+            .task(id: anchor) {
+                guard anchor != nil, let target = UserDefaults.standard.string(forKey: "RecountScrollTo") else { return }
+                try? await Task.sleep(for: .milliseconds(300))
+                proxy.scrollTo(target, anchor: .top)
+            }
+            #endif
+        }
+    }
+}
+
+/// Two sections side by side when the window is wide enough, stacked when it isn't.
+struct Columns<Leading: View, Trailing: View>: View {
+    @ViewBuilder var leading: Leading
+    @ViewBuilder var trailing: Trailing
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: 16) {
+                leading.frame(minWidth: 340, maxWidth: .infinity)
+                trailing.frame(minWidth: 340, maxWidth: .infinity)
+            }
+            VStack(spacing: 16) {
+                leading
+                trailing
+            }
+        }
+    }
+}
+
+private struct Highlights: View {
     let store: AppStore
     let report: StatisticsReport
+
     var body: some View {
-        PageHeader(title: "Overview", subtitle: store.periodDescription)
-        MetricStrip(report: report, calendar: store.calendar)
-        ActivityPanel(report: report, calendar: store.calendar)
-        HighlightsPanel(store: store, report: report)
-        ReportPair {
-            TopContactsPanel(store: store)
-        } trailing: {
-            PatternsPanel(report: report)
-        }
-        ReportPair(minimumWidth: 780) {
-            MonthlyTopContactsPanel(store: store, report: report)
-        } trailing: {
-            EmojiPanel(store: store, report: report)
-        }
-        Panel {
-            VStack(alignment: .leading, spacing: 18) {
-                SectionHeading(title: "Conversation details")
-                ConversationSplit(report: report)
-                Divider()
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .top, spacing: 24) {
-                        busiestDay
-                        otherActivity
-                    }.frame(minWidth: 560)
-                    VStack(alignment: .leading, spacing: 14) {
-                        busiestDay
-                        otherActivity
+        if !report.highlights.isEmpty {
+            ReportSection(title: "Highlights") {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(report.highlights.enumerated()), id: \.element) { index, highlight in
+                        if index > 0 { Divider().padding(.leading, 34) }
+                        row(highlight)
                     }
                 }
             }
         }
     }
 
-    private var busiestDay: some View {
-        let includesYear = ActivityDateLabels.spansYears([report.dailyActivity.first?.date, report.dailyActivity.last?.date].compactMap { $0 }, calendar: store.calendar)
-        return CompactStat(symbol: "sun.max", title: "Busiest day", value: report.busiestDay.map {
-            ActivityDateLabels.day($0.date, calendar: store.calendar, includeYear: includesYear)
-        } ?? "—", note: report.busiestDay.map { "\($0.count.formatted()) messages" })
+    @ViewBuilder private func row(_ highlight: StatisticsHighlight) -> some View {
+        let label = HStack(spacing: 12) {
+            Image(systemName: highlight.symbol)
+                .foregroundStyle(.tint)
+                .frame(width: 22)
+            Text(highlight.sentence(calendar: store.calendar, name: name))
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if highlight.subject != nil {
+                Image(systemName: "chevron.forward").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+            }
+        }
+        .padding(.vertical, 9)
+        .contentShape(.rect)
+        if let subject = highlight.subject {
+            Button { store.open(subject) } label: { label }.buttonStyle(.plain)
+        } else {
+            label.accessibilityElement(children: .combine)
+        }
     }
 
-    private var otherActivity: some View {
-        CompactStat(symbol: "bubble.left.and.exclamationmark.bubble.right", title: "Other activity", value: "\(report.reactions.formatted()) reactions", note: "\(report.edits.formatted()) edited messages · \(report.systemEvents.formatted()) other events")
+    private func name(_ id: String) -> String {
+        store.person(id)?.name ?? store.group(id)?.name ?? "Someone"
     }
 }
 
-struct TopContactsPanel: View {
+private struct TopPeople: View {
     let store: AppStore
+
     var body: some View {
-        Panel {
-            VStack(alignment: .leading, spacing: 16) {
+        ReportSection(title: "Top people") {
+            Button("Show All") { store.section = .people }.buttonStyle(.link)
+        } content: {
+            if store.people.isEmpty {
+                Text("No direct messages in this period.").foregroundStyle(.secondary)
+            } else {
+                VStack(spacing: 4) {
+                    ForEach(store.people.prefix(5)) { row($0) }
+                }
+            }
+        }
+    }
+
+    private func row(_ person: PersonStatistics) -> some View {
+        Button { store.open(.person(person.id)) } label: {
+            HStack(spacing: 12) {
+                Avatar(name: person.person.name, size: 32, photo: store.contactPhoto(for: person.id))
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(person.person.name).lineLimit(1)
+                        Spacer()
+                        Text(person.total.formatted()).monospacedDigit().foregroundStyle(.secondary)
+                    }
+                    SplitBar(leading: person.sent, trailing: person.received, height: 5)
+                }
+            }
+            .padding(.vertical, 5)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .help("\(person.sent.formatted()) sent, \(person.received.formatted()) received")
+        .accessibilityLabel(person.person.name)
+        .accessibilityValue("\(person.total.formatted()) messages")
+    }
+}
+
+private struct MoversSection: View {
+    let store: AppStore
+    let movers: Movers
+
+    var body: some View {
+        ReportSection(title: "Changes", subtitle: "Compared with the previous period") {
+            VStack(alignment: .leading, spacing: 14) {
+                if !movers.rising.isEmpty { group("Talking more", movers.rising) }
+                if !movers.falling.isEmpty { group("Talking less", movers.falling) }
+            }
+        }
+    }
+
+    private func group(_ title: String, _ movers: [Mover]) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+            ForEach(movers) { mover in
+                let name = store.person(mover.personID)?.name ?? "Unknown sender"
+                Button { store.open(.person(mover.personID)) } label: {
+                    HStack(spacing: 12) {
+                        Avatar(name: name, size: 28, photo: store.contactPhoto(for: mover.personID))
+                        Text(name).lineLimit(1)
+                        Spacer()
+                        Text(mover.change, format: .number.sign(strategy: .always()))
+                            .monospacedDigit()
+                            .foregroundStyle(mover.change > 0 ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                    }
+                    .padding(.vertical, 3)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .help("\(mover.previous.formatted()) then, \(mover.current.formatted()) now")
+            }
+        }
+    }
+}
+
+private struct MonthlyLeaders: View {
+    let store: AppStore
+    let months: [MonthlyTopContact]
+    @State private var year: Int?
+
+    private var years: [Int] {
+        Set(months.map { store.calendar.component(.year, from: $0.date) }).sorted(by: >)
+    }
+
+    var body: some View {
+        let shownYear = year.flatMap { years.contains($0) ? $0 : nil } ?? years.first
+        let shown = months.filter { store.calendar.component(.year, from: $0.date) == shownYear }
+        ReportSection(title: "Top person by month") {
+            if years.count > 1 {
+                Picker("Year", selection: Binding { shownYear ?? 0 } set: { year = $0 }) {
+                    ForEach(years, id: \.self) { Text(String($0)).tag($0) }
+                }
+                .labelsHidden().fixedSize()
+            }
+        } content: {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12, alignment: .leading)], spacing: 14) {
+                ForEach(shown) { cell($0) }
+            }
+        }
+    }
+
+    @ViewBuilder private func cell(_ month: MonthlyTopContact) -> some View {
+        let title = DateLabels.month(month.date, calendar: store.calendar)
+        if let leader = month.leaders.first {
+            Button { store.open(.person(leader.id)) } label: {
+                HStack(spacing: 8) {
+                    Avatar(name: leader.person.name, size: 26, photo: store.contactPhoto(for: leader.id))
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(title).font(.caption).foregroundStyle(.secondary)
+                        Text(month.leaders.count > 1 ? "\(leader.person.name) +\(month.leaders.count - 1)" : leader.person.name)
+                            .font(.callout).lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .help(month.leaders.map(\.person.name).formatted(.list(type: .and)) + ", \(plural(leader.total, "message"))")
+        } else {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(title).font(.caption).foregroundStyle(.secondary)
+                Text("No messages").font(.callout).foregroundStyle(.tertiary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+struct EmojiSection: View {
+    let report: StatisticsReport
+    var limit = 24
+
+    var body: some View {
+        ReportSection(title: "Emoji") {
+            if !report.emojiAnalysisEnabled {
                 HStack {
-                    SectionHeading(title: "Top people", subtitle: "Direct conversations")
-                    Spacer()
-                    Button("View all") {
-                        store.selectedPersonID = nil
-                        store.navigate(to: .people)
-                    }.buttonStyle(.link).font(.callout)
+                    Text("Emoji counting is off.").foregroundStyle(.secondary)
+                    SettingsLink { Text("Settings…") }.buttonStyle(.link)
                 }
-                if store.people.isEmpty {
-                    Text("No direct messages in this period.").foregroundStyle(.secondary).frame(height: 214)
-                } else {
-                    let maximum = max(store.people.first?.total ?? 0, 1)
-                    VStack(spacing: 16) {
-                        ForEach(Array(store.people.prefix(5).enumerated()), id: \.element.id) { index, person in
-                            Button { store.openPerson(person.id) } label: {
-                                HStack(spacing: 10) {
-                                    Text("\(index + 1)").font(.callout).foregroundStyle(.secondary).frame(width: 12)
-                                    Avatar(name: person.person.name, index: index, size: 33, photoData: store.contactPhoto(for: person.id))
-                                    VStack(alignment: .leading, spacing: 5) {
-                                        Text(person.person.name).font(.body.weight(.medium)).lineLimit(1)
-                                        Gauge(value: Double(person.total), in: 0...Double(maximum)) { EmptyView() }
-                                            .gaugeStyle(.linearCapacity)
-                                            .controlSize(.mini)
-                                            .tint(Color.accentColor)
-                                            .accessibilityHidden(true)
-                                    }
-                                    Text(person.total.formatted()).font(.body.weight(.medium)).monospacedDigit().frame(minWidth: 54, alignment: .trailing)
-                                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                                }
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("\(index + 1). \(person.person.name)")
-                            .accessibilityValue("\(person.total.formatted()) direct messages, \(person.sent.formatted()) sent and \(person.received.formatted()) received")
-                            .accessibilityHint("Show conversation statistics")
+            } else if report.emojis.isEmpty {
+                Text("No emoji in this period.").foregroundStyle(.secondary)
+            } else {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 52), spacing: 6)], spacing: 10) {
+                    ForEach(report.emojis.prefix(limit)) { emoji in
+                        VStack(spacing: 2) {
+                            Text(emoji.emoji).font(.system(size: 30))
+                            Text(emoji.total.formatted(.number.notation(.compactName)))
+                                .font(.caption).monospacedDigit().foregroundStyle(.secondary)
                         }
+                        .help("\(emoji.sent.formatted()) sent, \(emoji.received.formatted()) received")
+                        .accessibilityElement(children: .combine)
                     }
                 }
             }
         }
-    }
-}
-
-struct PatternsPanel: View {
-    let report: StatisticsReport
-    @Environment(\.colorSchemeContrast) private var contrast
-    @Environment(\.locale) private var locale
-    @State private var selectedHour: Int?
-    @State private var selectedWeekday: String?
-    var body: some View {
-        Panel {
-            VStack(alignment: .leading, spacing: 16) {
-                SectionHeading(title: "Activity patterns", subtitle: "Sent and received messages")
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Text("By hour").foregroundStyle(.secondary)
-                        Spacer()
-                        Text(peakHour).fontWeight(.medium)
-                    }.font(.callout)
-                    Chart {
-                        ForEach(report.hourlyActivity, id: \.index) { bucket in
-                            BarMark(x: .value("Hour", bucket.index), y: .value("Messages", bucket.count))
-                                .foregroundStyle(bucket.count == report.hourlyActivity.map(\.count).max() && bucket.count > 0 ? Color.accentColor : Color.accentColor.opacity(contrast == .increased ? 0.85 : 0.6))
-                                .cornerRadius(2)
-                                .accessibilityLabel(Text(ActivityDateLabels.hour(bucket.index, locale: locale)))
-                                .accessibilityValue(Text("\(bucket.count.formatted()) messages"))
-                        }
-                        if let selectedHour, let bucket = report.hourlyActivity.first(where: { $0.index == selectedHour }) {
-                            RuleMark(x: .value("Selected hour", bucket.index))
-                                .foregroundStyle(.secondary.opacity(0.5))
-                                .annotation(position: .top, overflowResolution: .init(x: .fit, y: .fit)) {
-                                    PatternHoverAnnotation(title: ActivityDateLabels.hour(bucket.index, locale: locale), count: bucket.count)
-                                }
-                                .accessibilityHidden(true)
-                        }
-                    }
-                    .chartXAxis { AxisMarks(values: [0, 6, 12, 18, 23]) { value in
-                        AxisValueLabel { if let hour = value.as(Int.self) { Text(ActivityDateLabels.hour(hour, locale: locale)).font(.callout) } }
-                    } }
-                    .chartYAxis(.hidden).frame(height: 66)
-                    .chartXSelection(value: $selectedHour)
-                    .accessibilityLabel("Messages by hour")
-                    .accessibilityValue(report.total == 0 ? "No messages" : "Busiest hour: \(peakHour)")
-                }
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Text("By weekday").foregroundStyle(.secondary)
-                        Spacer()
-                        Text(report.weekdayActivity.max(by: { $0.count < $1.count }).flatMap { $0.count > 0 ? $0.label : nil } ?? "—").fontWeight(.medium)
-                    }.font(.callout)
-                    Chart {
-                        ForEach(report.weekdayActivity, id: \.index) { bucket in
-                            BarMark(x: .value("Day", bucket.label), y: .value("Messages", bucket.count))
-                                .foregroundStyle(bucket.count == report.weekdayActivity.map(\.count).max() && bucket.count > 0 ? Color.accentColor : Color.accentColor.opacity(contrast == .increased ? 0.85 : 0.6))
-                                .cornerRadius(3)
-                                .accessibilityLabel(Text(bucket.label))
-                                .accessibilityValue(Text("\(bucket.count.formatted()) messages"))
-                        }
-                        if let selectedWeekday, let bucket = report.weekdayActivity.first(where: { $0.label == selectedWeekday }) {
-                            RuleMark(x: .value("Selected weekday", bucket.label))
-                                .foregroundStyle(.secondary.opacity(0.5))
-                                .annotation(position: .top, overflowResolution: .init(x: .fit, y: .fit)) {
-                                    PatternHoverAnnotation(title: bucket.label, count: bucket.count)
-                                }
-                                .accessibilityHidden(true)
-                        }
-                    }
-                    .chartXAxis { AxisMarks { value in AxisValueLabel { if let label = value.as(String.self) { Text(String(label.prefix(3))).font(.callout) } } } }
-                    .chartYAxis(.hidden).frame(height: 66)
-                    .chartXSelection(value: $selectedWeekday)
-                    .accessibilityLabel("Messages by weekday")
-                    .accessibilityValue(report.total == 0 ? "No messages" : "\(report.total.formatted()) messages across the week")
-                }
-            }
-        }
-    }
-    private var peakHour: String {
-        guard let peak = report.hourlyActivity.max(by: { $0.count < $1.count }), peak.count > 0 else { return "—" }
-        return ActivityDateLabels.hour(peak.index, locale: locale)
-    }
-}
-
-private struct PatternHoverAnnotation: View {
-    let title: String
-    let count: Int
-    var body: some View {
-        VStack(spacing: 2) {
-            Text(title).fontWeight(.semibold)
-            Text("\(count.formatted()) messages").foregroundStyle(.secondary)
-        }
-        .font(.callout).fixedSize()
-        .padding(6)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6))
-        .allowsHitTesting(false)
-    }
-}
-
-/// Hour and weekday totals for the bar charts above, summed from the punchcard.
-private struct PatternBucket {
-    let index: Int
-    let label: String
-    let count: Int
-}
-
-private extension StatisticsReport {
-    var hourlyActivity: [PatternBucket] {
-        var counts = Array(repeating: 0, count: 24)
-        for cell in punchcard { counts[cell.hour] += cell.count }
-        return counts.enumerated().map { PatternBucket(index: $0.offset, label: "", count: $0.element) }
-    }
-
-    /// Weekdays in the punchcard's order, which starts at the calendar's first weekday.
-    var weekdayActivity: [PatternBucket] {
-        let symbols = Calendar.autoupdatingCurrent.shortWeekdaySymbols
-        return stride(from: 0, to: punchcard.count, by: 24).map { start in
-            let weekday = punchcard[start].weekday
-            return PatternBucket(index: weekday, label: symbols[weekday - 1],
-                                 count: punchcard[start..<start + 24].map(\.count).reduce(0, +))
-        }
-    }
-}
-
-struct ConversationSplit: View {
-    let report: StatisticsReport
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Direct messages & groups").font(.callout).foregroundStyle(.secondary)
-            GeometryReader { geometry in
-                let total = max(report.directCount + report.groupCount, 1)
-                let spacing: CGFloat = report.directCount > 0 && report.groupCount > 0 ? 3 : 0
-                HStack(spacing: spacing) {
-                    if report.directCount > 0 {
-                        Capsule().fill(Color.accentColor)
-                            .frame(width: max(0, geometry.size.width - spacing) * Double(report.directCount) / Double(total))
-                    }
-                    if report.groupCount > 0 {
-                        Capsule().fill(Color.accentColor.opacity(0.4))
-                            .frame(width: max(0, geometry.size.width - spacing) * Double(report.groupCount) / Double(total))
-                    }
-                }
-                .frame(width: geometry.size.width, height: 6, alignment: .leading)
-                .background(Capsule().fill(Color.primary.opacity(0.06)))
-            }.frame(height: 6).accessibilityHidden(true)
-            HStack {
-                Label("\(percentage(report.directCount, of: report.total)) direct", systemImage: "person")
-                Spacer()
-                Label("\(percentage(report.groupCount, of: report.total)) groups", systemImage: "person.3")
-            }.font(.callout).foregroundStyle(.secondary)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Direct messages and groups")
-        .accessibilityValue("\(report.directCount.formatted()) direct messages, \(percentage(report.directCount, of: report.total)); \(report.groupCount.formatted()) group messages, \(percentage(report.groupCount, of: report.total))")
     }
 }

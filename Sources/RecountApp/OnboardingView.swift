@@ -43,7 +43,7 @@ struct OnboardingView: View {
             case .success(let url):
                 Task { await model.openDatabase(url) }
             case .failure(let error):
-                if (error as? CocoaError)?.code != .userCancelled { model.store.errorMessage = error.localizedDescription }
+                if (error as? CocoaError)?.code != .userCancelled { model.store.importState = .failed(error.localizedDescription) }
             }
         }
     }
@@ -112,7 +112,7 @@ struct OnboardingView: View {
     private var importing: some View {
         VStack(spacing: 18) {
             ProgressView().controlSize(.large)
-            Text(model.store.importStatus ?? "Reading your messages…")
+            Text("Reading your messages…")
                 .font(.title3)
                 .foregroundStyle(.secondary)
         }

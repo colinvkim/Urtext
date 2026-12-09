@@ -136,7 +136,7 @@ final class OnboardingModel {
         self.access = access
         self.defaults = defaults
         self.requestContacts = requestContacts
-        flow = OnboardingFlow(asksContacts: store.contactsAccess == .notDetermined
+        flow = OnboardingFlow(asksContacts: store.contactAccess == .notDetermined
                               && !defaults.bool(forKey: Self.contactsAnsweredKey))
     }
 
@@ -171,7 +171,7 @@ final class OnboardingModel {
         defer { isAnsweringContacts = false }
         if use {
             await requestContacts()
-            store.refreshContactsAccess()
+            store.refreshContactAccess()
         }
         defaults.set(true, forKey: Self.contactsAnsweredKey)
         send(.contactsAnswered)
@@ -179,21 +179,20 @@ final class OnboardingModel {
 
     func loadSample() {
         send(.loadStarted)
-        store.loadDemo()
+        Task { await store.load(.sample) }
     }
 
     func openDatabase(_ url: URL) async {
         send(.loadStarted)
-        send(.loadFinished(succeeded: await store.importMessages(from: url)))
+        send(.loadFinished(succeeded: await store.load(.database(url))))
     }
 
-    /// The import sheet's route to Messages on this Mac. Without access it leads into the Full Disk Access step.
-    func importMessages(analyzeEmojis: Bool) async {
+    /// The app's route to Messages on this Mac. Without access it leads into the Full Disk Access step.
+    func importMessages() async {
         let result = access.check()
         if result == .granted {
-            await store.importDefaultMessages(analyzeEmojis: analyzeEmojis)
+            await store.load(.database(.messagesDatabase))
         } else {
-            store.showImport = false
             send(.access(result))
         }
     }
@@ -208,7 +207,7 @@ final class OnboardingModel {
         let effect = flow.send(event)
         if step != previous { stepChanged() }
         if effect == .importMessages {
-            Task { send(.loadFinished(succeeded: await store.importDefaultMessages())) }
+            Task { send(.loadFinished(succeeded: await store.load(.database(.messagesDatabase)))) }
         }
     }
 

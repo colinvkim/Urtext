@@ -7,6 +7,8 @@ import RecountCore
 @Suite("Navigation and statistics cache", .serialized)
 @MainActor
 struct NavigationTests {
+    private let source = DataSource.database(URL(fileURLWithPath: "/tmp/recount-navigation.db"))
+
     private var fixture: MessageDataset {
         MessageDataset(messages: [
             MessageRecord(id: "a1", date: .now, conversationID: "alice", senderID: "a", isFromMe: false),
@@ -24,35 +26,33 @@ struct NavigationTests {
     private func makeStore(using calculator: any StatisticsCalculating) -> (AppStore, UserDefaults, String) {
         let suite = "dev.recount.navigation-tests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
-        return (AppStore(defaults: defaults, contactsAuthorized: { false }, statisticsCalculator: calculator), defaults, suite)
+        return (AppStore(defaults: defaults, contactAccess: { .denied }, statisticsCalculator: calculator), defaults, suite)
     }
 
-    @Test("Switching sections preserves list state and does not calculate statistics")
-    func sectionsReuseSummary() async throws {
+    @Test("Each section keeps its own stack, open pushes onto the current one, and switching recalculates nothing")
+    func pathsArePerSection() async throws {
         let calculator = RecordingStatisticsCalculator()
         let (store, defaults, suite) = makeStore(using: calculator)
         defer { defaults.removePersistentDomain(forName: suite) }
-        store.dataset = fixture
-        store.refreshStatistics()
+        store.install(fixture, from: source)
         try await waitForStatistics(store)
 
-        store.navigate(to: .people)
-        store.search = "alice"
-        store.peopleSelectionID = "a"
-        store.navigate(to: .groups)
-        store.search = "friends"
-        store.groupSelectionID = "group"
-        store.navigate(to: .overview)
-        store.navigate(to: .people)
+        store.open(.person("a"))
+        #expect(store.path == [.person("a")])
+        store.section = .groups
+        #expect(store.path.isEmpty)
+        store.open(.group("group"))
+        store.open(.person("b"))
+        store.open(.all)
+        #expect(store.path == [.group("group"), .person("b")])
 
-        #expect(store.search == "alice")
-        #expect(store.groupsSearch == "friends")
-        #expect(store.peopleSelectionID == "a")
-        #expect(store.groupSelectionID == "group")
-        #expect(store.selectedPersonID == nil)
-        #expect(store.selectedGroupID == nil)
+        store.section = .overview
+        #expect(store.path == [.person("a")])
+        store.path.removeLast()
+        #expect(store.path.isEmpty)
+        store.section = .groups
+        #expect(store.path == [.group("group"), .person("b")])
         #expect(!store.isCalculating)
-        #expect(store.report?.total == 5)
         #expect(await calculator.summaryCalls == 1)
         #expect(await calculator.detailCalls.isEmpty)
     }
@@ -62,144 +62,89 @@ struct NavigationTests {
         let calculator = RecordingStatisticsCalculator()
         let (store, defaults, suite) = makeStore(using: calculator)
         defer { defaults.removePersistentDomain(forName: suite) }
-        store.dataset = fixture
-        store.refreshStatistics()
+        store.install(fixture, from: source)
         try await waitForStatistics(store)
+        #expect(store.report(for: .person("a")) == nil)
 
-        store.openPerson("a")
-        #expect(store.report == nil)
-        #expect(store.people.count == 2)
-        #expect(store.overviewReport?.total == 5)
-        try await waitForStatistics(store)
-        #expect(store.report?.total == 2)
-        store.openPerson("b")
-        #expect(store.report == nil)
+        async let first: Void = store.loadReport(for: .person("a"))
+        async let second: Void = store.loadReport(for: .person("a"))
+        _ = await (first, second)
         #expect(store.report(for: .person("a"))?.total == 2)
-        try await waitForStatistics(store)
-        #expect(store.report?.total == 1)
-        store.openGroup("group")
-        try await waitForStatistics(store)
-        #expect(store.report?.total == 2)
+        await store.loadReport(for: .person("b"))
+        #expect(store.report(for: .person("b"))?.total == 1)
+        await store.loadReport(for: .group("group"))
+        #expect(store.report(for: .group("group"))?.total == 2)
 
-        store.navigate(to: .people)
-        #expect(store.selectedPersonID == "b")
-        #expect(store.report?.total == 1)
-        #expect(!store.isCalculating)
-        store.openPerson("a")
-        #expect(store.report?.total == 2)
-        #expect(!store.isCalculating)
-        store.goBack()
-        store.openPerson("a")
-        #expect(store.report?.total == 2)
-        #expect(!store.isCalculating)
+        await store.loadReport(for: .person("a"))
+        await store.loadReport(for: .person("b"))
+        #expect(store.overviewReport?.total == 5)
+        #expect(store.people.count == 2)
         #expect(await calculator.summaryCalls == 1)
         #expect(await calculator.detailCalls == [.person("a"), .person("b"), .group("group")])
     }
 
-    @Test("Back and Find close only the active detail while preserving searches and highlights")
-    func backAndSearchPreserveBrowsing() async throws {
-        let calculator = RecordingStatisticsCalculator()
-        let (store, defaults, suite) = makeStore(using: calculator)
-        defer { defaults.removePersistentDomain(forName: suite) }
-        store.dataset = fixture
-        store.refreshStatistics()
-        try await waitForStatistics(store)
-        store.peopleSearch = "alice"
-        store.groupsSearch = "friends"
-        store.openPerson("a")
-        store.openGroup("group")
-        #expect(store.canGoBack)
-        store.goBack()
-        #expect(!store.canGoBack)
-        #expect(store.selectedGroupID == nil)
-        #expect(store.groupSelectionID == "group")
-        #expect(store.selectedPersonID == "a")
-
-        store.navigate(to: .people)
-        #expect(store.canGoBack)
-        store.focusSearch()
-        #expect(!store.canGoBack)
-        #expect(store.selectedPersonID == nil)
-        #expect(store.peopleSelectionID == "a")
-        #expect(store.search == "alice")
-        #expect(store.groupsSearch == "friends")
-        #expect(store.searchFocusRequest == 1)
-        #expect(store.searchFocusSection == .people)
-        store.navigate(to: .people)
-        #expect(store.searchFocusSection == .people)
-        store.navigate(to: .overview)
-        #expect(store.searchFocusSection == nil)
-        store.focusSearch()
-        #expect(store.searchFocusRequest == 1)
-        #expect(await calculator.summaryCalls == 1)
-    }
-
-    @Test("Stale table rows cannot open people or groups missing from the new dataset")
+    @Test("Stale table rows cannot open people or groups missing from refreshed data")
     func staleRowsDoNotChangeNavigation() async throws {
         let calculator = RecordingStatisticsCalculator()
         let (store, defaults, suite) = makeStore(using: calculator)
         defer { defaults.removePersistentDomain(forName: suite) }
-        store.dataset = fixture
-        store.refreshStatistics()
+        store.install(fixture, from: source)
         try await waitForStatistics(store)
-        store.navigate(to: .people)
-        store.peopleSelectionID = "b"
+        store.section = .groups
+        store.open(.group("group"))
+        store.section = .people
+        store.peopleSelection = "b"
+        store.open(.person("b"))
 
         // A refresh can install new metadata while the old table is still visible.
         var replacement = fixture
         replacement.people.removeAll { $0.id == "a" }
         replacement.conversations.removeAll { $0.isGroup }
-        store.dataset = replacement
+        store.install(replacement, from: source)
         #expect(store.people.contains { $0.id == "a" })
         #expect(store.groups.contains { $0.id == "group" })
-        store.openPerson("a")
-        store.openGroup("group")
-        store.openGroup("alice") // A direct conversation is not a group.
+        store.open(.person("a"))
+        store.open(.group("group"))
+        store.open(.group("alice")) // A direct conversation is not a group.
 
         #expect(store.section == .people)
-        #expect(store.selectedPersonID == nil)
-        #expect(store.selectedGroupID == nil)
-        #expect(store.peopleSelectionID == "b")
-        #expect(store.groupSelectionID == nil)
-        #expect(!store.canGoBack)
+        #expect(store.path == [.person("b")])
+        #expect(store.peopleSelection == "b")
+        #expect(store.paths[.groups, default: []].isEmpty)
         #expect(await calculator.detailCalls.isEmpty)
     }
 
-    @Test("A slower detail result never replaces the person currently being viewed")
+    @Test("A slower detail result lands on its own scope, not the one requested after it")
     func outOfOrderDetailsStayWithTheirScope() async throws {
         let calculator = RecordingStatisticsCalculator()
         let gate = StatisticsGate()
         await calculator.pauseNextDetail(.person("a"), at: gate)
         let (store, defaults, suite) = makeStore(using: calculator)
         defer { defaults.removePersistentDomain(forName: suite) }
-        store.dataset = fixture
-        store.refreshStatistics()
+        store.install(fixture, from: source)
         try await waitForStatistics(store)
-        store.openPerson("a")
+        let slow = Task { await store.loadReport(for: .person("a")) }
         try await waitUntil { await gate.isWaiting }
-        store.openPerson("b")
-        try await waitForStatistics(store)
-        #expect(store.report?.total == 1)
+        await store.loadReport(for: .person("b"))
+        #expect(store.report(for: .person("b"))?.total == 1)
         #expect(store.report(for: .person("a")) == nil)
 
         await gate.release()
-        try await waitUntil { store.report(for: .person("a")) != nil }
-        #expect(store.selectedPersonID == "b")
-        #expect(store.report?.total == 1)
+        await slow.value
+        #expect(store.report(for: .person("b"))?.total == 1)
         #expect(store.report(for: .person("a"))?.total == 2)
         #expect(await calculator.summaryCalls == 1)
     }
 
-    @Test("Date refreshes retain visible lists while invalidating cached detail reports")
+    @Test("Date refreshes keep visible lists, drop cached details, and hold detail requests for the new summary")
     func dateChangesRefreshSummaryAndDetails() async throws {
         let calculator = RecordingStatisticsCalculator()
         let (store, defaults, suite) = makeStore(using: calculator)
         defer { defaults.removePersistentDomain(forName: suite) }
-        store.dataset = fixture
-        store.refreshStatistics()
+        store.install(fixture, from: source)
         try await waitForStatistics(store)
-        store.openPerson("a")
-        try await waitForStatistics(store)
+        await store.loadReport(for: .person("a"))
+        #expect(store.report(for: .person("a"))?.total == 2)
         let gate = StatisticsGate()
         await calculator.pauseNextSummary(at: gate)
 
@@ -209,13 +154,13 @@ struct NavigationTests {
         #expect(store.overviewReport?.total == 5)
         #expect(store.people.count == 2)
         #expect(store.groups.count == 1)
-        #expect(store.report == nil)
         #expect(store.report(for: .person("a")) == nil)
+        let detail = Task { await store.loadReport(for: .person("a")) }
         try await waitUntil { await gate.isWaiting }
         await gate.release()
-        try await waitForStatistics(store)
+        await detail.value
 
-        #expect(store.report?.total == 0)
+        #expect(store.report(for: .person("a"))?.total == 0)
         #expect(store.overviewReport?.total == 0)
         #expect(store.people.isEmpty)
         #expect(store.groups.isEmpty)
@@ -223,13 +168,12 @@ struct NavigationTests {
         #expect(await calculator.detailCalls == [.person("a"), .person("a")])
     }
 
-    @Test("An older summary cannot overwrite a newer date and exclusion calculation")
+    @Test("An older summary cannot overwrite a newer date and hiding calculation")
     func obsoleteSummariesAreDiscarded() async throws {
         let calculator = RecordingStatisticsCalculator()
         let (store, defaults, suite) = makeStore(using: calculator)
         defer { defaults.removePersistentDomain(forName: suite) }
-        store.dataset = fixture
-        store.refreshStatistics()
+        store.install(fixture, from: source)
         try await waitForStatistics(store)
         let gate = StatisticsGate()
         await calculator.pauseNextSummary(at: gate)
@@ -237,45 +181,44 @@ struct NavigationTests {
         store.refreshStatistics()
         try await waitUntil { await gate.isWaiting }
         store.preset = .thisYear
-        store.toggleExclusion(personID: "a")
+        store.setHidden(true, .person("a"))
         try await waitForStatistics(store)
-        #expect(store.report?.total == 3)
+        #expect(store.overviewReport?.total == 3)
 
         await gate.release()
         try await waitUntil { await calculator.completedSummaries == 3 }
         await Task.yield()
-        #expect(store.report?.total == 3)
+        #expect(store.overviewReport?.total == 3)
         #expect(store.people.map(\.id) == ["b"])
-        #expect(store.report?.groupCount == 2)
+        #expect(store.overviewReport?.groupCount == 2)
         #expect(!store.isCalculating)
     }
 
-    @Test("An excluded person's old detail cannot repopulate an invalidated cache")
+    @Test("A hidden person's old detail cannot repopulate an invalidated cache")
     func obsoleteDetailsAreDiscarded() async throws {
         let calculator = RecordingStatisticsCalculator()
         let gate = StatisticsGate()
         await calculator.pauseNextDetail(.person("a"), at: gate)
         let (store, defaults, suite) = makeStore(using: calculator)
         defer { defaults.removePersistentDomain(forName: suite) }
-        store.dataset = fixture
-        store.refreshStatistics()
+        store.install(fixture, from: source)
         try await waitForStatistics(store)
-        store.openPerson("a")
+        let stale = Task { await store.loadReport(for: .person("a")) }
         try await waitUntil { await gate.isWaiting }
-        store.toggleExclusion(personID: "a")
+        store.setHidden(true, .person("a"))
         try await waitForStatistics(store)
-        #expect(store.report?.total == 0)
+        await store.loadReport(for: .person("a"))
+        #expect(store.report(for: .person("a"))?.total == 0)
         #expect(store.overviewReport?.total == 3)
 
         await gate.release()
-        try await waitUntil { await calculator.completedDetails == 2 }
-        await Task.yield()
+        await stale.value
+        #expect(await calculator.completedDetails == 2)
         #expect(store.report(for: .person("a"))?.total == 0)
-        #expect(store.report?.total == 0)
         #expect(await calculator.summaryCalls == 2)
     }
 
-    @Test("Refreshing the same database retains browsing state; opening another source resets it")
+    @Test("Refreshing the same database keeps browsing state; opening another source resets it")
     func sameSourceImportPreservesBrowsing() async throws {
         let calculator = RecordingStatisticsCalculator()
         let (store, defaults, suite) = makeStore(using: calculator)
@@ -283,28 +226,30 @@ struct NavigationTests {
         let first = try fixtureDatabase()
         let second = try fixtureDatabase()
         defer { try? FileManager.default.removeItem(at: first); try? FileManager.default.removeItem(at: second) }
-        await store.importMessages(from: first)
+        await store.load(.database(first))
         try await waitForStatistics(store)
         let person = try #require(store.dataset?.people.first)
+        store.section = .people
         store.peopleSearch = "alice"
         store.groupsSearch = "friends"
-        store.openPerson(person.id)
-        try await waitForStatistics(store)
+        store.peopleSelection = person.id
+        store.open(.person(person.id))
 
-        await store.importMessages(from: first)
+        await store.load(.database(first))
         try await waitForStatistics(store)
         #expect(store.section == .people)
-        #expect(store.selectedPersonID == person.id)
-        #expect(store.peopleSelectionID == person.id)
+        #expect(store.path == [.person(person.id)])
+        #expect(store.peopleSelection == person.id)
         #expect(store.peopleSearch == "alice")
         #expect(store.groupsSearch == "friends")
-        #expect(store.report?.total == 1)
+        await store.loadReport(for: .person(person.id))
+        #expect(store.report(for: .person(person.id))?.total == 1)
 
-        await store.importMessages(from: second)
+        await store.load(.database(second))
         try await waitForStatistics(store)
         #expect(store.section == .overview)
-        #expect(store.selectedPersonID == nil)
-        #expect(store.peopleSelectionID == nil)
+        #expect(store.paths.isEmpty)
+        #expect(store.peopleSelection == nil)
         #expect(store.peopleSearch.isEmpty)
         #expect(store.groupsSearch.isEmpty)
     }

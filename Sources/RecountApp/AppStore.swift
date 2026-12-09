@@ -1,7 +1,7 @@
+import Contacts
 import Observation
 import RecountCore
 import SwiftUI
-import Contacts
 
 enum ContactAccessState: Sendable {
     case notDetermined, authorized, denied, restricted
@@ -16,522 +16,478 @@ enum ContactAccessState: Sendable {
     }
 }
 
+/// Where the shown messages came from.
+enum DataSource: Hashable, Sendable {
+    case sample
+    case database(URL)
+}
+
+/// The import in flight, or how the last one ended.
+enum ImportState: Equatable {
+    case idle
+    case loading(DataSource)
+    case failed(String)
+
+    var isLoading: Bool { if case .loading = self { true } else { false } }
+}
+
+/// The last Contacts lookup.
+enum ContactsLookup: Equatable {
+    case idle
+    case resolving
+    case matched(names: Int, addresses: Int)
+    case failed
+}
+
 enum AppSection: String, CaseIterable, Identifiable {
-    case overview = "Overview", people = "People", groups = "Groups"
-    var id: String { rawValue }
-    var symbol: String {
-        switch self { case .overview: "chart.bar.xaxis"; case .people: "person.2"; case .groups: "bubble.left.and.bubble.right" }
-    }
+    case overview, people, groups
+    var id: Self { self }
 }
 
 @MainActor @Observable
 final class AppStore {
-    var section: AppSection = .overview
-    var selectedPersonID: String?
-    var selectedGroupID: String?
-    var peopleSelectionID: String?
-    var groupSelectionID: String?
-    var peopleSearch = ""
-    var groupsSearch = ""
-    var searchFocusRequest = 0
-    var searchFocusSection: AppSection?
+    // MARK: Data
+
+    private(set) var source: DataSource?
+    /// The loaded data with contact names, labels, and generated group names applied.
+    private(set) var dataset: MessageDataset?
+    var importState: ImportState = .idle
+    var isChoosingDatabase = false
+    var countsEmoji: Bool {
+        didSet {
+            defaults.set(countsEmoji, forKey: Keys.countsEmoji)
+            // Read again with the new choice, replacing a read already under way.
+            if case .database = source {
+                cancelLoading()
+                reload()
+            }
+        }
+    }
+
+    // MARK: Statistics
+
     var preset: DatePreset = .thisYear
     var customStart = Calendar.current.date(byAdding: .month, value: -1, to: .now)!
     var customEnd = Date.now
-    var showImport = false
-    var showDatabasePicker = false
-    var isImporting = false
-    var isCalculating = false
-    var isResolvingContacts = false
-    var errorMessage: String?
-    var contactsMessage: String?
-    var contactsAccess: ContactAccessState = .notDetermined
-    var dataset: MessageDataset? {
-        didSet { engine = nil; rebuildPhotoLookup() }
-    }
-    var isDemo = false
-    var overviewReport: StatisticsReport?
-    var people: [PersonStatistics] = []
-    var groups: [GroupStatistics] = []
-    var range: DateRange?
-    var calendar: Calendar
-    var excludedPersonIDs: Set<String>
-    var excludedConversationIDs: Set<String>
-    var localLabels: [String: String]
-    var localGroupLabels: [String: String]
-    private var importURL: URL?
-    private var revision = 0
-    private var sourceGeneration = 0
-    private var calculation: Task<Void, Never>?
-    private var calculationWorker: Task<StatisticsSummary?, Never>?
-    private var detailCalculations: [StatisticsScope: Task<Void, Never>] = [:]
-    private var detailWorkers: [StatisticsScope: Task<StatisticsReport?, Never>] = [:]
-    private var detailReports: [StatisticsScope: StatisticsReport] = [:]
-    private var importWorker: Task<MessageDataset, Error>?
-    private var wordSearchWorkers: [UUID: Task<WordSearchResult, Error>] = [:]
+    let calendar: Calendar
+    private(set) var range: DateRange?
+    private(set) var overviewReport: StatisticsReport?
+    private(set) var people: [PersonStatistics] = []
+    private(set) var groups: [GroupStatistics] = []
+    /// Changes whenever the numbers on screen go stale.
+    private(set) var revision = 0
+    var isCalculating: Bool { calculation != nil }
+
+    // MARK: Names and hiding
+
+    private(set) var hiddenPeople: Set<String> = []
+    private(set) var hiddenGroups: Set<String> = []
+    private(set) var personLabels: [String: String] = [:]
+    private(set) var groupLabels: [String: String] = [:]
+
+    // MARK: Contacts
+
+    private(set) var contactAccess: ContactAccessState
+    private(set) var contactsLookup: ContactsLookup = .idle
+
+    // MARK: Navigation
+
+    var section: AppSection = .overview
+    var paths: [AppSection: [StatisticsScope]] = [:]
+    var peopleSearch = ""
+    var groupsSearch = ""
+    var peopleSelection: String?
+    var groupSelection: String?
+
+    // MARK: Private
+
+    private var loaded: MessageDataset?
     private var engine: StatisticsEngine?
-    private var originalNames: [String: String] = [:]
+    private var detailReports: [StatisticsScope: StatisticsReport] = [:]
+    private var loading: Task<Bool, Never>?
+    private var calculation: Task<Void, Never>?
+    private var detailCalculations: [StatisticsScope: Task<Void, Never>] = [:]
+    private var contactsTask: Task<Void, Never>?
     private var contactNames: [String: String] = [:]
-    private var contactThumbnails: [String: Data] = [:] {
-        didSet { rebuildPhotoLookup() }
-    }
-    private var contactPhotosByPersonID: [String: Data] = [:]
+    private var contactPhotos: [String: Data] = [:]
+    private var photosByPersonID: [String: Data] = [:]
     private let defaults: UserDefaults
-    private let contactsAuthorized: @Sendable () -> Bool
+    private let readContactAccess: @Sendable () -> ContactAccessState
     private let contactLookup: @Sendable ([String], Bool) async throws -> ContactResolution
     private let statisticsCalculator: any StatisticsCalculating
     private let messageLoader: @Sendable (URL, Bool) async throws -> MessageDataset
-    private let contactAccessStatus: @Sendable () -> ContactAccessState
+
+    private enum Keys {
+        static let hiddenPeople = "excludedPeople"
+        static let hiddenGroups = "excludedConversations"
+        static let personLabels = "localLabels"
+        static let groupLabels = "localGroupLabels"
+        static let countsEmoji = "countsEmoji"
+        static let saved = [hiddenPeople, hiddenGroups, personLabels, groupLabels, countsEmoji]
+    }
 
     init(defaults: UserDefaults = .standard,
-         contactsAuthorized: @escaping @Sendable () -> Bool = { ContactResolver.isAuthorized },
-         contactLookup: @escaping @Sendable ([String], Bool) async throws -> ContactResolution = { addresses, requestAccess in
-             try await ContactResolver.names(for: addresses, requestAccess: requestAccess)
-         },
+         contactAccess: @escaping @Sendable () -> ContactAccessState = { .current },
+         contactLookup: @escaping @Sendable ([String], Bool) async throws -> ContactResolution = ContactResolver.names(for:requestAccess:),
          statisticsCalculator: any StatisticsCalculating = LocalStatisticsCalculator(),
-         messageLoader: @escaping @Sendable (URL, Bool) async throws -> MessageDataset = { url, analyzeEmojis in
-             try MessagesImporter().load(from: url, analyzeEmojis: analyzeEmojis)
-         },
-         contactAccessStatus: @escaping @Sendable () -> ContactAccessState = { .current }) {
+         messageLoader: @escaping @Sendable (URL, Bool) async throws -> MessageDataset = AppStore.importDatabase(_:countsEmoji:)) {
         self.defaults = defaults
-        self.contactsAuthorized = contactsAuthorized
+        self.readContactAccess = contactAccess
         self.contactLookup = contactLookup
         self.statisticsCalculator = statisticsCalculator
         self.messageLoader = messageLoader
-        self.contactAccessStatus = contactAccessStatus
-        self.contactsAccess = contactsAuthorized() ? .authorized : contactAccessStatus()
+        self.contactAccess = contactAccess()
+        self.countsEmoji = defaults.object(forKey: Keys.countsEmoji) as? Bool ?? true
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .current
         calendar.firstWeekday = 2
         self.calendar = calendar
-        excludedPersonIDs = Set(defaults.stringArray(forKey: "excludedPeople") ?? [])
-        excludedConversationIDs = Set(defaults.stringArray(forKey: "excludedConversations") ?? [])
-        localLabels = defaults.dictionary(forKey: "localLabels") as? [String: String] ?? [:]
-        localGroupLabels = defaults.dictionary(forKey: "localGroupLabels") as? [String: String] ?? [:]
     }
 
-    var scope: StatisticsScope {
-        if section == .people, let selectedPersonID { return .person(selectedPersonID) }
-        if section == .groups, let selectedGroupID { return .group(selectedGroupID) }
-        return .all
-    }
-
-    var report: StatisticsReport? { report(for: scope) }
-    var wordSearchRevision: Int { revision }
+    var isSample: Bool { source == .sample }
 
     func report(for scope: StatisticsScope) -> StatisticsReport? {
         scope == .all ? overviewReport : detailReports[scope]
     }
 
-    /// Contacts thumbnails stay in memory and follow the imported address, independently of local labels.
-    func contactPhoto(for personID: String) -> Data? {
-        isDemo ? nil : contactPhotosByPersonID[personID]
-    }
+    func person(_ id: String) -> Person? { dataset?.people.first { $0.id == id } }
+    func group(_ id: String) -> Conversation? { dataset?.conversations.first { $0.id == id && $0.isGroup } }
 
-    var search: String {
-        get {
-            switch section { case .people: peopleSearch; case .groups: groupsSearch; case .overview: "" }
-        }
-        set {
-            switch section { case .people: peopleSearch = newValue; case .groups: groupsSearch = newValue; case .overview: break }
-        }
-    }
-
-    var canGoBack: Bool { scope != .all }
+    /// Contacts photos stay in memory and follow the imported address.
+    func contactPhoto(for personID: String) -> Data? { photosByPersonID[personID] }
 
     func participantName(_ participant: ParticipantStatistics) -> String {
-        participant.isMe ? "You" : dataset?.people.first { $0.id == participant.id }?.name ?? "Unknown sender"
+        participant.isMe ? "You" : person(participant.id)?.name ?? "Unknown sender"
     }
 
-    var selectedPerson: Person? { dataset?.people.first { $0.id == selectedPersonID } }
-    var selectedGroup: Conversation? { dataset?.conversations.first { $0.id == selectedGroupID } }
-    var timezoneLabel: String { calendar.timeZone.identifier.replacingOccurrences(of: "_", with: " ") }
-    var excludedCount: Int { excludedPersonIDs.count + excludedConversationIDs.count }
-    var importStatus: String? {
-        guard isImporting else { return nil }
-        if importWorker == nil { return "Preparing import…" }
-        return preparingDemo ? "Preparing sample data…" : "Reading messages…"
-    }
-    private var preparingDemo = false
-    var sourceDescription: String? {
-        guard let importURL else { return isDemo ? "Sample data" : nil }
-        return importURL.standardizedFileURL == URL.messagesDatabase.standardizedFileURL ? "Messages on this Mac" : importURL.lastPathComponent
-    }
-    var sourcePath: String? { importURL?.path }
-    var importNotes: [String] {
-        guard !isDemo else { return [] }
-        return dataset?.notes.map(\.text) ?? []
-    }
-    var contactsActionTitle: String {
-        switch contactsAccess {
-        case .authorized: "Refresh names & photos"
-        case .notDetermined: "Enable Contacts"
-        case .denied, .restricted: "Open Contacts Settings"
-        }
-    }
-    func refreshContactsAccess(loadNewlyAuthorized: Bool = true) {
-        let previous = contactsAccess
-        contactsAccess = contactsAuthorized() ? .authorized : contactAccessStatus()
-        if loadNewlyAuthorized, previous != .authorized, contactsAccess == .authorized,
-           dataset != nil, !isDemo, !isImporting, !isResolvingContacts {
-            let generation = sourceGeneration
-            Task {
-                guard generation == sourceGeneration else { return }
-                await resolveContacts(requestAccess: false)
-            }
-        }
-    }
     var periodDescription: String? {
         guard let range else { return nil }
         let formatter = DateIntervalFormatter()
+        formatter.calendar = calendar
         formatter.timeZone = calendar.timeZone
-        formatter.dateStyle = .medium; formatter.timeStyle = .none
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .none
         return formatter.string(from: range.start, to: range.end.addingTimeInterval(-1))
     }
 
-    func navigate(to section: AppSection) {
-        if self.section != section { searchFocusSection = nil }
-        self.section = section
-        ensureDetailReport(for: scope)
-        updateCalculatingState()
+    // MARK: Navigation
+
+    /// The pages pushed onto the current section.
+    var path: [StatisticsScope] {
+        get { paths[section] ?? [] }
+        set { paths[section] = newValue }
     }
 
-    func openPerson(_ id: String) {
-        guard dataset?.people.contains(where: { $0.id == id }) == true else { return }
-        peopleSelectionID = id; selectedPersonID = id
-        navigate(to: .people)
+    /// Pushes a person or group onto the current section's stack.
+    func open(_ scope: StatisticsScope) {
+        guard exists(scope), path.last != scope else { return }
+        paths[section, default: []].append(scope)
     }
 
-    func openGroup(_ id: String) {
-        guard dataset?.conversations.contains(where: { $0.id == id && $0.isGroup }) == true else { return }
-        groupSelectionID = id; selectedGroupID = id
-        navigate(to: .groups)
-    }
-
-    func goBack() {
-        switch section {
-        case .people: selectedPersonID = nil
-        case .groups: selectedGroupID = nil
-        case .overview: break
-        }
-        updateCalculatingState()
-    }
-
-    func focusSearch() {
-        guard section != .overview else { return }
-        goBack()
-        searchFocusSection = section
-        searchFocusRequest += 1
-    }
-
-    func loadDemo() {
-        guard !isImporting else { return }
-        cancelWordSearches()
-        isImporting = true
-        preparingDemo = true
-        sourceGeneration += 1
-        isResolvingContacts = false
-        let generation = sourceGeneration
-        let calendar = calendar
-        let worker = Task.detached(priority: .userInitiated) {
-            try Task.checkCancellation()
-            return DemoData.make(calendar: calendar)
-        }
-        importWorker = worker
-        Task {
-            defer { if generation == sourceGeneration { isImporting = false; importWorker = nil } }
-            guard let sample = try? await worker.value, generation == sourceGeneration else { return }
-            dataset = sample; isDemo = true; importURL = nil; showImport = false
-            excludedPersonIDs = []; excludedConversationIDs = []; localLabels = [:]; localGroupLabels = [:]
-            contactNames = [:]; contactThumbnails = [:]; contactsMessage = nil
-            originalNames = Dictionary(sample.people.compactMap { person in person.displayName.map { (person.id, $0) } }, uniquingKeysWith: { first, _ in first })
-            resetBrowsingState()
-            overviewReport = nil; people = []; groups = []
-            preset = .thisYear
-            refreshStatistics()
+    private func exists(_ scope: StatisticsScope) -> Bool {
+        switch scope {
+        case .all: false
+        case .person(let id): person(id) != nil
+        case .group(let id): group(id) != nil
         }
     }
 
-    /// Returns whether the database was read and is still the current dataset.
+    /// Drops pages for people and groups the new data no longer has.
+    private func reconcileNavigation() {
+        for (section, path) in paths { paths[section] = Array(path.prefix { exists($0) }) }
+        if let id = peopleSelection, person(id) == nil { peopleSelection = nil }
+        if let id = groupSelection, group(id) == nil { groupSelection = nil }
+    }
+
+    private func resetNavigation() {
+        section = .overview
+        paths = [:]
+        peopleSearch = ""; groupsSearch = ""
+        peopleSelection = nil; groupSelection = nil
+    }
+
+    // MARK: Importing
+
+    /// Reads a source and shows it. Returns whether the data on screen came from it.
     @discardableResult
-    func importMessages(from url: URL, analyzeEmojis: Bool? = nil) async -> Bool {
-        guard !isImporting else { return false }
-        cancelWordSearches()
-        let sameSource = !isDemo && importURL?.standardizedFileURL == url.standardizedFileURL
-        isImporting = true
-        preparingDemo = false
-        errorMessage = nil
-        sourceGeneration += 1
-        isResolvingContacts = false
-        let generation = sourceGeneration
-        defer { if generation == sourceGeneration { isImporting = false; importWorker = nil } }
+    func load(_ source: DataSource) async -> Bool {
+        guard !importState.isLoading else { return false }
+        importState = .loading(source)
+        let task = Task { await read(source) }
+        loading = task
+        return await task.value
+    }
+
+    func reload() {
+        guard let source else { return }
+        Task { await load(source) }
+    }
+
+    func cancelLoading() {
+        guard importState.isLoading else { return }
+        loading?.cancel()
+        loading = nil
+        importState = .idle
+    }
+
+    private func read(_ source: DataSource) async -> Bool {
         do {
-            let loader = messageLoader
-            // Refresh preserves the completed import's choice. A cancelled import dialog
-            // and sample data never enable text analysis for a later real import.
-            let includeEmojis = analyzeEmojis ?? (!isDemo && dataset?.emojiAnalysisEnabled == true)
-            let worker = Task.detached(priority: .userInitiated) {
-                try await loader(url, includeEmojis)
+            let data = switch source {
+            case .sample: await Self.makeSample(calendar: calendar)
+            case .database(let url): try await messageLoader(url, countsEmoji)
             }
-            importWorker = worker
-            let imported = try await worker.value
-            guard generation == sourceGeneration else { return false }
-            if isDemo {
-                excludedPersonIDs = Set(defaults.stringArray(forKey: "excludedPeople") ?? [])
-                excludedConversationIDs = Set(defaults.stringArray(forKey: "excludedConversations") ?? [])
-                localLabels = defaults.dictionary(forKey: "localLabels") as? [String: String] ?? [:]
-                localGroupLabels = defaults.dictionary(forKey: "localGroupLabels") as? [String: String] ?? [:]
-                contactNames = [:]; contactThumbnails = [:]; contactsMessage = nil
-            }
-            dataset = imported; isDemo = false; importURL = url
-            originalNames = [:]
-            // Permission and address-book contents may have changed since the last import.
-            contactNames = [:]; contactThumbnails = [:]; contactsMessage = nil
-            if sameSource { reconcileBrowsingState() }
-            else {
-                resetBrowsingState()
-                overviewReport = nil; people = []; groups = []
-            }
-            applyNames(); showImport = false; refreshStatistics()
-            // The read has committed. Subsequent calculation and optional Contacts refresh
-            // are separate stages; Cancel only applies before replacing the dataset.
-            importWorker = nil; isImporting = false
-            refreshContactsAccess(loadNewlyAuthorized: false)
-            if contactsAuthorized() { await resolveContacts(requestAccess: false) }
-            else { contactsMessage = nil }
-            return generation == sourceGeneration
+            try Task.checkCancellation()
+            install(data, from: source)
+            importState = .idle
+            loading = nil
+            if contactAccess == .authorized, !isSample { await resolveContacts(requestAccess: false) }
+            return self.source == source
+        } catch is CancellationError {
+            return false
         } catch {
-            if generation == sourceGeneration, !(error is CancellationError) { errorMessage = (error as? MessagesImportError)?.message ?? error.localizedDescription }
+            guard !Task.isCancelled else { return false }
+            importState = .failed((error as? MessagesImportError)?.message ?? error.localizedDescription)
+            loading = nil
             return false
         }
     }
 
-    @discardableResult
-    func importDefaultMessages(analyzeEmojis: Bool? = nil) async -> Bool {
-        await importMessages(from: .messagesDatabase, analyzeEmojis: analyzeEmojis)
-    }
-
-    func cancelImport() {
-        guard isImporting else { return }
-        sourceGeneration += 1
-        importWorker?.cancel(); importWorker = nil
-        isImporting = false; isResolvingContacts = false
-        errorMessage = nil
-    }
-
-    func chooseDatabase() {
-        showDatabasePicker = true
-    }
-
-    func reimport() {
-        if isDemo { loadDemo() }
-        else if let importURL { Task { await importMessages(from: importURL) } }
-        else { showImport = true }
-    }
-
-    func countWord(_ word: String, for scope: StatisticsScope) async throws -> WordSearchResult {
-        guard !isDemo, !isImporting, let importURL, let engine, let range else { throw CancellationError() }
-        let revision = revision
-        let generation = sourceGeneration
-        let id = UUID()
-        let worker = Task.detached(priority: .userInitiated) {
-            let messages = engine.searchableMessages(for: scope, in: range)
-            return try MessageWordSearch.count(word, in: messages, from: importURL)
+    /// Shows a dataset. A new source resets browsing; a refresh of the same one keeps it.
+    func install(_ data: MessageDataset, from source: DataSource) {
+        let isRefresh = self.source == source
+        // A refresh keeps the names on screen until the next Contacts lookup replaces them.
+        if !isRefresh {
+            loadSavedChoices(for: source)
+            contactsTask?.cancel()
+            contactsTask = nil
+            contactsLookup = .idle
+            contactNames = [:]; contactPhotos = [:]
         }
-        wordSearchWorkers[id] = worker
-        defer { wordSearchWorkers[id] = nil }
-        return try await withTaskCancellationHandler {
-            let result = try await worker.value
-            try Task.checkCancellation()
-            guard revision == self.revision, generation == sourceGeneration else { throw CancellationError() }
-            return result
-        } onCancel: {
-            worker.cancel()
+        self.source = source
+        loaded = data
+        applyNames()
+        if isRefresh { reconcileNavigation() } else {
+            resetNavigation()
+            overviewReport = nil; people = []; groups = []
         }
+        refreshStatistics()
     }
 
-    private func cancelWordSearches() {
-        for worker in wordSearchWorkers.values { worker.cancel() }
-        wordSearchWorkers.removeAll()
+    /// Sample data starts clean and saves nothing. A database restores the saved choices.
+    private func loadSavedChoices(for source: DataSource) {
+        let saved = source != .sample
+        hiddenPeople = saved ? Set(defaults.stringArray(forKey: Keys.hiddenPeople) ?? []) : []
+        hiddenGroups = saved ? Set(defaults.stringArray(forKey: Keys.hiddenGroups) ?? []) : []
+        personLabels = saved ? defaults.dictionary(forKey: Keys.personLabels) as? [String: String] ?? [:] : [:]
+        groupLabels = saved ? defaults.dictionary(forKey: Keys.groupLabels) as? [String: String] ?? [:] : [:]
     }
+
+    @concurrent nonisolated static func importDatabase(_ url: URL, countsEmoji: Bool) async throws -> MessageDataset {
+        try MessagesImporter().load(from: url, analyzeEmojis: countsEmoji)
+    }
+
+    @concurrent private nonisolated static func makeSample(calendar: Calendar) async -> MessageDataset {
+        DemoData.make(calendar: calendar)
+    }
+
+    // MARK: Statistics
 
     func refreshStatistics() {
         guard let dataset else { return }
-        cancelWordSearches()
         revision += 1
-        let revision = revision
         cancelCalculations()
-        isCalculating = true
-        let calendar = calendar
-        let range = preset.resolve(now: .now, availableDates: dataset.messages.map(\.date), customStart: customStart, customEnd: customEnd, calendar: calendar)
+        let range = preset.resolve(now: .now, availableDates: dataset.messages.map(\.date),
+                                   customStart: customStart, customEnd: customEnd, calendar: calendar)
         self.range = range
         let input = StatisticsCalculationInput(dataset: dataset, calendar: calendar, range: range,
-                                               excludedPeople: excludedPersonIDs, excludedConversations: excludedConversationIDs,
+                                               excludedPeople: hiddenPeople, excludedConversations: hiddenGroups,
                                                cachedEngine: engine)
         let calculator = statisticsCalculator
-        let worker = Task.detached(priority: .userInitiated) {
-            await calculator.summary(for: input)
-        }
-        calculationWorker = worker
         calculation = Task {
-            guard let result = await worker.value, !Task.isCancelled, revision == self.revision else { return }
-            self.engine = result.engine
-            self.overviewReport = result.overview
-            self.people = result.people; self.groups = result.groups
-            self.calculationWorker = nil; self.calculation = nil
-            self.ensureDetailReport(for: self.scope)
-            self.updateCalculatingState()
+            let summary = await calculator.summary(for: input)
+            guard !Task.isCancelled else { return }
+            calculation = nil
+            guard let summary else { return }
+            engine = summary.engine
+            overviewReport = summary.overview
+            people = summary.people
+            groups = summary.groups
         }
     }
 
-    private func ensureDetailReport(for scope: StatisticsScope) {
-        guard scope != .all, detailReports[scope] == nil, detailCalculations[scope] == nil,
-              calculation == nil, let engine, let range else { return }
-        let revision = revision
+    /// Calculates a person's or group's report once per revision, after the summary it builds on.
+    func loadReport(for scope: StatisticsScope) async {
+        if let calculation { await calculation.value }
+        if let pending = detailCalculations[scope] { return await pending.value }
+        guard scope != .all, detailReports[scope] == nil, calculation == nil, let engine, let range else { return }
         let calculator = statisticsCalculator
-        let worker = Task.detached(priority: .userInitiated) {
-            await calculator.report(for: scope, in: range, using: engine)
+        let task = Task {
+            let report = await calculator.report(for: scope, in: range, using: engine)
+            guard !Task.isCancelled else { return }
+            detailCalculations[scope] = nil
+            detailReports[scope] = report
         }
-        detailWorkers[scope] = worker
-        detailCalculations[scope] = Task {
-            guard let result = await worker.value, !Task.isCancelled, revision == self.revision else { return }
-            // Cache by scope even if the user has since opened another person or section.
-            self.detailReports[scope] = result
-            self.detailWorkers[scope] = nil; self.detailCalculations[scope] = nil
-            self.updateCalculatingState()
-        }
-    }
-
-    private func updateCalculatingState() {
-        isCalculating = calculation != nil || detailCalculations[scope] != nil
+        detailCalculations[scope] = task
+        await task.value
     }
 
     private func cancelCalculations() {
-        calculation?.cancel(); calculationWorker?.cancel()
-        calculation = nil; calculationWorker = nil
+        calculation?.cancel()
+        calculation = nil
         for task in detailCalculations.values { task.cancel() }
-        for worker in detailWorkers.values { worker.cancel() }
-        detailCalculations.removeAll(); detailWorkers.removeAll(); detailReports.removeAll()
+        detailCalculations = [:]
+        detailReports = [:]
     }
 
-    private func resetBrowsingState() {
-        section = .overview
-        selectedPersonID = nil; selectedGroupID = nil
-        peopleSelectionID = nil; groupSelectionID = nil
-        peopleSearch = ""; groupsSearch = ""
-        searchFocusSection = nil
+    func countWord(_ word: String, for scope: StatisticsScope) async throws -> WordSearchResult {
+        guard case .database(let url) = source, !importState.isLoading, let engine, let range else { throw CancellationError() }
+        let revision = revision
+        let messages = engine.searchableMessages(for: scope, in: range)
+        let result = try await Self.countWord(word, in: messages, from: url)
+        guard revision == self.revision, source == .database(url) else { throw CancellationError() }
+        return result
     }
 
-    private func reconcileBrowsingState() {
-        guard let dataset else { return }
-        let peopleIDs = Set(dataset.people.map(\.id))
-        let groupIDs = Set(dataset.conversations.filter(\.isGroup).map(\.id))
-        if let selectedPersonID, !peopleIDs.contains(selectedPersonID) { self.selectedPersonID = nil }
-        if let peopleSelectionID, !peopleIDs.contains(peopleSelectionID) { self.peopleSelectionID = nil }
-        if let selectedGroupID, !groupIDs.contains(selectedGroupID) { self.selectedGroupID = nil }
-        if let groupSelectionID, !groupIDs.contains(groupSelectionID) { self.groupSelectionID = nil }
+    @concurrent private nonisolated static func countWord(_ word: String, in messages: [MessageRecord],
+                                                          from url: URL) async throws -> WordSearchResult {
+        try MessageWordSearch.count(word, in: messages, from: url)
     }
 
-    func toggleExclusion(personID: String? = nil, conversationID: String? = nil) {
-        if let personID {
-            if excludedPersonIDs.contains(personID) { excludedPersonIDs.remove(personID) }
-            else { excludedPersonIDs.insert(personID) }
+    // MARK: Hiding and labels
+
+    func isHidden(_ scope: StatisticsScope) -> Bool {
+        switch scope {
+        case .all: false
+        case .person(let id): hiddenPeople.contains(id)
+        case .group(let id): hiddenGroups.contains(id)
         }
-        if let conversationID {
-            if excludedConversationIDs.contains(conversationID) { excludedConversationIDs.remove(conversationID) }
-            else { excludedConversationIDs.insert(conversationID) }
+    }
+
+    /// Hides or shows a person's direct messages or a group. Edit › Undo reverses it.
+    func setHidden(_ hidden: Bool, _ scope: StatisticsScope, undoManager: UndoManager? = nil) {
+        guard isHidden(scope) != hidden else { return }
+        switch scope {
+        case .all: return
+        case .person(let id): if hidden { hiddenPeople.insert(id) } else { hiddenPeople.remove(id) }
+        case .group(let id): if hidden { hiddenGroups.insert(id) } else { hiddenGroups.remove(id) }
         }
-        if !isDemo {
-            defaults.set(Array(excludedPersonIDs), forKey: "excludedPeople")
-            defaults.set(Array(excludedConversationIDs), forKey: "excludedConversations")
+        if !isSample {
+            defaults.set(Array(hiddenPeople), forKey: Keys.hiddenPeople)
+            defaults.set(Array(hiddenGroups), forKey: Keys.hiddenGroups)
         }
-        engine = nil; refreshStatistics()
-    }
-
-    func setLabel(_ label: String, for personID: String) {
-        let label = label.trimmingCharacters(in: .whitespacesAndNewlines)
-        localLabels[personID] = label.isEmpty ? nil : label
-        if !isDemo { defaults.set(localLabels, forKey: "localLabels") }
-        applyNames(); refreshStatistics()
-    }
-
-    func setGroupLabel(_ label: String, for conversationID: String) {
-        guard dataset?.conversations.contains(where: { $0.id == conversationID && $0.isGroup }) == true else { return }
-        let label = label.trimmingCharacters(in: .whitespacesAndNewlines)
-        localGroupLabels[conversationID] = label.isEmpty ? nil : label
-        if !isDemo { defaults.set(localGroupLabels, forKey: "localGroupLabels") }
-        applyNames(); refreshStatistics()
-    }
-
-    func resolveContacts(requestAccess: Bool = true) async {
-        // Manual lookups must not capture the previous dataset while an import is in flight.
-        // The automatic, nonprompting lookup runs after the new dataset has been installed.
-        guard !isDemo, let dataset, !isResolvingContacts, !isImporting || !requestAccess else { return }
-        let generation = sourceGeneration
-        let addresses = dataset.people.compactMap(\.address)
-        isResolvingContacts = true
-        defer { if generation == sourceGeneration { isResolvingContacts = false; refreshContactsAccess(loadNewlyAuthorized: false) } }
-        do {
-            let result = try await contactLookup(addresses, requestAccess)
-            guard generation == sourceGeneration else { return }
-            contactNames = result.names; contactThumbnails = result.thumbnails
-            applyNames(); refreshStatistics()
-            let total = Set(addresses).count
-            var message = "Matched names for \(result.names.count.formatted()) of \(total.formatted()) addresses."
-            if !result.thumbnails.isEmpty {
-                message += " Photos loaded: \(result.thumbnails.count.formatted())."
+        if let undoManager {
+            // Undo applies only to the data it was registered against, not after Forget All Data or a new source.
+            let source = source
+            undoManager.registerUndo(withTarget: self) { store in
+                MainActor.assumeIsolated {
+                    guard store.source == source else { return }
+                    store.setHidden(!hidden, scope, undoManager: undoManager)
+                }
             }
-            if result.ambiguousCount > 0 {
-                message += " \(result.ambiguousCount.formatted()) addresses match multiple contacts."
-            }
-            contactsMessage = message
-        } catch {
-            if generation == sourceGeneration {
-                contactNames = [:]; contactThumbnails = [:]; applyNames(); refreshStatistics()
-                contactsMessage = "Couldn’t load contact names and photos. Check Contacts access in System Settings, then try again."
-            }
+            if !undoManager.isUndoing, !undoManager.isRedoing { undoManager.setActionName(hidden ? "Hide" : "Show") }
         }
+        engine = nil
+        refreshStatistics()
+    }
+
+    func label(for scope: StatisticsScope) -> String? {
+        switch scope {
+        case .all: nil
+        case .person(let id): personLabels[id]
+        case .group(let id): groupLabels[id]
+        }
+    }
+
+    /// A blank label goes back to the contact, group, or generated name.
+    func setLabel(_ label: String, for scope: StatisticsScope) {
+        let trimmed = label.trimmingCharacters(in: .whitespacesAndNewlines)
+        let value = trimmed.isEmpty ? nil : trimmed
+        switch scope {
+        case .all: return
+        case .person(let id):
+            personLabels[id] = value
+            if !isSample { defaults.set(personLabels, forKey: Keys.personLabels) }
+        case .group(let id):
+            guard group(id) != nil else { return }
+            groupLabels[id] = value
+            if !isSample { defaults.set(groupLabels, forKey: Keys.groupLabels) }
+        }
+        applyNames()
+        refreshStatistics()
     }
 
     private func applyNames() {
-        guard var data = dataset else { return }
+        guard var data = loaded else { dataset = nil; return }
         for index in data.people.indices {
             let person = data.people[index]
             let contactName: String? = person.address.flatMap { contactNames[$0] }
-            data.people[index].displayName = localLabels[person.id] ?? contactName ?? originalNames[person.id]
+            data.people[index].displayName = personLabels[person.id] ?? contactName ?? person.displayName
         }
         let names = Dictionary(data.people.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
         for index in data.conversations.indices where data.conversations[index].isGroup {
             let conversation = data.conversations[index]
             let participants: [String] = conversation.participantIDs.compactMap { names[$0] }
             let generated: String? = participants.isEmpty ? nil : participants.joined(separator: ", ")
-            data.conversations[index].displayName = localGroupLabels[conversation.id] ?? conversation.title ?? generated
+            data.conversations[index].displayName = groupLabels[conversation.id] ?? conversation.title ?? generated
         }
-        dataset = data; engine = nil
-    }
-
-    private func rebuildPhotoLookup() {
-        guard let dataset else { contactPhotosByPersonID = [:]; return }
         var photos: [String: Data] = [:]
-        for person in dataset.people {
-            if let address = person.address, let photo = contactThumbnails[address] { photos[person.id] = photo }
+        for person in data.people {
+            if let address = person.address, let photo = contactPhotos[address] { photos[person.id] = photo }
         }
-        contactPhotosByPersonID = photos
+        photosByPersonID = photos
+        dataset = data
+        engine = nil
     }
 
+    // MARK: Contacts
+
+    /// Picks up a change made in System Settings, and fetches names when access just arrived.
+    func refreshContactAccess() {
+        let previous = contactAccess
+        contactAccess = readContactAccess()
+        if previous != .authorized, contactAccess == .authorized, loaded != nil, !isSample, !importState.isLoading {
+            Task { await resolveContacts(requestAccess: false) }
+        }
+    }
+
+    /// Matches addresses to Contacts. Only an explicit request may show the system prompt.
+    func resolveContacts(requestAccess: Bool = true) async {
+        guard !isSample, let loaded, contactsLookup != .resolving, !importState.isLoading || !requestAccess else { return }
+        let addresses = loaded.people.compactMap(\.address)
+        contactsLookup = .resolving
+        let lookup = contactLookup
+        let task = Task {
+            let result = try? await lookup(addresses, requestAccess)
+            guard !Task.isCancelled else { return }
+            contactNames = result?.names ?? [:]
+            contactPhotos = result?.thumbnails ?? [:]
+            contactsLookup = result.map { .matched(names: $0.names.count, addresses: Set(addresses).count) } ?? .failed
+            contactsTask = nil
+            contactAccess = readContactAccess()
+            applyNames()
+            refreshStatistics()
+        }
+        contactsTask = task
+        await task.value
+    }
+
+    // MARK: Forgetting
+
+    /// Clears the loaded data and every saved choice. Messages and Contacts are untouched.
     func forgetData() {
-        revision += 1; sourceGeneration += 1
-        cancelWordSearches()
-        cancelCalculations(); importWorker?.cancel()
-        importWorker = nil; engine = nil
-        dataset = nil; overviewReport = nil; people = []; groups = []; range = nil
-        importURL = nil; contactNames = [:]; contactThumbnails = [:]; localLabels = [:]; originalNames = [:]; contactsMessage = nil
-        localGroupLabels = [:]
-        excludedPersonIDs = []; excludedConversationIDs = []
-        resetBrowsingState()
-        isDemo = false; isCalculating = false
-        isImporting = false; isResolvingContacts = false
-        for key in ["localLabels", "localGroupLabels", "excludedPeople", "excludedConversations"] { defaults.removeObject(forKey: key) }
+        loading?.cancel(); loading = nil
+        contactsTask?.cancel(); contactsTask = nil
+        cancelCalculations()
+        revision += 1
+        source = nil; loaded = nil; dataset = nil; engine = nil
+        importState = .idle
+        overviewReport = nil; people = []; groups = []; range = nil
+        contactNames = [:]; contactPhotos = [:]; photosByPersonID = [:]
+        contactsLookup = .idle
+        hiddenPeople = []; hiddenGroups = []; personLabels = [:]; groupLabels = [:]
+        resetNavigation()
+        countsEmoji = true
+        for key in Keys.saved { defaults.removeObject(forKey: key) }
     }
 }
 
@@ -551,28 +507,25 @@ struct StatisticsSummary: Sendable {
     var groups: [GroupStatistics]
 }
 
+/// Runs the statistics off the main actor. Tests replace it to hold results back.
 protocol StatisticsCalculating: Sendable {
     func summary(for input: StatisticsCalculationInput) async -> StatisticsSummary?
     func report(for scope: StatisticsScope, in range: DateRange, using engine: StatisticsEngine) async -> StatisticsReport?
 }
 
 struct LocalStatisticsCalculator: StatisticsCalculating {
-    func summary(for input: StatisticsCalculationInput) async -> StatisticsSummary? {
-        guard !Task.isCancelled else { return nil }
+    @concurrent func summary(for input: StatisticsCalculationInput) async -> StatisticsSummary? {
         let engine = input.cachedEngine ?? StatisticsEngine(dataset: input.dataset, excludedPersonIDs: input.excludedPeople,
-                                                             excludedConversationIDs: input.excludedConversations, calendar: input.calendar)
+                                                             excludedConversationIDs: input.excludedConversations,
+                                                             calendar: input.calendar)
         guard !Task.isCancelled else { return nil }
         let overview = engine.report(in: input.range)
         guard !Task.isCancelled else { return nil }
-        let people = engine.people(in: input.range)
-        let groups = engine.groups(in: input.range)
-        guard !Task.isCancelled else { return nil }
-        return StatisticsSummary(engine: engine, overview: overview, people: people, groups: groups)
+        return StatisticsSummary(engine: engine, overview: overview,
+                                 people: engine.people(in: input.range), groups: engine.groups(in: input.range))
     }
 
-    func report(for scope: StatisticsScope, in range: DateRange, using engine: StatisticsEngine) async -> StatisticsReport? {
-        guard !Task.isCancelled else { return nil }
-        let report = engine.report(for: scope, in: range)
-        return Task.isCancelled ? nil : report
+    @concurrent func report(for scope: StatisticsScope, in range: DateRange, using engine: StatisticsEngine) async -> StatisticsReport? {
+        Task.isCancelled ? nil : engine.report(for: scope, in: range)
     }
 }

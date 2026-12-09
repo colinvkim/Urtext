@@ -1,302 +1,263 @@
-import SwiftUI
 import RecountCore
+import SwiftUI
 
 struct ContentView: View {
     @Bindable var store: AppStore
     let onboarding: OnboardingModel
-    @State private var handledSearchFocusRequest = 0
-    @State private var visitedSections: Set<AppSection> = []
-    @State private var columnVisibility = NavigationSplitViewVisibility.all
+    @FocusState private var isSearchFocused: Bool
     @Environment(\.scenePhase) private var scenePhase
+
     var body: some View {
         Group {
-            if onboarding.step == .finished, let dataset = store.dataset {
-                NavigationSplitView(columnVisibility: $columnVisibility) {
-                    sidebar(for: dataset)
-                        .navigationSplitViewColumnWidth(min: 164, ideal: 196, max: 240)
+            if onboarding.step == .finished, store.dataset != nil {
+                NavigationSplitView {
+                    Sidebar(store: store, onboarding: onboarding)
                 } detail: {
-                    ZStack {
-                        ForEach(AppSection.allCases) { section in
-                            if section == store.section || visitedSections.contains(section) {
-                                pane(for: section)
-                                    .activePane(section == store.section)
+                    NavigationStack(path: $store.path) {
+                        root
+                            .toolbar { toolbar }
+                            .navigationDestination(for: StatisticsScope.self) {
+                                ConversationPage(store: store, scope: $0).toolbar { toolbar }
                             }
-                        }
                     }
-                    .onChange(of: store.section, initial: true) { _, section in
-                        visitedSections.insert(section)
-                    }
-                    .safeAreaInset(edge: .bottom, spacing: 0) { statusBar(for: dataset) }
-                    .navigationTitle(windowTitle)
-                    .toolbar { reportToolbar }
+                    .id(store.section)
                 }
+                .focusedSceneValue(\.find, store.section == .overview ? nil : find)
             } else {
                 OnboardingView(model: onboarding)
-                    .onAppear { visitedSections.removeAll() }
             }
         }
-        .navigationTitle(windowTitle)
         .onChange(of: store.dataset != nil) { _, hasData in onboarding.datasetChanged(hasData: hasData) }
-        .sheet(isPresented: $store.showImport) { ImportView(store: store, onboarding: onboarding) }
-        .alert("Recount couldn’t import this database", isPresented: Binding(get: { store.errorMessage != nil && !store.showImport }, set: { if !$0 { store.errorMessage = nil } })) {
-            Button("OK", role: .cancel) { store.errorMessage = nil }
-        } message: { Text(store.errorMessage ?? "") }
+        .alert("Couldn’t Import Messages", isPresented: isShowingFailure) {
+            Button("OK") { store.importState = .idle }
+        } message: {
+            if case .failed(let message) = store.importState { Text(message) }
+        }
+        .fileImporter(isPresented: $store.isChoosingDatabase, allowedContentTypes: [.data]) { result in
+            guard case .success(let url) = result else { return }
+            Task { await store.load(.database(url)) }
+        }
         .environment(\.calendar, store.calendar)
         .environment(\.timeZone, store.calendar.timeZone)
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { store.refreshContactsAccess() }
+            if phase == .active { store.refreshContactAccess() }
+        }
+        #if DEBUG
+        .modifier(ScreenshotArguments(store: store))
+        #endif
+    }
+
+    @ViewBuilder private var root: some View {
+        switch store.section {
+        case .overview:
+            OverviewPage(store: store)
+        case .people:
+            PeopleList(store: store)
+                .searchable(text: $store.peopleSearch, prompt: "Search People")
+                .searchFocused($isSearchFocused)
+        case .groups:
+            GroupsList(store: store)
+                .searchable(text: $store.groupsSearch, prompt: "Search Groups")
+                .searchFocused($isSearchFocused)
         }
     }
 
-    @ToolbarContentBuilder private var reportToolbar: some ToolbarContent {
-        if store.canGoBack {
-            ToolbarItem(placement: .navigation) {
-                Button { store.goBack() } label: { Label("Back", systemImage: "chevron.left") }
-                    .help("Back to the list (⌘[)")
-            }
-        }
-        if #available(macOS 26, *) {
-            ToolbarSpacer(.flexible, placement: .primaryAction)
-        }
-        ToolbarItem(placement: .primaryAction) { DateRangeSelector(store: store) }
+    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .primaryAction) { DateRangeMenu(store: store) }
+        ToolbarSpacer(.fixed, placement: .primaryAction)
         ToolbarItem(placement: .primaryAction) {
-            Button { store.reimport() } label: {
-                if store.isImporting { ProgressView().controlSize(.small) }
-                else { Image(systemName: "arrow.clockwise") }
-            }
-            .accessibilityLabel(store.isImporting ? "Refreshing Messages" : "Refresh Messages")
-            .help("Refresh \(store.sourceDescription ?? "Messages") (⌘R)").disabled(store.isImporting)
-        }
-        if store.section != .overview {
-            ToolbarItem(placement: .primaryAction) {
-                NativeSearchField(text: $store.search,
-                                  placeholder: store.section == .people ? "Search people" : "Search groups",
-                                  focusRequest: store.searchFocusRequest,
-                                  handledFocusRequest: $handledSearchFocusRequest,
-                                  allowsRequestedFocus: store.searchFocusSection == store.section,
-                                  onBeginEditing: { store.goBack() })
-                    .frame(minWidth: 140, idealWidth: 200, maxWidth: 240)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .help("Search \(store.section.rawValue.lowercased()) (⌘F)")
-            }
+            Button("Refresh", systemImage: "arrow.clockwise", action: store.reload)
+                .disabled(store.importState.isLoading)
+                .help("Read \(store.source?.name ?? "messages") again")
         }
     }
 
-    private func sidebar(for dataset: MessageDataset) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            List(selection: Binding<AppSection?>(
-                get: { store.section },
-                set: { if let section = $0 { store.navigate(to: section) } }
-            )) {
-                ForEach(AppSection.allCases) { section in
-                    Label(section.rawValue, systemImage: section.symbol)
-                        .tag(section)
-                }
-            }
-            .listStyle(.sidebar)
-            .accessibilityLabel("Sections")
+    private var find: FindAction {
+        FindAction(section: store.section) { [store] in
+            store.path = []
+            isSearchFocused = true
+        }
+    }
 
-            VStack(alignment: .leading, spacing: 12) {
-                Divider()
-                sourceLabel(for: dataset)
-                if !store.isDemo {
-                    Text("Imported \(dataset.importedAt.formatted(.relative(presentation: .named)))")
-                        .font(.caption)
+    private var isShowingFailure: Binding<Bool> {
+        Binding {
+            if case .failed = store.importState { true } else { false }
+        } set: { isShowing in
+            if !isShowing { store.importState = .idle }
+        }
+    }
+}
+
+/// Moves to the search field of the People or Groups list.
+struct FindAction: Equatable {
+    let section: AppSection
+    let perform: () -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.section == rhs.section }
+}
+
+extension FocusedValues {
+    @Entry var find: FindAction?
+}
+
+extension AppSection {
+    var title: String {
+        switch self {
+        case .overview: "Overview"
+        case .people: "People"
+        case .groups: "Groups"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .overview: "chart.bar.xaxis"
+        case .people: "person"
+        case .groups: "person.2"
+        }
+    }
+}
+
+private struct Sidebar: View {
+    @Bindable var store: AppStore
+    let onboarding: OnboardingModel
+
+    var body: some View {
+        List(selection: Binding { store.section } set: { if let section = $0 { store.section = section } }) {
+            ForEach(AppSection.allCases) { section in
+                Label(section.title, systemImage: section.symbol).tag(section)
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) { footer }
+        .navigationSplitViewColumnWidth(min: 180, ideal: 200, max: 260)
+    }
+
+    private var footer: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if case .loading(let source) = store.importState {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text(source == .sample ? "Making sample data…" : "Reading messages…")
+                    Spacer(minLength: 0)
+                    Button("Stop", systemImage: "xmark.circle.fill", action: store.cancelLoading)
+                        .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
+                }
+            } else if let source = store.source, let dataset = store.dataset {
+                Text(source.name).lineLimit(1).truncationMode(.middle)
+                if source == .sample {
+                    Button("Use My Messages") { Task { await onboarding.importMessages() } }
+                        .buttonStyle(.link)
+                } else {
+                    Text("Imported \(dataset.importedAt, format: .relative(presentation: .named))")
                         .foregroundStyle(.secondary)
                 }
-                HStack {
-                    Button { store.showImport = true } label: {
-                        Label("Import…", systemImage: "square.and.arrow.down")
-                    }
-                    .help("Import Messages (⌘O)")
-                    .accessibilityLabel("Import Messages")
-                    .disabled(store.isImporting)
-                    Spacer()
-                    SettingsLink { Image(systemName: "gearshape") }
-                        .help("Settings")
-                        .accessibilityLabel("Settings")
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 16)
-        }
-    }
-
-    private func sourceLabel(for dataset: MessageDataset) -> some View {
-        Label(store.sourceDescription ?? "",
-              systemImage: store.isDemo ? "square.stack.3d.up" : "externaldrive")
-            .font(.callout.weight(.medium))
-            .lineLimit(1)
-            .help(store.sourcePath ?? "")
-    }
-
-    @ViewBuilder private func pane(for section: AppSection) -> some View {
-        switch section {
-        case .overview:
-            StatisticsScrollView {
-                if let report = store.overviewReport {
-                    OverviewView(store: store, report: report)
-                } else {
-                    ProgressView("Calculating statistics…").frame(maxWidth: .infinity, minHeight: 220)
-                }
-            }
-        case .people:
-            ZStack {
-                PeopleView(store: store)
-                    .activePane(store.selectedPersonID == nil)
-                if let person = store.selectedPerson {
-                    StatisticsScrollView {
-                        if let report = store.report(for: .person(person.id)) {
-                            PersonDetailView(store: store, person: person, report: report)
-                        } else {
-                            ProgressView("Loading statistics…").frame(maxWidth: .infinity, minHeight: 220)
-                        }
-                    }.id(person.id)
-                }
-            }
-        case .groups:
-            ZStack {
-                GroupsView(store: store)
-                    .activePane(store.selectedGroupID == nil)
-                if let group = store.selectedGroup {
-                    StatisticsScrollView {
-                        if let report = store.report(for: .group(group.id)) {
-                            GroupDetailView(store: store, group: group, report: report)
-                        } else {
-                            ProgressView("Loading statistics…").frame(maxWidth: .infinity, minHeight: 220)
-                        }
-                    }.id(group.id)
-                }
             }
         }
-    }
-
-    @ViewBuilder private func statusBar(for dataset: MessageDataset) -> some View {
-        if store.isImporting || store.isCalculating || store.isResolvingContacts {
-            HStack(spacing: 8) {
-                ProgressView().controlSize(.small)
-                Text(store.importStatus ?? (store.isCalculating ? "Calculating statistics…" : "Refreshing names & photos…"))
-                Spacer()
-                if store.isImporting { Button("Cancel", action: store.cancelImport) }
-            }
-            .font(.callout).padding(.horizontal, 20).padding(.vertical, 7)
-            .background(.regularMaterial)
-            .overlay(alignment: .top) { Divider() }
-        }
-    }
-
-    private var windowTitle: String {
-        guard onboarding.step == .finished, store.dataset != nil else { return "Recount" }
-        if store.section == .people, let person = store.selectedPerson { return person.name }
-        if store.section == .groups, let group = store.selectedGroup { return group.name }
-        return store.section.rawValue
+        .font(.caption)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
     }
 }
 
-private extension View {
-    func activePane(_ active: Bool) -> some View {
-        opacity(active ? 1 : 0)
-            .allowsHitTesting(active)
-            .disabled(!active)
-            .accessibilityHidden(!active)
-            .zIndex(active ? 1 : 0)
-    }
-}
-
-private struct StatisticsScrollView<Content: View>: View {
-    @ViewBuilder var content: Content
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) { content }
-                .padding(24)
-                .frame(maxWidth: 1280, alignment: .leading)
-                .frame(maxWidth: .infinity)
-        }
-    }
-}
-
-struct DateRangeSelector: View {
+/// The period every number on screen covers.
+private struct DateRangeMenu: View {
     @Bindable var store: AppStore
-    @State private var showCustom = false
+    @State private var isEditingCustom = false
     @State private var start = Date.now
     @State private var end = Date.now
+
     var body: some View {
         Menu {
-            Picker("Date range", selection: Binding(
-                get: { store.preset },
-                set: { preset in
-                    guard preset != store.preset else { return }
-                    store.preset = preset
-                    store.refreshStatistics()
-                }
-            )) {
-                ForEach(DatePreset.allCases.filter { $0 != .custom }) { preset in
-                    Text(preset.title).tag(preset)
-                }
-                if store.preset == .custom {
-                    Text(store.periodDescription ?? "Custom").tag(DatePreset.custom)
-                }
+            Picker("Period", selection: Binding { store.preset } set: { choose($0) }) {
+                ForEach(DatePreset.allCases.filter { $0 != .custom }) { Text($0.title).tag($0) }
+                if store.preset == .custom { Text(store.periodDescription ?? "Custom").tag(DatePreset.custom) }
             }
             .pickerStyle(.inline)
             .labelsHidden()
-            Button(store.preset == .custom ? "Edit Custom Range…" : "Custom…") {
-                start = store.customStart
-                end = store.customEnd
-                showCustom = true
-            }
+            Divider()
+            Button("Custom Range…") { isEditingCustom = true }
         } label: {
-            Label(store.preset == .custom ? store.periodDescription ?? "Custom" : store.preset.title,
-                  systemImage: "calendar")
+            Label(store.preset == .custom ? "Custom" : store.preset.title, systemImage: "calendar")
                 .labelStyle(.titleAndIcon)
-                .lineLimit(1)
         }
-        .help("\(store.periodDescription ?? store.preset.title). Date range for all statistics, using \(store.timezoneLabel).")
-        .popover(isPresented: $showCustom) {
-            VStack(alignment: .leading, spacing: 17) {
-                Text("Custom date range").font(.headline)
-                DatePicker("From", selection: $start, displayedComponents: .date)
-                DatePicker("Through", selection: $end, in: start..., displayedComponents: .date)
-                Text("Includes both dates, using \(store.timezoneLabel).")
-                    .font(.caption).foregroundStyle(.secondary)
-                HStack {
-                    Button("Cancel") { showCustom = false }.keyboardShortcut(.cancelAction)
-                    Spacer()
-                    Button("Apply") {
-                        store.customStart = start; store.customEnd = end; store.preset = .custom
-                        showCustom = false; store.refreshStatistics()
-                    }.buttonStyle(.borderedProminent).disabled(end < start).keyboardShortcut(.defaultAction)
+        .help("Choose the period")
+        #if DEBUG
+        .task { if UserDefaults.standard.bool(forKey: "RecountCustomRange") { isEditingCustom = true } }
+        #endif
+        .onChange(of: isEditingCustom) { _, isEditing in
+            // Start from the period on screen.
+            guard isEditing, let range = store.range else { return }
+            start = range.start
+            end = store.calendar.date(byAdding: .day, value: -1, to: range.end) ?? range.end
+        }
+        .popover(isPresented: $isEditingCustom, arrowEdge: .bottom) {
+            VStack(alignment: .trailing, spacing: 0) {
+                Form {
+                    DatePicker("From", selection: $start, displayedComponents: .date)
+                    DatePicker("To", selection: $end, in: start..., displayedComponents: .date)
                 }
-            }.padding(20).frame(width: 340)
+                .formStyle(.grouped)
+                .scrollDisabled(true)
+                HStack {
+                    Button("Cancel", role: .cancel) { isEditingCustom = false }
+                    Button("Apply") {
+                        store.customStart = start
+                        store.customEnd = end
+                        isEditingCustom = false
+                        choose(.custom)
+                    }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(end < start)
+                }
+                .padding([.horizontal, .bottom], 20)
+            }
+            .frame(width: 300)
         }
+    }
+
+    private func choose(_ preset: DatePreset) {
+        guard preset != store.preset || preset == .custom else { return }
+        store.preset = preset
+        store.refreshStatistics()
     }
 }
 
-struct PageHeader: View {
-    let title: String
-    var subtitle: String? = nil
-    var accessory: String? = nil
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .center, spacing: 20) {
-                heading.fixedSize(horizontal: true, vertical: false)
-                Spacer(minLength: 0)
-                if let accessory { Text(accessory).font(.callout).foregroundStyle(.secondary).fixedSize() }
-            }
-            VStack(alignment: .leading, spacing: 8) {
-                heading
-                if let accessory { Text(accessory).font(.callout).foregroundStyle(.secondary) }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
+#if DEBUG
+/// Launch arguments that set up a screen for screenshots:
+/// `-RecountSection people`, `-RecountOpen person:<id>` or `group:<id>`, `-RecountHide person:<id>`,
+/// `-RecountAppearance dark`, `-RecountSettings YES`, `-RecountCustomRange YES`.
+private struct ScreenshotArguments: ViewModifier {
+    let store: AppStore
+    @State private var isApplied = false
+    @Environment(\.openSettings) private var openSettings
+
+    private static func scope(_ argument: String) -> StatisticsScope? {
+        let parts = argument.split(separator: ":", maxSplits: 1).map(String.init)
+        guard parts.count == 2 else { return nil }
+        return parts[0] == "group" ? .group(parts[1]) : .person(parts[1])
     }
 
-    private var heading: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title)
-                .font(.largeTitle.weight(.semibold))
-                .accessibilityAddTraits(.isHeader)
-                .textSelection(.enabled)
-            if let subtitle { Text(subtitle).font(.callout).foregroundStyle(.secondary) }
-        }
+    func body(content: Content) -> some View {
+        content
+            .task {
+                switch UserDefaults.standard.string(forKey: "RecountAppearance") {
+                case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
+                case "light": NSApp.appearance = NSAppearance(named: .aqua)
+                default: break
+                }
+                if UserDefaults.standard.bool(forKey: "RecountSettings") { openSettings() }
+            }
+            .onChange(of: store.overviewReport != nil) { _, ready in
+                guard ready, !isApplied else { return }
+                isApplied = true
+                let defaults = UserDefaults.standard
+                if let section = defaults.string(forKey: "RecountSection").flatMap(AppSection.init(rawValue:)) {
+                    store.section = section
+                }
+                if let scope = defaults.string(forKey: "RecountHide").flatMap(Self.scope) { store.setHidden(true, scope) }
+                if let scope = defaults.string(forKey: "RecountOpen").flatMap(Self.scope) { store.open(scope) }
+            }
     }
 }
+#endif

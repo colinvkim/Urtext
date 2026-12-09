@@ -8,6 +8,16 @@ import RecountCore
 @MainActor
 struct ContactLifecycleTests {
     private let address = "+1 (415) 555-0123"
+    private let source = DataSource.database(URL(fileURLWithPath: "/tmp/recount-contacts.db"))
+    private var onePerson: MessageDataset {
+        MessageDataset(messages: [], people: [Person(id: "person", address: address)], conversations: [])
+    }
+
+    private func makeStore(_ defaults: UserDefaults, access: ContactAccessState, lookup: LookupRecorder) -> AppStore {
+        AppStore(defaults: defaults, contactAccess: { access }, contactLookup: { addresses, requestAccess in
+            try await lookup.resolve(addresses, requestAccess: requestAccess)
+        })
+    }
 
     @Test("Authorized imports refresh names without requesting permission again")
     func authorizedImportsRefreshNames() async throws {
@@ -17,27 +27,25 @@ struct ContactLifecycleTests {
         let firstPhoto = Data([1, 2, 3])
         let updatedPhoto = Data([4, 5, 6])
         let lookup = LookupRecorder(names: [address: "Alex"], thumbnails: [address: firstPhoto])
-        let store = AppStore(defaults: defaults, contactsAuthorized: { true }, contactLookup: { addresses, requestAccess in
-            try await lookup.resolve(addresses, requestAccess: requestAccess)
-        })
+        let store = makeStore(defaults, access: .authorized, lookup: lookup)
         let url = try fixtureDatabase()
         defer { try? FileManager.default.removeItem(at: url) }
 
-        await store.importMessages(from: url)
+        await store.load(.database(url))
         let personID = try #require(store.dataset?.people.first?.id)
-        #expect(store.dataset?.people.first?.name == "Alex")
+        #expect(store.person(personID)?.name == "Alex")
         #expect(store.contactPhoto(for: personID) == firstPhoto)
         #expect(await lookup.requestAccessValues == [false])
         #expect(await lookup.addresses == [[address]])
 
         await lookup.setNames([address: "Alex Updated"])
         await lookup.setThumbnails([address: updatedPhoto])
-        await store.importMessages(from: url)
-        #expect(store.dataset?.people.first?.name == "Alex Updated")
+        await store.load(.database(url))
+        #expect(store.person(personID)?.name == "Alex Updated")
         #expect(store.contactPhoto(for: personID) == updatedPhoto)
         #expect(await lookup.requestAccessValues == [false, false])
         #expect(store.dataset?.messages.count == 1)
-        #expect(store.contactsMessage == "Matched names for 1 of 1 addresses. Photos loaded: 1.")
+        #expect(store.contactsLookup == .matched(names: 1, addresses: 1))
     }
 
     @Test("Importing without Contacts authorization never starts a Contacts lookup")
@@ -47,33 +55,32 @@ struct ContactLifecycleTests {
         defer { defaults.removePersistentDomain(forName: suite) }
         let photo = Data([1, 2, 3])
         let lookup = LookupRecorder(names: [address: "Alex"], thumbnails: [address: photo])
-        let store = AppStore(defaults: defaults, contactsAuthorized: { false }, contactLookup: { addresses, requestAccess in
-            try await lookup.resolve(addresses, requestAccess: requestAccess)
-        })
+        let store = makeStore(defaults, access: .notDetermined, lookup: lookup)
         let url = try fixtureDatabase()
         defer { try? FileManager.default.removeItem(at: url) }
-        await store.importMessages(from: url)
+        await store.load(.database(url))
         #expect(await lookup.requestAccessValues.isEmpty)
-        #expect(store.dataset?.people.first?.name == address)
         let personID = try #require(store.dataset?.people.first?.id)
+        #expect(store.person(personID)?.name == address)
         #expect(store.contactPhoto(for: personID) == nil)
 
-        store.isImporting = true
+        // An import in progress blocks the request.
+        store.importState = .loading(.database(url))
         await store.resolveContacts()
         #expect(await lookup.requestAccessValues.isEmpty)
-        store.isImporting = false
+        store.importState = .idle
 
-        // The explicit action may request access, and local labels retain priority.
+        // The explicit action may request access, and local labels keep priority.
         await store.resolveContacts()
         #expect(await lookup.requestAccessValues == [true])
         #expect(store.contactPhoto(for: personID) == photo)
-        store.setLabel("My label", for: personID)
+        store.setLabel("My label", for: .person(personID))
         await lookup.setNames([address: "Updated contact"])
         await store.resolveContacts()
-        #expect(store.dataset?.people.first?.name == "My label")
+        #expect(store.person(personID)?.name == "My label")
         #expect(store.contactPhoto(for: personID) == photo)
-        store.setLabel("", for: personID)
-        #expect(store.dataset?.people.first?.name == "Updated contact")
+        store.setLabel("", for: .person(personID))
+        #expect(store.person(personID)?.name == "Updated contact")
     }
 
     @Test("Forgetting data prevents a delayed Contacts result from restoring names")
@@ -82,10 +89,10 @@ struct ContactLifecycleTests {
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let gate = LookupGate()
-        let store = AppStore(defaults: defaults, contactsAuthorized: { false }, contactLookup: { _, _ in
+        let store = AppStore(defaults: defaults, contactAccess: { .notDetermined }, contactLookup: { _, _ in
             await gate.resolve()
         })
-        store.dataset = MessageDataset(messages: [], people: [Person(id: "person", address: address)], conversations: [])
+        store.install(onePerson, from: source)
         let task = Task { await store.resolveContacts() }
         try await waitUntil(timeout: .seconds(5)) { await gate.isWaiting }
         store.forgetData()
@@ -93,10 +100,10 @@ struct ContactLifecycleTests {
                                             unmatchedCount: 0, ambiguousCount: 0))
         await task.value
         #expect(store.dataset == nil)
-        #expect(store.contactsMessage == nil)
-        #expect(!store.isResolvingContacts)
-        store.dataset = MessageDataset(messages: [], people: [Person(id: "person", address: address)], conversations: [])
+        #expect(store.contactsLookup == .idle)
+        store.install(onePerson, from: source)
         #expect(store.contactPhoto(for: "person") == nil)
+        #expect(store.person("person")?.name == address)
     }
 
     @Test("Photo-only matches survive local labels and clear when photos disappear or access fails")
@@ -107,70 +114,65 @@ struct ContactLifecycleTests {
         let firstPhoto = Data([1, 2, 3])
         let updatedPhoto = Data([4, 5, 6])
         let lookup = LookupRecorder(names: [:], thumbnails: [address: firstPhoto])
-        let store = AppStore(defaults: defaults, contactsAuthorized: { false }, contactLookup: { addresses, requestAccess in
-            try await lookup.resolve(addresses, requestAccess: requestAccess)
-        })
-        store.dataset = MessageDataset(messages: [], people: [Person(id: "person", address: address)], conversations: [])
+        let store = makeStore(defaults, access: .notDetermined, lookup: lookup)
+        store.install(onePerson, from: source)
         await store.resolveContacts()
-        #expect(store.dataset?.people.first?.name == address)
+        #expect(store.person("person")?.name == address)
         #expect(store.contactPhoto(for: "person") == firstPhoto)
-        store.setLabel("My label", for: "person")
+        store.setLabel("My label", for: .person("person"))
         #expect(store.contactPhoto(for: "person") == firstPhoto)
 
         await lookup.setNames([address: "Alex"])
         await lookup.setThumbnails([address: updatedPhoto])
         await store.resolveContacts()
-        #expect(store.dataset?.people.first?.name == "My label")
+        #expect(store.person("person")?.name == "My label")
         #expect(store.contactPhoto(for: "person") == updatedPhoto)
 
         await lookup.setThumbnails([:])
         await store.resolveContacts()
         #expect(store.contactPhoto(for: "person") == nil)
-        #expect(store.dataset?.people.first?.name == "My label")
+        #expect(store.person("person")?.name == "My label")
         await lookup.setThumbnails([address: updatedPhoto])
         await store.resolveContacts()
         #expect(store.contactPhoto(for: "person") == updatedPhoto)
         await lookup.setUnavailable(true)
         await store.resolveContacts()
+        #expect(store.contactsLookup == .failed)
         #expect(store.contactPhoto(for: "person") == nil)
-        #expect(store.dataset?.people.first?.name == "My label")
+        #expect(store.person("person")?.name == "My label")
     }
 
-    @Test("Photos remain session-only and are cleared for sample data and Forget All Data")
+    @Test("Photos stay in memory and are cleared for sample data and Forget All Data")
     func photosAreIsolatedAndForgotten() async throws {
         let suite = "dev.recount.contacts-tests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let photo = Data([1, 2, 3])
         let lookup = LookupRecorder(names: [address: "Alex"], thumbnails: [address: photo])
-        let store = AppStore(defaults: defaults, contactsAuthorized: { false }, contactLookup: { addresses, requestAccess in
-            try await lookup.resolve(addresses, requestAccess: requestAccess)
-        })
-        let dataset = MessageDataset(messages: [], people: [Person(id: "person", address: address)], conversations: [])
-        store.dataset = dataset
+        let store = makeStore(defaults, access: .notDetermined, lookup: lookup)
+        store.install(onePerson, from: source)
         await store.resolveContacts()
         #expect(store.contactPhoto(for: "person") == photo)
         #expect(defaults.persistentDomain(forName: suite)?.isEmpty != false)
-        let anotherSession = AppStore(defaults: defaults, contactsAuthorized: { false })
-        anotherSession.dataset = dataset
+        let anotherSession = AppStore(defaults: defaults, contactAccess: { .notDetermined })
+        anotherSession.install(onePerson, from: source)
         #expect(anotherSession.contactPhoto(for: "person") == nil)
 
-        store.loadDemo()
-        try await waitUntil(timeout: .seconds(10)) { !store.isImporting }
-        #expect(store.isDemo)
+        await store.load(.sample)
+        #expect(store.isSample)
         #expect(store.contactPhoto(for: "person") == nil)
-        #expect(store.dataset?.people.allSatisfy { store.contactPhoto(for: $0.id) == nil } == true)
+        let samplePeople = try #require(store.dataset?.people)
+        #expect(samplePeople.allSatisfy { store.contactPhoto(for: $0.id) == nil })
         let lookupCount = await lookup.requestAccessValues.count
         await store.resolveContacts()
         #expect(await lookup.requestAccessValues.count == lookupCount)
 
-        store.dataset = dataset
-        store.isDemo = false
+        store.install(onePerson, from: source)
         #expect(store.contactPhoto(for: "person") == nil)
         await store.resolveContacts()
         #expect(store.contactPhoto(for: "person") == photo)
         store.forgetData()
-        store.dataset = dataset
+        store.install(onePerson, from: source)
         #expect(store.contactPhoto(for: "person") == nil)
     }
 

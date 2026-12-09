@@ -7,15 +7,15 @@ import RecountCore
 @Suite("Word search source lifecycle", .serialized)
 @MainActor
 struct WordSearchStateTests {
-    @Test("Search follows the imported source and date changes without enabling emoji analysis")
+    @Test("Search follows the imported source and date changes")
     func importedSource() async throws {
         let suite = "dev.recount.word-search.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let url = try makeDatabase()
         defer { try? FileManager.default.removeItem(at: url) }
-        let store = AppStore(defaults: defaults, contactsAuthorized: { false })
-        await store.importMessages(from: url)
+        let store = AppStore(defaults: defaults, contactAccess: { .denied })
+        await store.load(.database(url))
         store.preset = .allTime
         store.refreshStatistics()
         try await waitForStatistics(store)
@@ -23,7 +23,6 @@ struct WordSearchStateTests {
         let scope = StatisticsScope.person(person.id)
         let all = try await store.countWord("hello", for: scope)
         #expect(all.totalOccurrences == 3)
-        #expect(store.dataset?.emojiAnalysisEnabled == false)
 
         store.preset = .custom
         store.customStart = Date(timeIntervalSinceReferenceDate: 700000000)
@@ -32,10 +31,9 @@ struct WordSearchStateTests {
         try await waitForStatistics(store)
         #expect(try await store.countWord("hello", for: scope).totalOccurrences == 1)
 
-        // A submitted search must not read the previous source in demo mode.
-        store.isDemo = true
+        // A submitted search must not read the previous source once sample data shows.
+        store.install(.empty, from: .sample)
         await #expect(throws: CancellationError.self) { try await store.countWord("hello", for: scope) }
-        store.isDemo = false
         store.forgetData()
         await #expect(throws: CancellationError.self) { try await store.countWord("hello", for: scope) }
     }

@@ -21,25 +21,25 @@ struct ChartPresentationTests {
         let pacific = calendar("America/Los_Angeles")
         let utc = calendar("UTC")
 
-        #expect(!ActivityDateLabels.spansYears([before, after], calendar: pacific))
-        #expect(ActivityDateLabels.spansYears([before, after], calendar: utc))
-        #expect(ActivityDateLabels.day(after, calendar: pacific, includeYear: true, locale: locale) == "December 31, 2025")
-        #expect(ActivityDateLabels.day(after, calendar: utc, includeYear: true, locale: locale) == "January 1, 2026")
-        #expect(ActivityDateLabels.day(after, calendar: pacific, includeYear: false, locale: locale) == "December 31")
+        #expect(!DateLabels.spansYears([before, after], calendar: pacific))
+        #expect(DateLabels.spansYears([before, after], calendar: utc))
+        #expect(DateLabels.day(after, calendar: pacific, includeYear: true, locale: locale) == "December 31, 2025")
+        #expect(DateLabels.day(after, calendar: utc, includeYear: true, locale: locale) == "January 1, 2026")
+        #expect(DateLabels.day(after, calendar: pacific, includeYear: false, locale: locale) == "December 31")
     }
 
     @Test("Monthly labels identify the month and year instead of an arbitrary day")
     func monthIncludesYear() throws {
         let date = try #require(ISO8601DateFormatter().date(from: "2026-01-01T00:30:00Z"))
-        #expect(ActivityDateLabels.bucket(date, granularity: .month, calendar: calendar("America/Los_Angeles"), includeYear: false, locale: locale) == "December 2025")
-        #expect(ActivityDateLabels.bucket(date, granularity: .month, calendar: calendar("UTC"), includeYear: false, locale: locale) == "January 2026")
+        #expect(DateLabels.bucket(date, granularity: .month, calendar: calendar("America/Los_Angeles"), includeYear: false, locale: locale) == "December 2025")
+        #expect(DateLabels.bucket(date, granularity: .month, calendar: calendar("UTC"), includeYear: false, locale: locale) == "January 2026")
     }
 
     @Test("Weekly selections clearly name their starting week, including the year")
     func weeklyLabel() throws {
         let date = try #require(ISO8601DateFormatter().date(from: "2025-12-29T08:00:00Z"))
-        #expect(ActivityDateLabels.bucket(date, granularity: .week, calendar: calendar("America/Los_Angeles"), includeYear: false, locale: locale) == "Week of December 29, 2025")
-        #expect(!ActivityDateLabels.spansYears([], calendar: calendar("UTC")))
+        #expect(DateLabels.bucket(date, granularity: .week, calendar: calendar("America/Los_Angeles"), includeYear: false, locale: locale) == "Week of December 29, 2025")
+        #expect(!DateLabels.spansYears([], calendar: calendar("UTC")))
     }
 
     @Test("Comparison labels include the final selected day instead of the exclusive endpoint")
@@ -48,14 +48,14 @@ struct ChartPresentationTests {
         let start = try #require(calendar.date(from: DateComponents(year: 2024, month: 2, day: 1)))
         let end = try #require(calendar.date(from: DateComponents(year: 2024, month: 3, day: 1)))
         let range = DateRange(start: start, end: end)
-        #expect(ActivityDateLabels.range(range, calendar: calendar, locale: locale) == "February 1, 2024 – February 29, 2024")
+        #expect(DateLabels.range(range, calendar: calendar, locale: locale) == "February 1, 2024 – February 29, 2024")
     }
 
     @Test("Hour labels honor the locale's clock convention")
     func localizedHours() {
-        #expect(ActivityDateLabels.hour(0, locale: locale).contains("12"))
-        #expect(ActivityDateLabels.hour(18, locale: locale).contains("PM"))
-        let british = ActivityDateLabels.hour(18, locale: Locale(identifier: "en_GB"))
+        #expect(DateLabels.hour(0, locale: locale).contains("12"))
+        #expect(DateLabels.hour(18, locale: locale).contains("PM"))
+        let british = DateLabels.hour(18, locale: Locale(identifier: "en_GB"))
         #expect(british.contains("18"))
         #expect(!british.contains("PM"))
     }
