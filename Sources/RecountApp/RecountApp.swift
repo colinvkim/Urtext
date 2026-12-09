@@ -55,6 +55,9 @@ private struct RecountCommands: Commands {
                     .keyboardShortcut(KeyEquivalent(Character(String(index + 1))))
             }
             .disabled(store.dataset == nil)
+            Button("Back") { store.path.removeLast() }
+                .keyboardShortcut("[")
+                .disabled(store.path.isEmpty)
             Divider()
         }
         CommandGroup(replacing: .help) {
