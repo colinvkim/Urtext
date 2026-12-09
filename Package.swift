@@ -11,7 +11,7 @@ let package = Package(
     targets: [
         .systemLibrary(name: "CSQLite"),
         .target(name: "RecountCore", dependencies: ["CSQLite"]),
-        .executableTarget(name: "RecountApp", dependencies: ["RecountCore"]),
+        .executableTarget(name: "RecountApp", dependencies: ["RecountCore", "CSQLite"]),
         .testTarget(name: "RecountCoreTests", dependencies: ["RecountCore", "CSQLite"]),
         .testTarget(name: "RecountAppTests", dependencies: ["RecountApp", "RecountCore", "CSQLite"])
     ]

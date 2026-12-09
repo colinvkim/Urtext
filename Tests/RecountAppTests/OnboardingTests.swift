@@ -1,4 +1,5 @@
 import AppKit
+import CSQLite
 import Foundation
 import Synchronization
 import Testing
@@ -153,17 +154,25 @@ struct OnboardingFlowTests {
     }
 }
 
+/// Writes the smallest database the access check can read: SQLite with a `message` table.
+func writeMessagesDatabase(to url: URL) throws {
+    var database: OpaquePointer?
+    defer { sqlite3_close(database) }
+    try #require(sqlite3_open(url.path, &database) == SQLITE_OK)
+    try #require(sqlite3_exec(database, "CREATE TABLE message (ROWID INTEGER PRIMARY KEY)", nil, nil, nil) == SQLITE_OK)
+}
+
 @Suite("Full Disk Access")
 @MainActor
 struct FullDiskAccessTests {
-    private func temporaryFile(permissions: Int) throws -> URL {
+    private func temporaryFile(permissions: Int, write: (URL) throws -> Void = writeMessagesDatabase) throws -> URL {
         let url = FileManager.default.temporaryDirectory.appending(path: "recount-access-\(UUID().uuidString).db")
-        try Data("database".utf8).write(to: url)
+        try write(url)
         try FileManager.default.setAttributes([.posixPermissions: permissions], ofItemAtPath: url.path)
         return url
     }
 
-    @Test("A database that opens for reading means access is granted")
+    @Test("A database SQLite can query means access is granted")
     func readableDatabase() throws {
         let url = try temporaryFile(permissions: 0o644)
         defer { try? FileManager.default.removeItem(at: url) }
@@ -174,6 +183,15 @@ struct FullDiskAccessTests {
     func unreadableDatabase() throws {
         let url = try temporaryFile(permissions: 0o000)
         defer { try? FileManager.default.removeItem(at: url) }
+        #expect(FullDiskAccess(databaseURL: url).check() == .denied)
+    }
+
+    /// macOS can allow chat.db itself while it blocks the -wal and -shm files SQLite needs.
+    @Test("A file that opens but that SQLite can't query means access is denied")
+    func fileOpensButSQLiteFails() throws {
+        let url = try temporaryFile(permissions: 0o644) { try Data("not a database".utf8).write(to: $0) }
+        defer { try? FileManager.default.removeItem(at: url) }
+        #expect(FileHandle(forReadingAtPath: url.path) != nil)
         #expect(FullDiskAccess(databaseURL: url).check() == .denied)
     }
 
@@ -256,7 +274,7 @@ final class OnboardingModelTests {
     }
 
     private func setDatabase(permissions: Int) throws {
-        if !FileManager.default.fileExists(atPath: database.path) { try Data("database".utf8).write(to: database) }
+        if !FileManager.default.fileExists(atPath: database.path) { try writeMessagesDatabase(to: database) }
         try FileManager.default.setAttributes([.posixPermissions: permissions], ofItemAtPath: database.path)
     }
 

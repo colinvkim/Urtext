@@ -1,4 +1,5 @@
 import AppKit
+import CSQLite
 import SwiftUI
 
 /// What opening the Messages database for reading told us.
@@ -38,12 +39,27 @@ struct FullDiskAccess {
         NSApp.windows.first { $0.canBecomeMain }?.orderFrontRegardless()
     }
 
-    /// Opens the database for reading, because only a real read shows whether macOS allows it.
+    /// Reads the database through SQLite, the way the import does. Opening the file alone proves nothing.
+    /// macOS can allow chat.db itself and still block the -wal and -shm files beside it.
     func check() -> MessagesAccess {
         let descriptor = Darwin.open(databaseURL.path, O_RDONLY)
         guard descriptor >= 0 else { return errno == ENOENT || errno == ENOTDIR ? .missing : .denied }
         close(descriptor)
-        return .granted
+        return canQueryMessages() ? .granted : .denied
+    }
+
+    private func canQueryMessages() -> Bool {
+        var database: OpaquePointer?
+        var statement: OpaquePointer?
+        defer {
+            sqlite3_finalize(statement)
+            sqlite3_close(database)
+        }
+        guard sqlite3_open_v2(databaseURL.path, &database, SQLITE_OPEN_READONLY, nil) == SQLITE_OK,
+              sqlite3_prepare_v2(database, "SELECT 1 FROM message LIMIT 1", -1, &statement, nil) == SQLITE_OK
+        else { return false }
+        let result = sqlite3_step(statement)
+        return result == SQLITE_ROW || result == SQLITE_DONE
     }
 
     func openSettings() { open(.fullDiskAccessSettings) }
