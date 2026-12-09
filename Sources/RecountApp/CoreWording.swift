@@ -20,3 +20,26 @@ extension ImportNote {
         }
     }
 }
+
+extension PeriodComparison {
+    var text: String {
+        switch self {
+        case .available(let previousTotal, _): previousTotal == 0 ? "No messages in the previous period" : "Compared with the previous period"
+        case .extendsPastImport: "These dates continue past the import"
+        case .notEnoughHistory: "Not enough earlier history to compare"
+        case .noPreviousPeriod: "All imported history"
+        }
+    }
+}
+
+extension DatePreset {
+    var title: String {
+        switch self {
+        case .thisYear: "This year"
+        case .lastYear: "Last year"
+        case .past12Months: "Past 12 months"
+        case .allTime: "All time"
+        case .custom: "Custom"
+        }
+    }
+}

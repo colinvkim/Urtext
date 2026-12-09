@@ -334,14 +334,14 @@ struct MetricStrip: View {
 
     private var totalMetric: some View {
         metric("Total messages", value: report.total.formatted(), symbol: "bubble.left.and.bubble.right", featured: true) {
-            if let previousTotal = report.previousTotal, let previousRange = report.previousRange {
+            if case .available(let previousTotal, let previousRange) = report.comparison {
                 Button { showsComparison.toggle() } label: {
                     if let change = report.percentChange {
                         Label(change == 0 ? "No change vs. prior period" : "\(abs(change).formatted(.number.precision(.fractionLength(1))))% vs. prior period",
                               systemImage: change == 0 ? "minus" : change > 0 ? "arrow.up.right" : "arrow.down.right")
                             .accessibilityLabel(change == 0 ? "No change versus the previous period" : "\(abs(change).formatted(.number.precision(.fractionLength(1)))) percent \(change > 0 ? "increase" : "decrease") versus the previous period")
                     } else {
-                        Label(report.comparisonNote ?? "Previous period", systemImage: "info.circle")
+                        Label(report.comparison.text, systemImage: "info.circle")
                     }
                 }
                 .buttonStyle(.plain)
@@ -362,8 +362,8 @@ struct MetricStrip: View {
                     .padding(16)
                     .frame(width: 320)
                 }
-            } else if let note = report.comparisonNote {
-                Text(note)
+            } else {
+                Text(report.comparison.text)
             }
         }
     }

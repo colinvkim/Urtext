@@ -6,13 +6,9 @@ public enum StatisticsScope: Hashable, Sendable {
     case group(String)
 }
 
-public enum DatePreset: String, CaseIterable, Identifiable, Sendable {
-    case thisYear = "This year"
-    case lastYear = "Last year"
-    case past12Months = "Past 12 months"
-    case allTime = "All time"
-    case custom = "Custom"
-    public var id: String { rawValue }
+public enum DatePreset: CaseIterable, Identifiable, Sendable {
+    case thisYear, lastYear, past12Months, allTime, custom
+    public var id: Self { self }
 
     /// Custom end dates include the selected calendar day. All stored ranges are half-open.
     public func resolve(now: Date = .now, availableDates: [Date] = [], customStart: Date? = nil,
@@ -65,6 +61,18 @@ public struct DateRange: Sendable, Hashable {
         previousInterval.map { DateRange(start: $0.start, end: $0.end) }
     }
     public func contains(_ date: Date) -> Bool { date >= start && date < end }
+}
+
+/// How the selected period compares with the one before it.
+public enum PeriodComparison: Sendable, Hashable {
+    /// Imported history covers the previous period.
+    case available(previousTotal: Int, previousRange: DateRange)
+    /// The selected dates continue past the import date, so a drop would be misleading.
+    case extendsPastImport
+    /// Imported history starts after the previous period begins.
+    case notEnoughHistory
+    /// The selection has no previous period, as with All time.
+    case noPreviousPeriod
 }
 
 public enum ActivityGranularity: String, Sendable { case day, week, month }
@@ -155,12 +163,7 @@ public struct StatisticsReport: Sendable {
     public var groupCount: Int
     /// For a person, their fraction of all included direct messages. For all messages, the direct fraction.
     public var directShare: Double?
-    public var previousTotal: Int?
-    /// The half-open comparison dates, available when the baseline is complete.
-    public var previousRange: DateRange?
-    /// Percentage points, e.g. 25 means a 25% increase. Nil when the baseline is zero or unavailable.
-    public var percentChange: Double?
-    public var comparisonNote: String?
+    public var comparison: PeriodComparison
     public var firstAvailable: Date?
     public var latestAvailable: Date?
     public var busiestDay: DateBucket?
@@ -181,6 +184,12 @@ public struct StatisticsReport: Sendable {
     public var emojiAnalyzedMessages: Int
     /// Actual messages without emoji analysis; reactions and other events are never included.
     public var emojiUnavailableMessages: Int
+
+    /// Percentage points: 25 means a 25% increase. Nil without a comparison or with an empty previous period.
+    public var percentChange: Double? {
+        guard case .available(let previous, _) = comparison, previous > 0 else { return nil }
+        return Double(total - previous) / Double(previous) * 100
+    }
 }
 
 /// A pure, local statistics engine. Only canonical message records contribute to message totals.
@@ -248,25 +257,18 @@ public struct StatisticsEngine: Sendable {
         case .all: directShare = actual.isEmpty ? nil : Double(directCount) / Double(actual.count)
         case .group: directShare = nil
         }
-        var previousTotal: Int?
-        var percentChange: Double?
-        var comparisonNote: String?
+        let comparison: PeriodComparison
         if let previous = range.previousRange {
             if range.end > importedThrough {
-                comparisonNote = "This period extends beyond the import date."
+                comparison = .extendsPastImport
             } else if let earliest = firstDatasetMessage, calendar.startOfDay(for: earliest) <= previous.start {
-                let count = available.filter { previous.contains($0.date) }.count
-                previousTotal = count
-                if count > 0 {
-                    percentChange = (Double(actual.count) - Double(count)) / Double(count) * 100
-                } else {
-                    comparisonNote = "No messages in the previous period."
-                }
+                comparison = .available(previousTotal: available.filter { previous.contains($0.date) }.count,
+                                        previousRange: previous)
             } else {
-                comparisonNote = "Not enough earlier local history for a comparison."
+                comparison = .notEnoughHistory
             }
         } else {
-            comparisonNote = "All available local history."
+            comparison = .noPreviousPeriod
         }
         let hours = Dictionary(grouping: actual, by: { calendar.component(.hour, from: $0.date) })
         let weekdays = Dictionary(grouping: actual, by: { calendar.component(.weekday, from: $0.date) })
@@ -281,9 +283,7 @@ public struct StatisticsEngine: Sendable {
             systemEvents: selected.filter { $0.kind == .system }.count,
             edits: selected.filter { $0.kind == .edit }.count,
             directCount: directCount, groupCount: actual.count - directCount,
-            directShare: directShare, previousTotal: previousTotal,
-            previousRange: previousTotal == nil ? nil : range.previousRange, percentChange: percentChange,
-            comparisonNote: comparisonNote, firstAvailable: available.first?.date, latestAvailable: available.last?.date,
+            directShare: directShare, comparison: comparison, firstAvailable: available.first?.date, latestAvailable: available.last?.date,
             busiestDay: busiest(daily), mostActiveMonth: busiest(monthly), dailyActivity: daily,
             monthlyActivity: monthly, activity: activity, activityGranularity: granularity,
             hourlyActivity: (0..<24).map { PatternBucket(index: $0, label: String(format: "%02d:00", $0), count: hours[$0]?.count ?? 0) },

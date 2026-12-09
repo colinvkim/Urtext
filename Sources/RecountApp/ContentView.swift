@@ -289,7 +289,7 @@ struct DateRangeSelector: View {
                 }
             )) {
                 ForEach(DatePreset.allCases.filter { $0 != .custom }) { preset in
-                    Text(preset.rawValue).tag(preset)
+                    Text(preset.title).tag(preset)
                 }
                 if store.preset == .custom {
                     Text(store.periodDescription ?? "Custom").tag(DatePreset.custom)
@@ -303,12 +303,12 @@ struct DateRangeSelector: View {
                 showCustom = true
             }
         } label: {
-            Label(store.preset == .custom ? store.periodDescription ?? "Custom" : store.preset.rawValue,
+            Label(store.preset == .custom ? store.periodDescription ?? "Custom" : store.preset.title,
                   systemImage: "calendar")
                 .labelStyle(.titleAndIcon)
                 .lineLimit(1)
         }
-        .help("\(store.periodDescription ?? store.preset.rawValue). Date range for all statistics, using \(store.timezoneLabel).")
+        .help("\(store.periodDescription ?? store.preset.title). Date range for all statistics, using \(store.timezoneLabel).")
         .popover(isPresented: $showCustom) {
             VStack(alignment: .leading, spacing: 17) {
                 Text("Custom date range").font(.headline)
