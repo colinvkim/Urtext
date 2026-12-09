@@ -28,9 +28,9 @@ For a stable permission entry, keep the app in one location, such as `/Applicati
 
 ## Try it
 
-Use the demo on the welcome screen to explore the complete interface with generated data. Demo mode is clearly identified and never reads Messages or Contacts.
+Choose **Try with Sample Data** on the welcome screen to explore the complete interface with generated data. Sample data is clearly identified and never reads Messages or Contacts.
 
-To explore your own data, use **Import Messages**. Recount can read the local Messages database or a database copy you choose. macOS may require **System Settings → Privacy & Security → Full Disk Access** for the app before it can read your local Messages database. Quit and reopen Recount after changing this permission.
+To explore your own data, choose **Get Started**. macOS protects the local Messages database, so Recount walks you through Full Disk Access: it opens the pane in System Settings and gives you its icon to drag into the list. Recount continues by itself once it can read the database. If macOS asks, or nothing happens, choose **Reopen Recount**. On later launches Recount reads Messages right away. On a Mac with no Messages history, Recount offers to open a database copy instead. From inside the app, **Import Messages** (⌘O) reads Messages again or opens a database copy.
 
 If you make a copy of `chat.db`, keep its `chat.db-wal` and `chat.db-shm` files alongside it when they exist. A SQLite backup made with SQLite's backup facilities is preferable to independently copying files while Messages is writing to them. Recount opens its source read-only and does not repair or modify it.
 

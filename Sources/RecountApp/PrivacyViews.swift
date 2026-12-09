@@ -25,51 +25,9 @@ struct RecountMark: View {
     }
 }
 
-struct WelcomeView: View {
-    let store: AppStore
-
-    var body: some View {
-        VStack(spacing: 24) {
-            RecountMark(size: 82)
-            VStack(spacing: 8) {
-                Text("Recount")
-                    .font(.system(size: 54, design: .serif))
-                    .accessibilityAddTraits(.isHeader)
-                Text("Explore your Messages history privately on this Mac.")
-                    .font(.title3)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-            }
-            HStack(spacing: 10) {
-                Button { store.showImport = true } label: {
-                    Label("Import Messages…", systemImage: "folder")
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(RecountStyle.forestFill)
-                Button("View Sample Data", action: store.loadDemo)
-                    .buttonStyle(.bordered)
-            }
-            .controlSize(.large)
-            .disabled(store.isImporting)
-            if store.isImporting {
-                ProgressView(store.importStatus ?? "Preparing sample data…")
-                    .controlSize(.small)
-            } else {
-                Button { store.showPrivacy = true } label: {
-                    Label("Privacy & Data", systemImage: "lock")
-                }
-                .buttonStyle(.link)
-                .help("Learn how Recount keeps your data on this Mac")
-            }
-        }
-        .padding(32)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(RecountStyle.background)
-    }
-}
-
 struct ImportView: View {
     @Bindable var store: AppStore
+    let onboarding: OnboardingModel
     @State private var source = ImportSource.local
     @State private var analyzeEmojis = false
 
@@ -102,20 +60,7 @@ struct ImportView: View {
                 Text("Processes available plain text on this Mac and keeps only emoji counts. Messages stored only as formatted text aren’t analyzed, so rankings may be incomplete.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
-            if source == .local {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("Import the history available in Messages on this Mac.")
-                        .font(.body).fixedSize(horizontal: false, vertical: true)
-                    DisclosureGroup("Allow access to Messages") {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("To read your local Messages database, enable Recount in System Settings → Privacy & Security → Full Disk Access. If you change this permission, quit and reopen Recount before importing.")
-                                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).lineSpacing(3)
-                            Link("Open Full Disk Access Settings",
-                                 destination: URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!)
-                        }.padding(.top, 8)
-                    }
-                }
-            } else {
+            if source == .copy {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Choose a copy of the Messages database, usually named chat.db.")
                         .font(.body).fixedSize(horizontal: false, vertical: true)
@@ -134,7 +79,7 @@ struct ImportView: View {
                 } else {
                     Spacer()
                     Button(source == .local ? "Import Messages" : "Choose Database…") {
-                        if source == .local { Task { await store.importDefaultMessages(analyzeEmojis: analyzeEmojis) } }
+                        if source == .local { Task { await onboarding.importMessages(analyzeEmojis: analyzeEmojis) } }
                         else { store.chooseDatabase() }
                     }
                         .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)

@@ -12,7 +12,7 @@ The optional **Analyze emojis in message text** import setting allows reading th
 
 The imported records and calculated statistics stay in memory for the current session. Recount does not create a copy of your Messages database or save a statistics archive. Quit the app to release the imported dataset. Reimporting is explicit; Recount does not watch Messages in the background.
 
-macOS protects the local Messages database through Full Disk Access. Recount explains this before import and can open the relevant System Settings page. Granting permission allows Recount to read the database; it does not change its read-only importer. You can instead select a database copy you already have access to. The app does not request permission on launch or read Messages automatically.
+macOS protects the local Messages database through Full Disk Access. On launch Recount tries to open the database for reading. If macOS refuses, onboarding explains the permission and opens the relevant System Settings page. While that step is on screen, Recount retries the open once a second so it can continue when access appears. Granting permission allows Recount to read the database; it does not change its read-only importer. You can instead select a database copy you already have access to. Once access exists, Recount reads Messages each time it launches. Emoji analysis stays off for that read.
 
 ## Names and preferences
 
