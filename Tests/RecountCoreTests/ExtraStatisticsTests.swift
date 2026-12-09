@@ -227,4 +227,38 @@ struct ExtraStatisticsTests {
                 == [.quickestReplier(personID: "bob", replies: ReplyTime(median: 30, samples: minimum))])
         #expect(quickest(alice + exchanges("b", minimum, wait: 120, day: 6)).isEmpty)
     }
+
+    @Test("Movers list the three biggest direct-message changes of at least ten, in each direction")
+    func testMoversUseThresholdAndLimit() throws {
+        /// Each person's direct messages in January (the previous period) and February (the selected one).
+        let counts: [String: (january: Int, february: Int)] = [
+            "p-30": (0, 30), "p-15": (0, 15), "p-10": (5, 15), "p-9": (5, 14),
+            "m-25": (25, 0), "m-20": (20, 0), "m-12": (14, 2), "m-10": (12, 2), "m-9": (11, 2)
+        ]
+        var records: [MessageRecord] = []
+        for (id, count) in counts {
+            records += (0..<count.january).map { message("\(id)-jan-\($0)", date(1, 1 + $0 % 28, 12), chat: id) }
+            records += (0..<count.february).map { message("\(id)-feb-\($0)", date(2, 1 + $0 % 28, 12), chat: id, sent: true) }
+        }
+        records += (0..<40).map { message("group-\($0)", date(2, 3), chat: "g") }
+        var data = dataset(records)
+        data.people += counts.keys.map { Person(id: $0, address: "\($0)@example.com") }
+        data.conversations += counts.keys.map { Conversation(id: $0, name: $0, participantIDs: [$0], isGroup: false) }
+        let february = DateRange(start: date(2), end: date(3), previousInterval: DateInterval(start: date(1), end: date(2)))
+        let engine = StatisticsEngine(dataset: data, calendar: calendar)
+
+        let movers = try #require(engine.report(in: february).movers)
+        #expect(Movers.minimumChange == 10)
+        #expect(movers.rising == [Mover(personID: "p-30", current: 30, previous: 0),
+                                  Mover(personID: "p-15", current: 15, previous: 0),
+                                  Mover(personID: "p-10", current: 15, previous: 5)])
+        #expect(movers.falling == [Mover(personID: "m-25", current: 0, previous: 25),
+                                   Mover(personID: "m-20", current: 0, previous: 20),
+                                   Mover(personID: "m-12", current: 2, previous: 14)])
+        #expect(engine.report(for: .person("p-30"), in: february).movers == nil)
+        #expect(engine.report(in: DateRange(start: date(2), end: date(3))).movers == nil)
+        let tooEarly = DateRange(start: date(1), end: date(2),
+                                 previousInterval: DateInterval(start: date(1).addingTimeInterval(-31 * 86_400), end: date(1)))
+        #expect(engine.report(in: tooEarly).movers == nil)
+    }
 }

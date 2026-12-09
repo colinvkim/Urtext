@@ -165,6 +165,8 @@ public struct StatisticsEngine: Sendable {
         let isAvailable = { (message: MessageRecord) in
             message.kind == .message && (scopeIDs?.contains(message.conversationID) ?? true)
         }
+        let knownPeople = people.filter { peopleByID[$0.key] != nil }
+        let comparison = comparison(scopeIDs: scopeIDs, range: range)
         var streak = StreakTracker()
         for (index, day) in daily.enumerated() where day.count > 0 { streak.add(day: index) }
         let dynamics = ConversationDynamics(
@@ -174,14 +176,13 @@ public struct StatisticsEngine: Sendable {
         return StatisticsReport(
             total: total, sent: sent, reactions: reactions, systemEvents: systemEvents, edits: edits,
             directCount: directCount, directShare: directShare,
-            comparison: comparison(scopeIDs: scopeIDs, range: range),
+            comparison: comparison, movers: isOverview ? movers(since: comparison, current: knownPeople) : nil,
             firstAvailable: messages.first(where: isAvailable)?.date,
             latestAvailable: messages.last(where: isAvailable)?.date,
             dailyActivity: daily, monthlyActivity: monthly, activity: activity, activityGranularity: granularity,
             punchcard: punchcardCells(punchcard),
             participants: participants(scope: scope, senders: senders), dynamics: dynamics,
-            highlights: highlights(daily: daily, monthly: monthly, days: days,
-                                   people: people.filter { peopleByID[$0.key] != nil }, groupTotals: groupTotals),
+            highlights: highlights(daily: daily, monthly: monthly, days: days, people: knownPeople, groupTotals: groupTotals),
             topContactsByMonth: isOverview ? monthlyLeaders(months: months.starts, contacts: monthlyContacts) : [],
             emojiAnalysisEnabled: emojiAnalysisEnabled, emojis: emojis.ranked, emojiAnalyzedMessages: emojis.analyzedMessages
         )
@@ -271,6 +272,24 @@ public struct StatisticsEngine: Sendable {
     }
 
     // MARK: - Report parts
+
+    private func movers(since comparison: PeriodComparison, current: [String: PersonTally]) -> Movers? {
+        guard case .available(_, let previousRange) = comparison else { return nil }
+        var previous: [String: Int] = [:]
+        for message in messages[indices(of: previousRange)] where message.kind == .message {
+            guard let personID = conversationsByID[message.conversationID]?.personID else { continue }
+            previous[personID, default: 0] += 1
+        }
+        let changes = Set(current.keys).union(previous.keys).filter { peopleByID[$0] != nil }.map {
+            Mover(personID: $0, current: current[$0]?.total ?? 0, previous: previous[$0] ?? 0)
+        }
+        func biggest(_ movers: [Mover], by isBigger: (Int, Int) -> Bool) -> [Mover] {
+            Array(movers.sorted { $0.change == $1.change ? $0.personID < $1.personID : isBigger($0.change, $1.change) }
+                .prefix(Movers.limit))
+        }
+        return Movers(rising: biggest(changes.filter { $0.change >= Movers.minimumChange }, by: >),
+                      falling: biggest(changes.filter { $0.change <= -Movers.minimumChange }, by: <))
+    }
 
     private func punchcardCells(_ counts: [Int]) -> [PunchcardCell] {
         (0..<7).flatMap { row in

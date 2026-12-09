@@ -11,6 +11,8 @@ public struct StatisticsReport: Sendable {
     /// For a person, their fraction of all included direct messages. For all messages, the direct fraction.
     public var directShare: Double?
     public var comparison: PeriodComparison
+    /// People whose direct messages rose or fell most. Overview only, and only with an available comparison.
+    public var movers: Movers?
     public var firstAvailable: Date?
     public var latestAvailable: Date?
     /// One bucket per calendar day that overlaps the range, including empty days.
@@ -65,6 +67,27 @@ public enum PeriodComparison: Sendable, Hashable {
     case notEnoughHistory
     /// The selection has no previous period, as with All time.
     case noPreviousPeriod
+}
+
+/// The people whose direct-message totals changed most against the previous period.
+public struct Movers: Sendable, Hashable {
+    /// Changes smaller than this, up or down, are left out.
+    public static let minimumChange = 10
+    /// The most people listed in each direction.
+    public static let limit = 3
+
+    /// Biggest rise first. Equal changes sort by person ID.
+    public var rising: [Mover]
+    /// Biggest drop first. Equal changes sort by person ID.
+    public var falling: [Mover]
+}
+
+public struct Mover: Identifiable, Sendable, Hashable {
+    public var personID: String
+    public var current: Int
+    public var previous: Int
+    public var change: Int { current - previous }
+    public var id: String { personID }
 }
 
 public enum ActivityGranularity: String, Sendable { case day, week, month }
