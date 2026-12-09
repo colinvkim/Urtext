@@ -191,8 +191,34 @@ public struct StatisticsEngine: Sendable {
             topContactsByMonth: isOverview ? monthlyLeaders(months: months.starts, contacts: monthlyContacts) : [],
             emojiAnalysisEnabled: emojiAnalysisEnabled, emojis: emojis.ranked, emojiAnalyzedMessages: emojis.analyzedMessages,
             reactionSummary: tapbacks.summary(for: scope, directPeople: directPeople),
-            history: { if case .person(let id) = scope { history(for: id) } else { nil } }()
+            history: { if case .person(let id) = scope { history(for: id) } else { nil } }(),
+            drifted: isOverview ? driftedPeople() : []
         )
+    }
+
+    /// People you texted often who have gone quiet, as of the import and whatever dates are selected.
+    /// The most earlier messages first, at most `DriftedPerson.limit`.
+    public func driftedPeople() -> [DriftedPerson] {
+        let recentStart = calendar.date(byAdding: .day, value: -DriftedPerson.recentDays, to: importedThrough)!
+        let earlierStart = calendar.date(byAdding: .month, value: -DriftedPerson.earlierMonths, to: recentStart)!
+        let earlierDays = calendar.dateComponents([.day], from: earlierStart, to: recentStart).day!
+        var tallies: [String: (earlier: Int, recent: Int, last: Date)] = [:]
+        for message in messages[indices(of: DateRange(start: earlierStart, end: importedThrough))] where message.kind == .message {
+            guard let personID = conversationsByID[message.conversationID]?.personID, peopleByID[personID] != nil else { continue }
+            var tally = tallies[personID] ?? (0, 0, message.date)
+            if message.date < recentStart { tally.earlier += 1 } else { tally.recent += 1 }
+            tally.last = message.date
+            tallies[personID] = tally
+        }
+        return tallies.compactMap { id, tally -> DriftedPerson? in
+            // recent < earlier × recentDays ÷ earlierDays ÷ paceDivisor, kept in whole numbers.
+            guard tally.earlier >= DriftedPerson.minimumEarlierMessages,
+                  tally.recent * DriftedPerson.paceDivisor * earlierDays < tally.earlier * DriftedPerson.recentDays
+            else { return nil }
+            return DriftedPerson(personID: id, earlierCount: tally.earlier, recentCount: tally.recent, lastMessage: tally.last)
+        }
+        .sorted { $0.earlierCount == $1.earlierCount ? $0.personID < $1.personID : $0.earlierCount > $1.earlierCount }
+        .prefix(DriftedPerson.limit).map { $0 }
     }
 
     /// Every direct message with a person, whatever dates are selected. Nil without any.

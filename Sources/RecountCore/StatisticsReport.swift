@@ -34,6 +34,8 @@ public struct StatisticsReport: Sendable {
     public var reactionSummary: ReactionSummary
     /// A person's whole history, whatever the range. Person scope only, and nil without direct messages.
     public var history: PersonHistory?
+    /// People who went quiet, as of the import and whatever the range. Overview only.
+    public var drifted: [DriftedPerson]
 
     public var received: Int { total - sent }
     public var groupCount: Int { total - directCount }
@@ -205,6 +207,31 @@ public struct YearTrend: Identifiable, Sendable, Hashable {
     public var id: Date { year }
     /// The fraction of conversations I started.
     public var startShare: Double { Double(startedByMe) / Double(max(startedByMe + startedByThem, 1)) }
+}
+
+/// Someone you used to text often who has gone quiet. Their direct messages in the last
+/// `recentDays` before the import fell below a tenth of their pace in the `earlierMonths` before that.
+public struct DriftedPerson: Identifiable, Sendable, Hashable {
+    /// The recent window ends with the day of the import.
+    public static let recentDays = 90
+    /// The earlier window ends where the recent window starts.
+    public static let earlierMonths = 12
+    /// The fewest direct messages in the earlier window that count as texting often.
+    public static let minimumEarlierMessages = 200
+    /// The recent count must fall below the earlier window's pace for `recentDays`, divided by this.
+    public static let paceDivisor = 10
+    /// The most people listed.
+    public static let limit = 5
+
+    public var personID: String
+    /// Direct messages in the earlier window.
+    public var earlierCount: Int
+    /// Direct messages in the recent window.
+    public var recentCount: Int
+    /// The latest direct message before the end of the import day.
+    public var lastMessage: Date
+    public var id: String { personID }
+    public var earlierMonthlyAverage: Double { Double(earlierCount) / Double(Self.earlierMonths) }
 }
 
 public struct MonthlyTopContact: Identifiable, Sendable {

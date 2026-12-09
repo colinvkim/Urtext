@@ -78,6 +78,7 @@ The query must be one word, and it never enters SQL. Text is discarded after cou
 - **Top person by month** counts direct messages, shows ties, and counts only the selected days of a partial month.
 - **Reactions** counts standing reactions dated in the period. In the Overview, your tapbacks, who reacts to you, and whom you react to cover every chat, groups included. The two lists name only people you have direct messages with. A person's page covers your direct messages with them. A group's page ranks everyone who reacted in it, you included.
 - **History** on a person's page covers every direct message with them, whatever period is selected. It runs from the first message through the import, by month. Each year's conversations and reply times follow the rules above, starting fresh on January 1, so a year matches what that year's dates show. A year appears only when each of you replied at least 10 times in it.
+- **Drifted apart** is measured at the import, whatever period is selected. A person appears with at least 200 direct messages in the 12 months before the last 90 days, and fewer than a tenth of that year's 90-day pace in the last 90 days. Up to five people show, most earlier messages first.
 - **Hiding** a person removes your direct messages with them from every number. Their messages in groups stay. Hiding a group removes it.
 
 ## Limits
