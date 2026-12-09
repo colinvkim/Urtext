@@ -81,8 +81,7 @@ struct StatisticsTests {
         #expect(report.dailyActivity.count == 3)
         #expect(report.dailyActivity.map(\.count) == [2, 1, 1])
         #expect(report.busiestDay?.date == start)
-        #expect(report.weekdayActivity.first?.index == 2)
-        #expect(report.hourlyActivity[23].count == 2)
+        #expect(report.punchcard.filter { $0.hour == 23 }.map(\.count).reduce(0, +) == 2)
     }
 
     @Test("People rankings combine services and exclude group conversations")
