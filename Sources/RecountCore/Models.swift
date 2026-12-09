@@ -57,12 +57,40 @@ public struct MessageDataset: Codable, Sendable {
     public var conversations: [Conversation]
     public var importedAt: Date
     public var sourceName: String
-    public var warnings: [String]
+    public var notes: [ImportNote]
     public var emojiAnalysisEnabled: Bool
-    public init(messages: [MessageRecord], people: [Person], conversations: [Conversation], importedAt: Date = .now, sourceName: String = "Messages", warnings: [String] = [], emojiAnalysisEnabled: Bool = false) {
+    public init(messages: [MessageRecord], people: [Person], conversations: [Conversation], importedAt: Date = .now, sourceName: String = "Messages", notes: [ImportNote] = [], emojiAnalysisEnabled: Bool = false) {
         self.messages = messages; self.people = people; self.conversations = conversations
-        self.importedAt = importedAt; self.sourceName = sourceName; self.warnings = warnings
+        self.importedAt = importedAt; self.sourceName = sourceName; self.notes = notes
         self.emojiAnalysisEnabled = emojiAnalysisEnabled
     }
     public static let empty = MessageDataset(messages: [], people: [], conversations: [])
+}
+
+/// Something the importer skipped, merged, or could not classify. Counts are records unless named otherwise.
+public enum ImportNote: Codable, Sendable, Hashable {
+    /// The database has no reaction or item-type columns, so events may count as messages.
+    case missingEventMetadata
+    /// The database has no message GUIDs, so duplicates across rows cannot be found.
+    case missingMessageIdentifiers
+    /// Records without a conversation were skipped. They can be deleted history.
+    case orphanedRecords(Int)
+    /// Records linked to more than one conversation were counted once, preferring a group.
+    case multipleConversations(Int)
+    /// Records with a missing or impossible timestamp were skipped.
+    case invalidDates(Int)
+    /// Outgoing records that were never sent or delivered were skipped.
+    case unsentMessages(Int)
+    /// Rows that repeat a message GUID were counted once.
+    case duplicateMessages(Int)
+    /// Senders with no handle record. They appear with placeholder names.
+    case unknownSenders(Int)
+    /// Conversations whose participants were missing or inconsistent.
+    case uncertainConversations(Int)
+    /// Records with an unrecognized event type were counted as system events.
+    case unrecognizedEvents(Int)
+    /// Edited messages count once, at their original date.
+    case editedMessages(Int)
+    /// Messages with no plain text to analyze for emoji.
+    case messagesWithoutText(Int)
 }

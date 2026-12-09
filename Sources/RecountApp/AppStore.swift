@@ -175,7 +175,7 @@ final class AppStore {
     var sourcePath: String? { importURL?.path }
     var importNotes: [String] {
         guard !isDemo else { return [] }
-        return dataset?.warnings.filter { !$0.hasPrefix("Only history available on this Mac is included.") } ?? []
+        return dataset?.notes.map(\.text) ?? []
     }
     var canOfferContactsSetup: Bool {
         dataset != nil && !isDemo && !contactsSetupDismissed && contactsAccess != .authorized

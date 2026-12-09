@@ -116,7 +116,7 @@ public enum DemoData {
         }
         return MessageDataset(messages: records.sorted { $0.date == $1.date ? $0.id < $1.id : $0.date < $1.date },
                               people: people, conversations: direct + groups, importedAt: now,
-                              sourceName: "Sample data", warnings: ["These are invented conversations. Your Messages have not been accessed."],
+                              sourceName: "Sample data",
                               emojiAnalysisEnabled: true)
     }
 
