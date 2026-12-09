@@ -113,6 +113,7 @@ public struct StatisticsEngine: Sendable {
         var daily = days.starts.map { DateBucket(date: $0) }
         var punchcard = Array(repeating: 0, count: 7 * 24)
         var hours = HourCursor()
+        var sessions = SessionTracker()
         var total = 0, sent = 0, reactions = 0, systemEvents = 0, edits = 0, directCount = 0, allDirectCount = 0
         var emojis = EmojiTally()
         var senders: [String: Int] = [:]
@@ -135,6 +136,7 @@ public struct StatisticsEngine: Sendable {
             if message.isFromMe { sent += 1; daily[day].sent += 1 } else { daily[day].received += 1 }
             if !conversation.isGroup { directCount += 1 }
             punchcard[hours.cell(of: message.date, calendar: calendar)] += 1
+            _ = sessions.add(message, isDirect: !conversation.isGroup)
             if emojiAnalysisEnabled { emojis.add(message) }
             if case .group = scope {
                 senders[message.isFromMe ? Self.meID : (message.senderID ?? Self.unknownID), default: 0] += 1
@@ -164,6 +166,12 @@ public struct StatisticsEngine: Sendable {
             message.kind == .message && (scopeIDs?.contains(message.conversationID) ?? true)
         }
         let knownPeople = personTotals.filter { peopleByID[$0.key] != nil }
+        var streak = StreakTracker()
+        for (index, day) in daily.enumerated() where day.count > 0 { streak.add(day: index) }
+        let dynamics = ConversationDynamics(
+            startedByMe: sessions.startedByMe, startedByOthers: sessions.startedByOthers,
+            myReplies: ReplyTime(sessions.myReplyTimes), theirReplies: ReplyTime(sessions.theirReplyTimes),
+            longestStreak: streak.longest.map { DayStreak(start: days.starts[$0.start], days: $0.days) })
         let activeDays = daily.count { $0.count > 0 }
         return StatisticsReport(
             total: total, sent: sent, reactions: reactions, systemEvents: systemEvents, edits: edits,
@@ -173,7 +181,7 @@ public struct StatisticsEngine: Sendable {
             latestAvailable: messages.last(where: isAvailable)?.date,
             dailyActivity: daily, monthlyActivity: monthly, activity: activity, activityGranularity: granularity,
             punchcard: punchcardCells(punchcard),
-            participants: participants(scope: scope, senders: senders),
+            participants: participants(scope: scope, senders: senders), dynamics: dynamics,
             highlights: highlights(monthly: monthly, activeDays: activeDays, personTotals: knownPeople, groupTotals: groupTotals),
             topContactsByMonth: isOverview ? monthlyLeaders(months: months.starts, contacts: monthlyContacts) : [],
             emojiAnalysisEnabled: emojiAnalysisEnabled, emojis: emojis.ranked, emojiAnalyzedMessages: emojis.analyzedMessages

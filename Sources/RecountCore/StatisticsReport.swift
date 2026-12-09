@@ -21,6 +21,7 @@ public struct StatisticsReport: Sendable {
     /// Seven weekdays of 24 hours, starting at the calendar's first weekday.
     public var punchcard: [PunchcardCell]
     public var participants: [ParticipantStatistics]
+    public var dynamics: ConversationDynamics
     public var highlights: [StatisticsHighlight]
     /// Monthly direct-message leaders, available in the overview scope only.
     public var topContactsByMonth: [MonthlyTopContact]
