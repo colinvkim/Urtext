@@ -10,7 +10,7 @@ struct GroupSearch {
         self.query = query
         matchingPersonIDs = Set(people.filter {
             $0.name.localizedCaseInsensitiveContains(query)
-                || $0.address.localizedCaseInsensitiveContains(query)
+                || $0.address?.localizedCaseInsensitiveContains(query) == true
         }.map(\.id))
     }
 

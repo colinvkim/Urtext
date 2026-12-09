@@ -6,7 +6,7 @@ import RecountCore
 struct GroupSearchTests {
     private let alex = Person(id: "alex", address: "+14155550123", displayName: "Alex Rivera")
     private let blair = Person(id: "blair", address: "blair@example.com", displayName: "Blair")
-    private let group = Conversation(id: "weekend", name: "Weekend plans", participantIDs: ["alex"], isGroup: true)
+    private let group = Conversation(id: "weekend", title: "Weekend plans", participantIDs: ["alex"], isGroup: true)
 
     @Test("Named groups can be found by participant name and address")
     func matchesParticipants() {

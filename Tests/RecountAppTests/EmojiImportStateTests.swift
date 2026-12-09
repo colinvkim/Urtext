@@ -74,7 +74,7 @@ struct EmojiImportStateTests {
             MessageRecord(id: "sample", date: .now, conversationID: "sample", senderID: nil,
                           isFromMe: true, emojiCounts: ["🎉": 1])
         ], people: [Person(id: "sample-person", address: "sample@example.com")], conversations: [
-            Conversation(id: "sample", name: "Sample", participantIDs: ["sample-person"], isGroup: false)
+            Conversation(id: "sample", title: "Sample", participantIDs: ["sample-person"], isGroup: false)
         ], emojiAnalysisEnabled: true)
         store.isDemo = true
         store.refreshStatistics()
@@ -108,7 +108,7 @@ private actor EmojiImportLoader {
             MessageRecord(id: "message", date: .now, conversationID: "direct", senderID: nil,
                           isFromMe: true, emojiCounts: enabled ? ["🎉": 2] : nil)
         ], people: [Person(id: "person", address: "sample@example.com")], conversations: [
-            Conversation(id: "direct", name: "Sample", participantIDs: ["person"], isGroup: false)
+            Conversation(id: "direct", title: "Sample", participantIDs: ["person"], isGroup: false)
         ], emojiAnalysisEnabled: enabled)
     }
 }

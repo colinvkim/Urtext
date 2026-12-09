@@ -71,7 +71,6 @@ final class AppStore {
     private var wordSearchWorkers: [UUID: Task<WordSearchResult, Error>] = [:]
     private var engine: StatisticsEngine?
     private var originalNames: [String: String] = [:]
-    private var originalGroupNames: [String: String] = [:]
     private var contactNames: [String: String] = [:]
     private var contactThumbnails: [String: Data] = [:] {
         didSet { rebuildPhotoLookup() }
@@ -139,6 +138,10 @@ final class AppStore {
     }
 
     var canGoBack: Bool { scope != .all }
+
+    func participantName(_ participant: ParticipantStatistics) -> String {
+        participant.isMe ? "You" : dataset?.people.first { $0.id == participant.id }?.name ?? "Unknown sender"
+    }
 
     var selectedPerson: Person? { dataset?.people.first { $0.id == selectedPersonID } }
     var selectedGroup: Conversation? { dataset?.conversations.first { $0.id == selectedGroupID } }
@@ -242,7 +245,6 @@ final class AppStore {
             excludedPersonIDs = []; excludedConversationIDs = []; localLabels = [:]; localGroupLabels = [:]
             contactNames = [:]; contactThumbnails = [:]; contactsMessage = nil
             originalNames = Dictionary(sample.people.compactMap { person in person.displayName.map { (person.id, $0) } }, uniquingKeysWith: { first, _ in first })
-            originalGroupNames = Dictionary(sample.conversations.filter(\.isGroup).map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
             resetBrowsingState()
             overviewReport = nil; people = []; groups = []
             preset = .thisYear
@@ -283,7 +285,6 @@ final class AppStore {
             }
             dataset = imported; isDemo = false; importURL = url
             originalNames = [:]
-            originalGroupNames = Dictionary(imported.conversations.filter(\.isGroup).map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
             // Permission and address-book contents may have changed since the last import.
             contactNames = [:]; contactThumbnails = [:]; contactsMessage = nil
             if sameSource { reconcileBrowsingState() }
@@ -300,7 +301,7 @@ final class AppStore {
             else { contactsMessage = nil }
             return generation == sourceGeneration
         } catch {
-            if generation == sourceGeneration, !(error is CancellationError) { errorMessage = error.localizedDescription }
+            if generation == sourceGeneration, !(error is CancellationError) { errorMessage = (error as? MessagesImportError)?.message ?? error.localizedDescription }
             return false
         }
     }
@@ -455,8 +456,7 @@ final class AppStore {
     }
 
     func setGroupLabel(_ label: String, for conversationID: String) {
-        guard let conversation = dataset?.conversations.first(where: { $0.id == conversationID && $0.isGroup }) else { return }
-        if originalGroupNames[conversationID] == nil { originalGroupNames[conversationID] = conversation.name }
+        guard dataset?.conversations.contains(where: { $0.id == conversationID && $0.isGroup }) == true else { return }
         let label = label.trimmingCharacters(in: .whitespacesAndNewlines)
         localGroupLabels[conversationID] = label.isEmpty ? nil : label
         if !isDemo { defaults.set(localGroupLabels, forKey: "localGroupLabels") }
@@ -468,7 +468,7 @@ final class AppStore {
         // The automatic, nonprompting lookup runs after the new dataset has been installed.
         guard !isDemo, let dataset, !isResolvingContacts, !isImporting || !requestAccess else { return }
         let generation = sourceGeneration
-        let addresses = dataset.people.map(\.address)
+        let addresses = dataset.people.compactMap(\.address)
         isResolvingContacts = true
         defer { if generation == sourceGeneration { isResolvingContacts = false; refreshContactsAccess(loadNewlyAuthorized: false) } }
         do {
@@ -497,31 +497,26 @@ final class AppStore {
         guard var data = dataset else { return }
         for index in data.people.indices {
             let person = data.people[index]
-            if let name = localLabels[person.id] ?? contactNames[person.address] {
-                data.people[index].displayName = name
-            } else { data.people[index].displayName = originalNames[person.id] }
+            let contactName: String? = person.address.flatMap { contactNames[$0] }
+            data.people[index].displayName = localLabels[person.id] ?? contactName ?? originalNames[person.id]
         }
-        let peopleByID = Dictionary(data.people.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        for index in data.conversations.indices {
+        let names = Dictionary(data.people.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        for index in data.conversations.indices where data.conversations[index].isGroup {
             let conversation = data.conversations[index]
-            guard conversation.isGroup else { continue }
-            if let label = localGroupLabels[conversation.id] {
-                data.conversations[index].name = label
-            } else if conversation.nameSource == .participants {
-                let names = conversation.participantIDs.compactMap { peopleByID[$0]?.name }
-                data.conversations[index].name = names.isEmpty ? "Unnamed group" : names.joined(separator: ", ")
-            } else if let original = originalGroupNames[conversation.id] {
-                data.conversations[index].name = original
-            }
+            let participants: [String] = conversation.participantIDs.compactMap { names[$0] }
+            let generated: String? = participants.isEmpty ? nil : participants.joined(separator: ", ")
+            data.conversations[index].displayName = localGroupLabels[conversation.id] ?? conversation.title ?? generated
         }
         dataset = data; engine = nil
     }
 
     private func rebuildPhotoLookup() {
         guard let dataset else { contactPhotosByPersonID = [:]; return }
-        contactPhotosByPersonID = Dictionary(dataset.people.compactMap { person in
-            contactThumbnails[person.address].map { (person.id, $0) }
-        }, uniquingKeysWith: { first, _ in first })
+        var photos: [String: Data] = [:]
+        for person in dataset.people {
+            if let address = person.address, let photo = contactThumbnails[address] { photos[person.id] = photo }
+        }
+        contactPhotosByPersonID = photos
     }
 
     func forgetData() {
@@ -531,7 +526,7 @@ final class AppStore {
         importWorker = nil; engine = nil
         dataset = nil; overviewReport = nil; people = []; groups = []; range = nil
         importURL = nil; contactNames = [:]; contactThumbnails = [:]; localLabels = [:]; originalNames = [:]; contactsMessage = nil
-        localGroupLabels = [:]; originalGroupNames = [:]
+        localGroupLabels = [:]
         excludedPersonIDs = []; excludedConversationIDs = []
         resetBrowsingState()
         isDemo = false; isCalculating = false

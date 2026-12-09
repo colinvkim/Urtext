@@ -18,9 +18,9 @@ struct ConversationDynamicsTests {
     }
     private func engine(_ messages: [MessageRecord]) -> StatisticsEngine {
         let people = [Person(id: "alice", address: "alice@example.com"), Person(id: "bob", address: "bob@example.com")]
-        let conversations = [Conversation(id: "a", name: "Alice", participantIDs: ["alice"], isGroup: false),
-                             Conversation(id: "b", name: "Bob", participantIDs: ["bob"], isGroup: false),
-                             Conversation(id: "g", name: "Friends", participantIDs: ["alice", "bob"], isGroup: true)]
+        let conversations = [Conversation(id: "a", title: "Alice", participantIDs: ["alice"], isGroup: false),
+                             Conversation(id: "b", title: "Bob", participantIDs: ["bob"], isGroup: false),
+                             Conversation(id: "g", title: "Friends", participantIDs: ["alice", "bob"], isGroup: true)]
         return StatisticsEngine(dataset: MessageDataset(messages: messages, people: people, conversations: conversations),
                                 calendar: calendar)
     }

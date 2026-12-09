@@ -176,7 +176,7 @@ struct ImporterTests {
         #expect(dataset.notes.contains(.multipleConversations(1)))
     }
 
-    @Test("Missing and empty group titles are generated from participants")
+    @Test("Missing, empty, and blank group titles import as no title")
     func generatedGroupNames() throws {
         let fixture = try DatabaseFixture()
         try fixture.createSchema()
@@ -192,12 +192,11 @@ struct ImporterTests {
             """)
         let dataset = try MessagesImporter().load(from: fixture.url)
         #expect(dataset.conversations.count == 4)
-        #expect(dataset.conversations.allSatisfy { $0.nameSource == .participants })
+        #expect(dataset.conversations.allSatisfy { $0.title == nil })
         for conversation in dataset.conversations where conversation.id != "group:no-members" {
-            #expect(conversation.name == "+14155550101, alice@example.com")
             #expect(conversation.participantIDs.count == 2)
         }
-        #expect(dataset.conversations.first { $0.id == "group:no-members" }?.name == "Unnamed group")
+        #expect(dataset.conversations.first { $0.id == "group:no-members" }?.participantIDs.isEmpty == true)
     }
 
     @Test("Explicit group titles stay literal regardless of their contents", arguments: [
@@ -215,8 +214,7 @@ struct ImporterTests {
             INSERT INTO chat_message_join VALUES (1, 1);
             """)
         let conversation = try #require(MessagesImporter().load(from: fixture.url).conversations.first)
-        #expect(conversation.nameSource == .explicit)
-        #expect(conversation.name == title)
+        #expect(conversation.title == title)
     }
 
     @Test("Duplicate group rows preserve explicit titles and merge generated participants in either order", arguments: [true, false])
@@ -243,10 +241,8 @@ struct ImporterTests {
         #expect(dataset.conversations.count == 2)
         let named = try #require(dataset.conversations.first { $0.id == "group:named" })
         let generated = try #require(dataset.conversations.first { $0.id == "group:generated" })
-        #expect(named.name == "  Weekend plans  ")
-        #expect(named.nameSource == .explicit)
-        #expect(generated.name == "+14155550101, alice@example.com")
-        #expect(generated.nameSource == .participants)
+        #expect(named.title == "  Weekend plans  ")
+        #expect(generated.title == nil)
         #expect(named.participantIDs == ["address:+14155550101", "address:alice@example.com"])
         #expect(generated.participantIDs == named.participantIDs)
     }

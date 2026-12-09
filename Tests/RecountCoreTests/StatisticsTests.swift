@@ -18,10 +18,10 @@ struct StatisticsTests {
          Person(id: "bob", address: "bob@example.com", displayName: "Bob")]
     }
     private var conversations: [Conversation] {
-        [Conversation(id: "a", name: "Alice", participantIDs: ["alice"], isGroup: false),
-         Conversation(id: "a2", name: "Alice SMS", participantIDs: ["alice"], isGroup: false),
-         Conversation(id: "b", name: "Bob", participantIDs: ["bob"], isGroup: false),
-         Conversation(id: "g", name: "Friends", participantIDs: ["alice", "bob"], isGroup: true)]
+        [Conversation(id: "a", title: "Alice", participantIDs: ["alice"], isGroup: false),
+         Conversation(id: "a2", title: "Alice SMS", participantIDs: ["alice"], isGroup: false),
+         Conversation(id: "b", title: "Bob", participantIDs: ["bob"], isGroup: false),
+         Conversation(id: "g", title: "Friends", participantIDs: ["alice", "bob"], isGroup: true)]
     }
     private func message(_ id: String, _ date: Date, chat: String = "a", me: Bool = false,
                          sender: String? = "alice", kind: MessageKind = .message) -> MessageRecord {

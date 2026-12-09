@@ -43,3 +43,27 @@ extension DatePreset {
         }
     }
 }
+
+extension Person {
+    var name: String { displayName ?? address ?? "Unknown sender" }
+}
+
+extension Conversation {
+    var name: String { displayName ?? title ?? "Unnamed group" }
+}
+
+extension MessagesImportError {
+    var message: String {
+        switch self {
+        case .notLocalFile: "Choose a database file on this Mac."
+        case .cannotOpen: "Recount can’t open this database. Check Full Disk Access in System Settings, then reopen Recount."
+        case .unsupportedSchema: "This file isn’t a Messages database."
+        case .busy: "Messages is updating its database. Try again in a moment."
+        case .unreadable: "This database couldn’t be read. It may be damaged."
+        }
+    }
+}
+
+extension WordSearchError {
+    var message: String { "Enter one word." }
+}

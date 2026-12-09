@@ -25,29 +25,25 @@ public struct MessageRecord: Codable, Identifiable, Sendable, Hashable {
 
 public struct Person: Codable, Identifiable, Sendable, Hashable {
     public var id: String
-    public var address: String
+    /// The phone number or email address. Nil when the database has no handle for this person.
+    public var address: String?
+    /// The name to show. The importer leaves it nil; the app fills it from Contacts and labels.
     public var displayName: String?
-    public init(id: String, address: String, displayName: String? = nil) {
+    public init(id: String, address: String?, displayName: String? = nil) {
         self.id = id; self.address = address; self.displayName = displayName
     }
-    public var name: String { displayName ?? address }
 }
 
 public struct Conversation: Codable, Identifiable, Sendable, Hashable {
-    public enum NameSource: String, Codable, Sendable {
-        case explicit
-        case participants
-    }
-
     public var id: String
-    public var name: String
-    /// Explicit titles remain literal; participant titles can follow resolved names and local labels.
-    public var nameSource: NameSource
+    /// The group's own name from Messages, kept literally. Nil for direct conversations and unnamed groups.
+    public var title: String?
+    /// The name to show. The importer leaves it nil; the app fills it.
+    public var displayName: String?
     public var participantIDs: [String]
     public var isGroup: Bool
-    public init(id: String, name: String, participantIDs: [String], isGroup: Bool, nameSource: NameSource = .explicit) {
-        self.id = id; self.name = name; self.participantIDs = participantIDs; self.isGroup = isGroup
-        self.nameSource = nameSource
+    public init(id: String, title: String? = nil, participantIDs: [String], isGroup: Bool) {
+        self.id = id; self.title = title; self.participantIDs = participantIDs; self.isGroup = isGroup
     }
 }
 
@@ -56,12 +52,11 @@ public struct MessageDataset: Codable, Sendable {
     public var people: [Person]
     public var conversations: [Conversation]
     public var importedAt: Date
-    public var sourceName: String
     public var notes: [ImportNote]
     public var emojiAnalysisEnabled: Bool
-    public init(messages: [MessageRecord], people: [Person], conversations: [Conversation], importedAt: Date = .now, sourceName: String = "Messages", notes: [ImportNote] = [], emojiAnalysisEnabled: Bool = false) {
+    public init(messages: [MessageRecord], people: [Person], conversations: [Conversation], importedAt: Date = .now, notes: [ImportNote] = [], emojiAnalysisEnabled: Bool = false) {
         self.messages = messages; self.people = people; self.conversations = conversations
-        self.importedAt = importedAt; self.sourceName = sourceName; self.notes = notes
+        self.importedAt = importedAt; self.notes = notes
         self.emojiAnalysisEnabled = emojiAnalysisEnabled
     }
     public static let empty = MessageDataset(messages: [], people: [], conversations: [])
@@ -83,7 +78,7 @@ public enum ImportNote: Codable, Sendable, Hashable {
     case unsentMessages(Int)
     /// Rows that repeat a message GUID were counted once.
     case duplicateMessages(Int)
-    /// Senders with no handle record. They appear with placeholder names.
+    /// Senders with no handle record. They have no address.
     case unknownSenders(Int)
     /// Conversations whose participants were missing or inconsistent.
     case uncertainConversations(Int)

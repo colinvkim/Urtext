@@ -40,7 +40,7 @@ public struct MessagesImporter: Sendable {
                 let address = row.string(1)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 let id = address.isEmpty ? "unknown:handle:\(rowID)" : Self.personID(for: address)
                 handles[rowID] = id
-                people[id] = people[id] ?? Person(id: id, address: address.isEmpty ? "Unknown sender (\(rowID))" : address)
+                people[id] = people[id] ?? Person(id: id, address: address.isEmpty ? nil : address)
             }
         }
 
@@ -54,7 +54,7 @@ public struct MessagesImporter: Sendable {
                 if let known = handles[handle] { id = known }
                 else {
                     id = "unknown:handle:\(handle)"
-                    people[id] = Person(id: id, address: "Unknown sender (\(handle))")
+                    people[id] = Person(id: id, address: nil)
                     unknownHandles.insert(handle)
                 }
                 participants[row.integer(0), default: []].insert(id)
@@ -87,7 +87,7 @@ public struct MessagesImporter: Sendable {
                     members.insert(personID)
                 } else {
                     let unknown = "unknown:chat:\(rowID)"
-                    people[unknown] = Person(id: unknown, address: "Unknown conversation (\(rowID))")
+                    people[unknown] = Person(id: unknown, address: nil)
                     members.insert(unknown)
                     uncertainChats += 1
                 }
@@ -97,21 +97,10 @@ public struct MessagesImporter: Sendable {
             if isGroup { id = "group:\(identifier ?? guid ?? String(rowID))" }
             else { id = "direct:\(sortedMembers[0])" }
             let mergedMembers = Array(Set(conversations[id]?.participantIDs ?? []).union(members)).sorted()
-            let fallbackName = isGroup
-                ? (mergedMembers.isEmpty ? "Unnamed group" : mergedMembers.compactMap { people[$0]?.name }.joined(separator: ", "))
-                : (people[mergedMembers[0]]?.name ?? "Unknown conversation")
-            if var existing = conversations[id] {
-                existing.participantIDs = mergedMembers
-                if let displayName, isGroup {
-                    existing.name = displayName
-                    existing.nameSource = .explicit
-                } else if existing.nameSource == .participants { existing.name = fallbackName }
-                conversations[id] = existing
-            } else {
-                conversations[id] = Conversation(id: id, name: isGroup ? displayName ?? fallbackName : fallbackName,
-                                                  participantIDs: mergedMembers, isGroup: isGroup,
-                                                  nameSource: isGroup && displayName != nil ? .explicit : .participants)
-            }
+            var conversation = conversations[id] ?? Conversation(id: id, participantIDs: [], isGroup: isGroup)
+            conversation.participantIDs = mergedMembers
+            if isGroup, let displayName { conversation.title = displayName }
+            conversations[id] = conversation
             chatToConversation[rowID] = id
         }
         try Task.checkCancellation()
@@ -176,7 +165,7 @@ public struct MessagesImporter: Sendable {
                         if sender == nil {
                             let unknown = "unknown:handle:\(handle)"
                             sender = unknown
-                            people[unknown] = Person(id: unknown, address: "Unknown sender (\(handle))")
+                            people[unknown] = Person(id: unknown, address: nil)
                             unknownHandles.insert(handle)
                         }
                     }
@@ -185,7 +174,7 @@ public struct MessagesImporter: Sendable {
                             sender = conversation.participantIDs[0]
                         } else {
                             let unknown = "unknown:sender:\(conversationID)"
-                            people[unknown] = Person(id: unknown, address: "Unknown participant")
+                            people[unknown] = Person(id: unknown, address: nil)
                             sender = unknown
                         }
                     }
@@ -244,7 +233,7 @@ public struct MessagesImporter: Sendable {
         let usedPeople = Set(importedConversations.flatMap(\.participantIDs)).union(records.compactMap(\.senderID))
         return MessageDataset(messages: records.sorted { $0.date == $1.date ? $0.id < $1.id : $0.date < $1.date },
                               people: people.values.filter { usedPeople.contains($0.id) }.sorted { $0.id < $1.id },
-                              conversations: importedConversations, sourceName: url.lastPathComponent, notes: notes,
+                              conversations: importedConversations, notes: notes,
                               emojiAnalysisEnabled: analyzeEmojis)
     }
 
@@ -296,22 +285,17 @@ public struct MessagesImporter: Sendable {
     }
 }
 
-public enum MessagesImportError: LocalizedError, Sendable {
+public enum MessagesImportError: Error, Sendable {
+    /// The URL is not a file on this Mac.
     case notLocalFile
+    /// SQLite could not open the file, usually for lack of Full Disk Access.
     case cannotOpen
+    /// The file is not a Messages database.
     case unsupportedSchema
+    /// Messages holds a lock on the database.
     case busy
+    /// SQLite failed partway through reading.
     case unreadable
-
-    public var errorDescription: String? {
-        switch self {
-        case .notLocalFile: "Choose a Messages database stored on this Mac."
-        case .cannotOpen: "Recount couldn’t open this database. For your Messages library, enable Recount in System Settings → Privacy & Security → Full Disk Access, then quit and reopen Recount. For a copy, check that the file and any matching -wal and -shm files are accessible."
-        case .unsupportedSchema: "This file doesn’t have a supported Apple Messages database structure. Choose chat.db from a Mac Messages library."
-        case .busy: "Messages is busy updating its database. Wait a moment and import again."
-        case .unreadable: "The database couldn’t be read. Choose an intact chat.db with any matching -wal and -shm files beside it, then try again. Recount hasn’t changed the database."
-        }
-    }
 }
 
 private struct RawMessage {

@@ -123,11 +123,11 @@ struct ContentView: View {
     }
 
     private func sourceLabel(for dataset: MessageDataset) -> some View {
-        Label(store.sourceDescription ?? dataset.sourceName,
+        Label(store.sourceDescription ?? "",
               systemImage: store.isDemo ? "square.stack.3d.up" : "externaldrive")
             .font(.callout.weight(.medium))
             .lineLimit(1)
-            .help(store.sourcePath ?? dataset.sourceName)
+            .help(store.sourcePath ?? "")
     }
 
     @ViewBuilder private func pane(for section: AppSection) -> some View {

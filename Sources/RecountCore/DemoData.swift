@@ -8,7 +8,7 @@ public enum DemoData {
         let people = names.enumerated().map { index, name in
             Person(id: "demo-person-\(index)", address: "\(name.lowercased().replacingOccurrences(of: " ", with: "."))@example.com", displayName: name)
         }
-        let direct = people.map { Conversation(id: "direct-\($0.id)", name: $0.name, participantIDs: [$0.id], isGroup: false) }
+        let direct = people.map { Conversation(id: "direct-\($0.id)", participantIDs: [$0.id], isGroup: false) }
         let groupDefinitions: [(String, [Int])] = [
             ("The Sunday Club", [0, 1, 2, 4, 8]),
             ("Family", [3, 5, 9]),
@@ -17,7 +17,7 @@ public enum DemoData {
             ("Book Club", [3, 6, 8, 10, 11])
         ]
         let groups = groupDefinitions.enumerated().map { index, definition in
-            Conversation(id: "demo-group-\(index)", name: definition.0, participantIDs: definition.1.map { people[$0].id }, isGroup: true)
+            Conversation(id: "demo-group-\(index)", title: definition.0, participantIDs: definition.1.map { people[$0].id }, isGroup: true)
         }
         let yearStart = calendar.dateInterval(of: .year, for: now)!.start
         let start = calendar.date(byAdding: .year, value: -2, to: yearStart)!
@@ -116,7 +116,6 @@ public enum DemoData {
         }
         return MessageDataset(messages: records.sorted { $0.date == $1.date ? $0.id < $1.id : $0.date < $1.date },
                               people: people, conversations: direct + groups, importedAt: now,
-                              sourceName: "Sample data",
                               emojiAnalysisEnabled: true)
     }
 

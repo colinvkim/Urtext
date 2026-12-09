@@ -18,9 +18,9 @@ struct AppStoreTests {
             MessageRecord(id: "2", date: .now, conversationID: "bob", senderID: nil, isFromMe: true),
             MessageRecord(id: "3", date: .now, conversationID: "group", senderID: "a", isFromMe: false)
         ], people: [Person(id: "a", address: "alice@example.com"), Person(id: "b", address: "bob@example.com")], conversations: [
-            Conversation(id: "alice", name: "Alice", participantIDs: ["a"], isGroup: false),
-            Conversation(id: "bob", name: "Bob", participantIDs: ["b"], isGroup: false),
-            Conversation(id: "group", name: "Friends", participantIDs: ["a", "b"], isGroup: true)
+            Conversation(id: "alice", title: "Alice", participantIDs: ["a"], isGroup: false),
+            Conversation(id: "bob", title: "Bob", participantIDs: ["b"], isGroup: false),
+            Conversation(id: "group", title: "Friends", participantIDs: ["a", "b"], isGroup: true)
         ])
     }
 

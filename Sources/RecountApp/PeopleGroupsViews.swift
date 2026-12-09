@@ -8,7 +8,7 @@ struct PeopleView: View {
     private var rows: [PersonStatistics] {
         store.people.filter {
             query.isEmpty || $0.person.name.localizedCaseInsensitiveContains(query)
-                || $0.person.address.localizedCaseInsensitiveContains(query)
+                || $0.person.address?.localizedCaseInsensitiveContains(query) == true
         }.sorted(using: sortOrder + [KeyPathComparator(\PersonStatistics.person.name), KeyPathComparator(\PersonStatistics.id)])
     }
     var body: some View {
@@ -23,13 +23,12 @@ struct PeopleView: View {
                         Avatar(name: row.person.name, size: 32, photoData: store.contactPhoto(for: row.id))
                         VStack(alignment: .leading, spacing: 3) {
                             Text(row.person.name).fontWeight(.medium).lineLimit(1)
-                            if row.person.name != row.person.address {
-                                Text(row.person.address).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            if let address = row.person.address, address != row.person.name {
+                                Text(address).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                             }
                         }
                     }
                     .padding(.vertical, 6)
-                    .help(row.person.name == row.person.address ? row.person.address : "\(row.person.name) · \(row.person.address)")
                     .accessibilityElement(children: .combine)
                     .accessibilityAction(named: "Open conversation") { store.openPerson(row.id) }
                 }.width(min: 110, ideal: 240)
@@ -206,7 +205,7 @@ struct PersonDetailView: View {
     var body: some View {
         HStack(alignment: .center, spacing: 14) {
             Avatar(name: person.name, size: 50, photoData: store.contactPhoto(for: person.id))
-            PageHeader(title: person.name, subtitle: person.name == person.address ? "Direct conversation" : person.address,
+            PageHeader(title: person.name, subtitle: person.address ?? "",
                        accessory: store.periodDescription)
             Menu {
                 Button("Set Local Label…") { label = store.localLabels[person.id] ?? ""; editingLabel = true }
@@ -274,7 +273,7 @@ struct GroupDetailView: View {
                     VStack(spacing: 16) {
                         ForEach(report.participants, id: \.id) { participant in
                             HStack(spacing: 12) {
-                                Text(participant.isMe ? "You" : participant.name)
+                                Text(store.participantName(participant))
                                     .font(.body.weight(participant.isMe ? .semibold : .regular))
                                     .frame(minWidth: 100, idealWidth: 135, maxWidth: 170, alignment: .leading)
                                     .lineLimit(2)
@@ -287,7 +286,7 @@ struct GroupDetailView: View {
                                     .frame(minWidth: 45, alignment: .trailing)
                             }
                             .accessibilityElement(children: .ignore)
-                            .accessibilityLabel(participant.isMe ? "You" : participant.name)
+                            .accessibilityLabel(store.participantName(participant))
                             .accessibilityValue("\(participant.count.formatted()) messages, \(percentage(participant.count, of: report.total)) of this group’s messages")
                         }
                     }

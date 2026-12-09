@@ -18,12 +18,9 @@ public struct WordSearchResult: Sendable {
     }
 }
 
-public enum WordSearchError: LocalizedError, Sendable {
+public enum WordSearchError: Error, Sendable {
+    /// The input is not one word.
     case invalidWord
-
-    public var errorDescription: String? {
-        "Enter a single word. Apostrophes, hyphens, and numbers are supported."
-    }
 }
 
 /// Counts whole words without retaining message text or changing the source database.

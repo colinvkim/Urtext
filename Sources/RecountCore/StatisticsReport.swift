@@ -113,9 +113,9 @@ public struct PunchcardCell: Identifiable, Sendable, Hashable {
     public var id: Int { weekday * 24 + hour }
 }
 
+/// One sender in a group. `id` is a person ID, or a placeholder for me or for an unknown sender.
 public struct ParticipantStatistics: Identifiable, Sendable {
     public var id: String
-    public var name: String
     public var count: Int
     public var isMe: Bool
 }

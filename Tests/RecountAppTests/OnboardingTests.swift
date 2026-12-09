@@ -306,7 +306,7 @@ final class OnboardingModelTests {
         let dataset = MessageDataset(
             messages: [MessageRecord(id: "1", date: .now, conversationID: "alice", senderID: "a", isFromMe: false)],
             people: [Person(id: "a", address: "alice@example.com")],
-            conversations: [Conversation(id: "alice", name: "Alice", participantIDs: ["a"], isGroup: false)])
+            conversations: [Conversation(id: "alice", title: "Alice", participantIDs: ["a"], isGroup: false)])
         let store = AppStore(defaults: defaults, contactsAuthorized: { false },
                              messageLoader: { [unowned self] _, _ in
                                  imports.withLock { $0 += 1 }

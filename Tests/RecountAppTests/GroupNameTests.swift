@@ -27,9 +27,9 @@ struct GroupNameTests {
         await store.importMessages(from: url)
         #expect(store.errorMessage == nil)
         #expect(conversation("generated", in: store)?.name == addressList)
-        #expect(conversation("generated", in: store)?.nameSource == .participants)
+        #expect(conversation("generated", in: store)?.title == nil)
         #expect(conversation("literal-list", in: store)?.name == addressList)
-        #expect(conversation("literal-list", in: store)?.nameSource == .explicit)
+        #expect(conversation("literal-list", in: store)?.title == addressList)
 
         await store.resolveContacts()
         try await waitForStatistics(store)

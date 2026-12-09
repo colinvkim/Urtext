@@ -190,7 +190,7 @@ public struct StatisticsEngine: Sendable {
             peopleByID[id].map { PersonStatistics(person: $0, tally: tally) }
         }.sorted {
             if $0.total != $1.total { return $0.total > $1.total }
-            return Self.precedes($0.person.name, $0.id, $1.person.name, $1.id)
+            return Self.precedes($0.person.sortName, $0.id, $1.person.sortName, $1.id)
         }
     }
 
@@ -199,7 +199,7 @@ public struct StatisticsEngine: Sendable {
             conversationsByID[id].map { GroupStatistics(conversation: $0, tally: tally) }
         }.sorted {
             if $0.total != $1.total { return $0.total > $1.total }
-            return Self.precedes($0.conversation.name, $0.id, $1.conversation.name, $1.id)
+            return Self.precedes($0.conversation.title ?? "", $0.id, $1.conversation.title ?? "", $1.id)
         }
     }
 
@@ -301,10 +301,8 @@ public struct StatisticsEngine: Sendable {
     private func participants(scope: StatisticsScope, senders: [String: Int]) -> [ParticipantStatistics] {
         guard case .group(let id) = scope, let conversation = conversationsByID[id] else { return [] }
         let ids = Set(conversation.participantIDs).union(senders.keys).union([Self.meID])
-        return ids.map { id in
-            ParticipantStatistics(id: id, name: id == Self.meID ? "You" : (peopleByID[id]?.name ?? "Unknown participant"),
-                                  count: senders[id] ?? 0, isMe: id == Self.meID)
-        }.sorted { $0.count == $1.count ? $0.name < $1.name : $0.count > $1.count }
+        return ids.map { id in ParticipantStatistics(id: id, count: senders[id] ?? 0, isMe: id == Self.meID) }
+            .sorted { $0.count == $1.count ? $0.id < $1.id : $0.count > $1.count }
     }
 
     private func monthlyLeaders(months: [Date], contacts: [[String: ContactTally]]) -> [MonthlyTopContact] {
@@ -312,7 +310,7 @@ public struct StatisticsEngine: Sendable {
             let known = tallies.compactMap { id, tally in peopleByID[id].map { PersonStatistics(person: $0, tally: tally) } }
             let maximum = known.lazy.map(\.total).max()
             let leaders = known.filter { $0.total == maximum }.sorted {
-                Self.precedes($0.person.name, $0.id, $1.person.name, $1.id)
+                Self.precedes($0.person.sortName, $0.id, $1.person.sortName, $1.id)
             }
             return MonthlyTopContact(date: month, leaders: leaders)
         }
@@ -372,6 +370,10 @@ public struct StatisticsEngine: Sendable {
         }
         return result
     }
+}
+
+private extension Person {
+    var sortName: String { displayName ?? address ?? "" }
 }
 
 private extension Conversation {

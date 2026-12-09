@@ -20,11 +20,11 @@ struct ExtraStatisticsTests {
     }
 
     private var conversations: [Conversation] {
-        [Conversation(id: "a", name: "Old Alice label", participantIDs: ["alice"], isGroup: false),
-         Conversation(id: "a-sms", name: "Alice SMS", participantIDs: ["alice"], isGroup: false),
-         Conversation(id: "b", name: "Bob", participantIDs: ["bob"], isGroup: false),
-         Conversation(id: "g", name: "Weekend Plans", participantIDs: ["alice", "bob"], isGroup: true),
-         Conversation(id: "g2", name: "Other Group", participantIDs: ["alice", "bob"], isGroup: true)]
+        [Conversation(id: "a", title: "Old Alice label", participantIDs: ["alice"], isGroup: false),
+         Conversation(id: "a-sms", title: "Alice SMS", participantIDs: ["alice"], isGroup: false),
+         Conversation(id: "b", title: "Bob", participantIDs: ["bob"], isGroup: false),
+         Conversation(id: "g", title: "Weekend Plans", participantIDs: ["alice", "bob"], isGroup: true),
+         Conversation(id: "g2", title: "Other Group", participantIDs: ["alice", "bob"], isGroup: true)]
     }
 
     private func message(_ id: String, _ date: Date, chat: String = "a", sent: Bool = false,
@@ -106,7 +106,7 @@ struct ExtraStatisticsTests {
 
         #expect(report.topContactsByMonth.map(\.date) == [date(1), date(2), date(3)])
         #expect(report.topContactsByMonth[0].leaders.map(\.id) == ["alice"])
-        #expect(report.topContactsByMonth[0].leaders.first?.person.name == "Renamed Alice")
+        #expect(report.topContactsByMonth[0].leaders.first?.person.displayName == "Renamed Alice")
         #expect(report.topContactsByMonth[0].leaders.first?.total == 2)
         #expect(report.topContactsByMonth[0].leaders.first?.sent == 1)
         #expect(report.topContactsByMonth[0].leaders.first?.received == 1)
@@ -124,8 +124,8 @@ struct ExtraStatisticsTests {
                             message("unknown", date(1), chat: "unknown"),
                             message("missing-chat", date(1), chat: "missing")])
         data.people = people.map { Person(id: $0.id, address: $0.address, displayName: "Same Name") }
-        data.conversations += [Conversation(id: "bad", name: "Bad direct", participantIDs: ["alice", "bob"], isGroup: false),
-                               Conversation(id: "unknown", name: "Unknown", participantIDs: ["unknown"], isGroup: false)]
+        data.conversations += [Conversation(id: "bad", title: "Bad direct", participantIDs: ["alice", "bob"], isGroup: false),
+                               Conversation(id: "unknown", title: "Unknown", participantIDs: ["unknown"], isGroup: false)]
         data.conversations.append(data.conversations[0])
         data.people.append(data.people[0])
         let range = DateRange(start: date(1), end: date(2))
@@ -243,7 +243,7 @@ struct ExtraStatisticsTests {
         records += (0..<40).map { message("group-\($0)", date(2, 3), chat: "g") }
         var data = dataset(records)
         data.people += counts.keys.map { Person(id: $0, address: "\($0)@example.com") }
-        data.conversations += counts.keys.map { Conversation(id: $0, name: $0, participantIDs: [$0], isGroup: false) }
+        data.conversations += counts.keys.map { Conversation(id: $0, title: $0, participantIDs: [$0], isGroup: false) }
         let february = DateRange(start: date(2), end: date(3), previousInterval: DateInterval(start: date(1), end: date(2)))
         let engine = StatisticsEngine(dataset: data, calendar: calendar)
 
