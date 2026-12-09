@@ -147,6 +147,7 @@ private struct NumbersSettings: View {
             Section {
                 definition("Messages", "Each message you sent or received counts once, attachments included. Reactions, edits, and group events don’t count.")
                 definition("People and groups", "People covers direct messages. Group messages count only under Groups. Hiding a person hides your direct messages with them.")
+                definition("Several addresses", "Phone numbers and email addresses on one contact card count as one person. Show Addresses Separately on their page counts each on its own.")
                 definition("Active days", "Days with at least one message.")
                 definition("Conversations", "A conversation starts after six hours of quiet. Whoever writes first started it.")
                 definition("Reply time", "The typical wait before one side answers the other, in direct messages only.")
