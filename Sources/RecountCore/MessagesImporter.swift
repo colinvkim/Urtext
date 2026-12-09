@@ -26,13 +26,11 @@ public struct MessagesImporter: Sendable {
             throw MessagesImportError.unsupportedSchema
         }
 
-        var warnings = ["Only history available on this Mac is included. Messages in iCloud and deleted history may be incomplete."]
+        var notes: [ImportNote] = []
         if !messageColumns.contains("associated_message_type") || !messageColumns.contains("item_type") {
-            warnings.append("This older database omits some event metadata. Reaction and system-event separation may be incomplete.")
+            notes.append(.missingEventMetadata)
         }
-        if !messageColumns.contains("guid") {
-            warnings.append("This database has no message identifiers. Messages are counted once per row; duplicates across rows cannot be identified.")
-        }
+        if !messageColumns.contains("guid") { notes.append(.missingMessageIdentifiers) }
 
         var people: [String: Person] = [:]
         var handles: [Int64: String] = [:]
@@ -65,11 +63,9 @@ public struct MessagesImporter: Sendable {
 
         var conversations: [String: Conversation] = [:]
         var chatToConversation: [Int64: String] = [:]
-        var chatServices: [Int64: String] = [:]
         var uncertainChats = 0
         let chatFields = ["ROWID", column("style", in: chatColumns), column("chat_identifier", in: chatColumns),
-                          column("display_name", in: chatColumns), column("guid", in: chatColumns),
-                          column("service_name", in: chatColumns)]
+                          column("display_name", in: chatColumns), column("guid", in: chatColumns)]
         try db.query("SELECT \(chatFields.joined(separator: ", ")) FROM chat ORDER BY ROWID") { row in
             let rowID = row.integer(0)
             let style = row.optionalInteger(1)
@@ -117,14 +113,13 @@ public struct MessagesImporter: Sendable {
                                                   nameSource: isGroup && displayName != nil ? .explicit : .participants)
             }
             chatToConversation[rowID] = id
-            chatServices[rowID] = row.nonemptyString(5)
         }
         try Task.checkCancellation()
 
         // Never SELECT *, join attachments, or decode body archives/edit history. The optional
         // text field is analyzed in memory and only its emoji counts enter the dataset.
         // Attachment-only and multipart bubbles use the same single message identifier.
-        let metadata = ["guid", "date", "is_from_me", "handle_id", "service", "associated_message_type",
+        let metadata = ["guid", "date", "is_from_me", "handle_id", "associated_message_type",
                         "item_type", "group_action_type", "date_edited", "is_system_message", "is_service_message",
                         "balloon_bundle_id", "associated_message_guid", "is_sent", "date_delivered"]
         var fields = ["m.ROWID"] + metadata.map { column($0, in: messageColumns, prefix: "m.") } + ["j.chat_id"]
@@ -145,7 +140,7 @@ public struct MessagesImporter: Sendable {
         var invalidDates = 0
         var unsent = 0
         var duplicates = 0
-        var unknownTypes = Set<String>()
+        var unrecognizedEvents = 0
         var scannedRows = 0
 
         func append(_ message: RawMessage, chats: Set<Int64>, text: String?) throws {
@@ -154,21 +149,26 @@ public struct MessagesImporter: Sendable {
                 unsent += 1
                 return
             }
-            let mapped = Set(chats.compactMap { chatToConversation[$0] })
+            // When the chats disagree, prefer a group, then the lowest conversation ID.
+            var linked: String?
+            var isAmbiguous = false
+            for chat in chats {
+                guard let candidate = chatToConversation[chat], candidate != linked else { continue }
+                guard let current = linked else { linked = candidate; continue }
+                isAmbiguous = true
+                let candidateIsGroup = conversations[candidate]?.isGroup == true
+                let currentIsGroup = conversations[current]?.isGroup == true
+                if candidateIsGroup != currentIsGroup ? candidateIsGroup : candidate < current { linked = candidate }
+            }
             // Orphan rows can be deleted/recoverable history. Do not guess a direct chat
             // using their sender, which would incorrectly pull group messages into People.
-            guard !mapped.isEmpty else { orphans += 1; return }
-            if mapped.count > 1 { ambiguous += 1 }
-            let conversationID = mapped.sorted {
-                let leftGroup = conversations[$0]?.isGroup == true
-                let rightGroup = conversations[$1]?.isGroup == true
-                return leftGroup != rightGroup ? leftGroup : $0 < $1
-            }[0]
+            guard let conversationID = linked else { orphans += 1; return }
+            if isAmbiguous { ambiguous += 1 }
             let id = message.guid?.lowercased() ?? "row:\(message.rowID)"
             let classification = Self.classify(message)
-            if let unknown = classification.unknown { unknownTypes.insert(unknown) }
 
             if messageIndexes[id] == nil {
+                if classification.isUnrecognized { unrecognizedEvents += 1 }
                 var sender: String?
                 if !message.isFromMe {
                     if let handle = message.handleID, handle > 0 {
@@ -190,12 +190,11 @@ public struct MessagesImporter: Sendable {
                         }
                     }
                 }
-                let service = message.service ?? chats.sorted().compactMap { chatServices[$0] }.first ?? "Unknown"
                 let emojiCounts = analyzeEmojis && classification.kind == .message
                     ? try text.map { try EmojiExtractor.count(in: $0) } : nil
                 messageIndexes[id] = records.count
                 records.append(MessageRecord(id: id, date: date, conversationID: conversationID, senderID: sender,
-                                             isFromMe: message.isFromMe, kind: classification.kind, service: service,
+                                             isFromMe: message.isFromMe, kind: classification.kind,
                                              emojiCounts: emojiCounts, sourceRowID: message.rowID))
             } else { duplicates += 1 }
 
@@ -225,43 +224,32 @@ public struct MessagesImporter: Sendable {
                 if let pending { try append(pending, chats: pendingChats, text: pendingText) }
                 let message = RawMessage(row: row)
                 pending = message
-                pendingText = analyzeEmojis && Self.classify(message).kind == .message ? row.string(17) : nil
+                pendingText = analyzeEmojis && Self.classify(message).kind == .message ? row.string(16) : nil
                 pendingChats.removeAll(keepingCapacity: true)
             }
-            if let chat = row.optionalInteger(16) { pendingChats.insert(chat) }
+            if let chat = row.optionalInteger(15) { pendingChats.insert(chat) }
         }
         if let pending { try append(pending, chats: pendingChats, text: pendingText) }
-        if orphans > 0 { warnings.append("\(orphans) records without an available conversation were omitted; they may include deleted history.") }
-        if ambiguous > 0 { warnings.append("\(ambiguous) records linked to multiple conversations were counted once. A group was preferred when the links disagreed.") }
-        if invalidDates > 0 { warnings.append("\(invalidDates) records with missing or invalid timestamps were omitted.") }
-        if unsent > 0 { warnings.append("\(unsent) outgoing records not marked as sent or delivered were omitted.") }
-        if duplicates > 0 { warnings.append("\(duplicates) duplicate message identifiers were counted once.") }
-        if !unknownHandles.isEmpty { warnings.append("\(unknownHandles.count) missing sender records are displayed with local unknown-sender labels.") }
-        if uncertainChats > 0 { warnings.append("\(uncertainChats) conversations had incomplete or inconsistent participant metadata; unknown labels or group classification were used.") }
-        if !unknownTypes.isEmpty {
-            warnings.append("Unrecognized event types (\(unknownTypes.sorted().joined(separator: ", "))) were kept with system events and excluded from message totals.")
-        }
-        if !editIndexes.isEmpty {
-            warnings.append("Edited messages count once at their original date. The separate edit count records the latest edit of each message; full edit and unsend history is not read.")
-        }
-        if analyzeEmojis {
-            let unavailable = records.filter { $0.kind == .message && $0.emojiCounts == nil }.count
-            warnings.append("Emoji analysis reads available plain text locally and retains only emoji counts. Attributed message bodies are not decoded; emoji totals may be incomplete.")
-            if unavailable > 0 {
-                warnings.append("\(unavailable) messages had no available plain text for emoji analysis, including attachment-only or attributed-body-only messages.")
-            }
-        }
+        let counted: [(Int, (Int) -> ImportNote)] = [
+            (orphans, ImportNote.orphanedRecords), (ambiguous, ImportNote.multipleConversations),
+            (invalidDates, ImportNote.invalidDates), (unsent, ImportNote.unsentMessages),
+            (duplicates, ImportNote.duplicateMessages), (unknownHandles.count, ImportNote.unknownSenders),
+            (uncertainChats, ImportNote.uncertainConversations), (unrecognizedEvents, ImportNote.unrecognizedEvents),
+            (editIndexes.count, ImportNote.editedMessages),
+            (analyzeEmojis ? records.count { $0.kind == .message && $0.emojiCounts == nil } : 0, ImportNote.messagesWithoutText)
+        ]
+        notes += counted.compactMap { count, note in count > 0 ? note(count) : nil }
         let usedConversations = Set(records.map(\.conversationID))
         let importedConversations = conversations.values.filter { usedConversations.contains($0.id) }.sorted { $0.id < $1.id }
         let usedPeople = Set(importedConversations.flatMap(\.participantIDs)).union(records.compactMap(\.senderID))
         return MessageDataset(messages: records.sorted { $0.date == $1.date ? $0.id < $1.id : $0.date < $1.date },
                               people: people.values.filter { usedPeople.contains($0.id) }.sorted { $0.id < $1.id },
-                              conversations: importedConversations, sourceName: url.lastPathComponent, warnings: warnings,
+                              conversations: importedConversations, sourceName: url.lastPathComponent, notes: notes,
                               emojiAnalysisEnabled: analyzeEmojis)
     }
 
     /// Conservative normalization merges the same address across services without guessing a country code.
-    public static func normalizedAddress(_ address: String) -> String {
+    private static func normalizedAddress(_ address: String) -> String {
         let trimmed = address.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if trimmed.contains("@") { return trimmed }
         let allowed = CharacterSet(charactersIn: "+0123456789 ()-.")
@@ -286,22 +274,21 @@ public struct MessagesImporter: Sendable {
         return Date(timeIntervalSinceReferenceDate: seconds)
     }
 
-    private static func classify(_ message: RawMessage) -> (kind: MessageKind, unknown: String?) {
+    private static func classify(_ message: RawMessage) -> (kind: MessageKind, isUnrecognized: Bool) {
         let associated = message.associatedType ?? 0
         if associated == 1000 || (2000...2007).contains(associated) || (3000...3007).contains(associated) {
-            return (.reaction, nil)
+            return (.reaction, false)
         }
-        if associated == 4000 { return (.system, nil) } // A poll vote is an event.
+        if associated == 4000 { return (.system, false) } // A poll vote is an event.
         if message.itemType != 0 || message.groupAction != 0 || message.isSystem || message.isService {
-            let unknown = (0...6).contains(message.itemType) ? nil : "item \(message.itemType)"
-            return (.system, unknown)
+            return (.system, !(0...6).contains(message.itemType))
         }
-        guard [0, 2, 3].contains(associated) else { return (.system, "association \(associated)") }
+        guard [0, 2, 3].contains(associated) else { return (.system, true) }
         if message.balloonID?.contains("com.apple.messages.Polls") == true,
            let target = message.associatedGUID, target.lowercased() != message.guid?.lowercased() {
-            return (.system, nil)
+            return (.system, false)
         }
-        return (.message, nil)
+        return (.message, false)
     }
 
     private func column(_ name: String, in columns: Set<String>, prefix: String = "") -> String {
@@ -333,7 +320,6 @@ private struct RawMessage {
     let date: Int64?
     let isFromMe: Bool
     let handleID: Int64?
-    let service: String?
     let associatedType: Int64?
     let itemType: Int64
     let groupAction: Int64
@@ -347,11 +333,11 @@ private struct RawMessage {
 
     init(row: MetadataRow) {
         rowID = row.integer(0); guid = row.nonemptyString(1); date = row.optionalInteger(2)
-        isFromMe = row.integer(3) != 0; handleID = row.optionalInteger(4); service = row.nonemptyString(5)
-        associatedType = row.optionalInteger(6); itemType = row.integer(7); groupAction = row.integer(8)
-        dateEdited = row.optionalInteger(9); isSystem = row.integer(10) != 0; isService = row.integer(11) != 0
-        balloonID = row.nonemptyString(12); associatedGUID = row.nonemptyString(13)
-        isSent = row.optionalInteger(14); dateDelivered = row.optionalInteger(15)
+        isFromMe = row.integer(3) != 0; handleID = row.optionalInteger(4)
+        associatedType = row.optionalInteger(5); itemType = row.integer(6); groupAction = row.integer(7)
+        dateEdited = row.optionalInteger(8); isSystem = row.integer(9) != 0; isService = row.integer(10) != 0
+        balloonID = row.nonemptyString(11); associatedGUID = row.nonemptyString(12)
+        isSent = row.optionalInteger(13); dateDelivered = row.optionalInteger(14)
     }
 }
 

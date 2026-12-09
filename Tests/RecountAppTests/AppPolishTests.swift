@@ -116,18 +116,19 @@ struct AppPolishTests {
         #expect(store.excludedPersonIDs.isEmpty)
     }
 
-    @Test("Only substantive import notes are surfaced and importing resets their dismissal")
+    @Test("Import notes are worded for display and importing resets their dismissal")
     func importNotesAreRelevant() async throws {
         let suite = "dev.recount.polish.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         var original = fixture
-        original.warnings = ["Only history available on this Mac is included. Messages in iCloud and deleted history may be incomplete.", "3 messages had no timestamp."]
+        original.notes = [.invalidDates(3)]
         let imported = original
         let store = AppStore(defaults: defaults, contactsAuthorized: { false }, messageLoader: { _, _ in imported }, contactAccessStatus: { .denied })
         let url = URL(fileURLWithPath: "/tmp/notes.db")
         await store.importMessages(from: url)
-        #expect(store.importNotes == ["3 messages had no timestamp."])
+        #expect(store.importNotes.count == 1)
+        #expect(store.importNotes.first?.contains("3") == true)
         #expect(store.canOfferContactsSetup)
         #expect(store.contactsActionTitle == "Open Contacts Settings")
         store.importNotesDismissed = true

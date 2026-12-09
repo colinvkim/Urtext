@@ -194,6 +194,31 @@ private struct PatternHoverAnnotation: View {
     }
 }
 
+/// Hour and weekday totals for the bar charts above, summed from the punchcard.
+private struct PatternBucket {
+    let index: Int
+    let label: String
+    let count: Int
+}
+
+private extension StatisticsReport {
+    var hourlyActivity: [PatternBucket] {
+        var counts = Array(repeating: 0, count: 24)
+        for cell in punchcard { counts[cell.hour] += cell.count }
+        return counts.enumerated().map { PatternBucket(index: $0.offset, label: "", count: $0.element) }
+    }
+
+    /// Weekdays in the punchcard's order, which starts at the calendar's first weekday.
+    var weekdayActivity: [PatternBucket] {
+        let symbols = Calendar.autoupdatingCurrent.shortWeekdaySymbols
+        return stride(from: 0, to: punchcard.count, by: 24).map { start in
+            let weekday = punchcard[start].weekday
+            return PatternBucket(index: weekday, label: symbols[weekday - 1],
+                                 count: punchcard[start..<start + 24].map(\.count).reduce(0, +))
+        }
+    }
+}
+
 struct ConversationSplit: View {
     let report: StatisticsReport
     var body: some View {

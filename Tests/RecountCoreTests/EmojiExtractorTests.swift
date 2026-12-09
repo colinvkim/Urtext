@@ -29,12 +29,4 @@ struct EmojiExtractorTests {
         }
         await #expect(throws: CancellationError.self) { try await task.value }
     }
-
-    @Test("Datasets saved before emoji analysis decode with analysis disabled")
-    func legacyDecoding() throws {
-        let legacy = Data(#"{"messages":[{"id":"old","date":0,"conversationID":"c","isFromMe":true,"kind":"message","service":"iMessage"}],"people":[],"conversations":[],"importedAt":0,"sourceName":"Messages","warnings":[]}"#.utf8)
-        let dataset = try JSONDecoder().decode(MessageDataset.self, from: legacy)
-        #expect(!dataset.emojiAnalysisEnabled)
-        #expect(dataset.messages[0].emojiCounts == nil)
-    }
 }

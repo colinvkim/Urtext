@@ -1,0 +1,178 @@
+import Foundation
+
+/// Statistics for one scope and date range. Every count covers actual messages unless named as an event.
+public struct StatisticsReport: Sendable {
+    public var total: Int
+    public var sent: Int
+    public var reactions: Int
+    public var systemEvents: Int
+    public var edits: Int
+    public var directCount: Int
+    /// For a person, their fraction of all included direct messages. For all messages, the direct fraction.
+    public var directShare: Double?
+    public var comparison: PeriodComparison
+    /// People whose direct messages rose or fell most. Overview only, and only with an available comparison.
+    public var movers: Movers?
+    public var firstAvailable: Date?
+    public var latestAvailable: Date?
+    /// One bucket per calendar day that overlaps the range, including empty days.
+    public var dailyActivity: [DateBucket]
+    public var monthlyActivity: [DateBucket]
+    public var activity: [DateBucket]
+    public var activityGranularity: ActivityGranularity
+    /// Seven weekdays of 24 hours, starting at the calendar's first weekday.
+    public var punchcard: [PunchcardCell]
+    public var participants: [ParticipantStatistics]
+    public var dynamics: ConversationDynamics
+    public var highlights: [StatisticsHighlight]
+    /// Monthly direct-message leaders, available in the overview scope only.
+    public var topContactsByMonth: [MonthlyTopContact]
+    public var emojiAnalysisEnabled: Bool
+    public var emojis: [EmojiStatistics]
+    /// Actual messages with readable, analyzed text, including messages that contain no emojis.
+    public var emojiAnalyzedMessages: Int
+
+    public var received: Int { total - sent }
+    public var groupCount: Int { total - directCount }
+    public var periodDays: Int { dailyActivity.count }
+    public var activeDays: Int { dailyActivity.count { $0.count > 0 } }
+    public var bothSentDays: Int { dailyActivity.count { $0.sent > 0 && $0.received > 0 } }
+    /// The earliest day with the most messages.
+    public var busiestDay: DateBucket? { Self.busiest(dailyActivity) }
+    /// The earliest month with the most messages.
+    public var mostActiveMonth: DateBucket? { Self.busiest(monthlyActivity) }
+    /// Actual messages without emoji analysis. Reactions and other events are never included.
+    public var emojiUnavailableMessages: Int { total - emojiAnalyzedMessages }
+
+    /// Percentage points: 25 means a 25% increase. Nil without a comparison or with an empty previous period.
+    public var percentChange: Double? {
+        guard case .available(let previous, _) = comparison, previous > 0 else { return nil }
+        return Double(total - previous) / Double(previous) * 100
+    }
+
+    static func busiest(_ buckets: [DateBucket]) -> DateBucket? {
+        buckets.filter { $0.count > 0 }.max { lhs, rhs in
+            lhs.count == rhs.count ? lhs.date > rhs.date : lhs.count < rhs.count
+        }
+    }
+}
+
+/// How the selected period compares with the one before it.
+public enum PeriodComparison: Sendable, Hashable {
+    /// Imported history covers the previous period.
+    case available(previousTotal: Int, previousRange: DateRange)
+    /// The selected dates continue past the import date, so a drop would be misleading.
+    case extendsPastImport
+    /// Imported history starts after the previous period begins.
+    case notEnoughHistory
+    /// The selection has no previous period, as with All time.
+    case noPreviousPeriod
+}
+
+/// The people whose direct-message totals changed most against the previous period.
+public struct Movers: Sendable, Hashable {
+    /// Changes smaller than this, up or down, are left out.
+    public static let minimumChange = 10
+    /// The most people listed in each direction.
+    public static let limit = 3
+
+    /// Biggest rise first. Equal changes sort by person ID.
+    public var rising: [Mover]
+    /// Biggest drop first. Equal changes sort by person ID.
+    public var falling: [Mover]
+}
+
+public struct Mover: Identifiable, Sendable, Hashable {
+    public var personID: String
+    public var current: Int
+    public var previous: Int
+    public var change: Int { current - previous }
+    public var id: String { personID }
+}
+
+public enum ActivityGranularity: String, Sendable { case day, week, month }
+
+public struct DateBucket: Identifiable, Sendable, Hashable {
+    public var date: Date
+    public var sent: Int
+    public var received: Int
+    public var count: Int { sent + received }
+    public var id: Date { date }
+    public init(date: Date, sent: Int = 0, received: Int = 0) {
+        self.date = date; self.sent = sent; self.received = received
+    }
+}
+
+/// Messages sent or received in one hour of one weekday, across the whole range.
+public struct PunchcardCell: Identifiable, Sendable, Hashable {
+    /// The `Calendar` weekday number, where 1 is Sunday.
+    public var weekday: Int
+    /// The hour of the day, 0 through 23.
+    public var hour: Int
+    public var count: Int
+    public var id: Int { weekday * 24 + hour }
+}
+
+public struct ParticipantStatistics: Identifiable, Sendable {
+    public var id: String
+    public var name: String
+    public var count: Int
+    public var isMe: Bool
+}
+
+public struct PersonStatistics: Identifiable, Sendable {
+    public var person: Person
+    public var sent: Int
+    public var received: Int
+    public var activeDays: Int
+    public var latestMessage: Date?
+    public var total: Int { sent + received }
+    public var id: String { person.id }
+}
+
+public struct GroupStatistics: Identifiable, Sendable {
+    public var conversation: Conversation
+    public var sent: Int
+    public var received: Int
+    public var activeDays: Int
+    public var latestMessage: Date?
+    public var total: Int { sent + received }
+    public var id: String { conversation.id }
+}
+
+public struct EmojiStatistics: Identifiable, Sendable, Hashable {
+    public var emoji: String
+    public var sent: Int
+    public var received: Int
+    public var total: Int { sent + received }
+    public var id: String { emoji }
+}
+
+public struct MonthlyTopContact: Identifiable, Sendable {
+    public var date: Date
+    /// All contacts tied for the most direct messages; empty when the month has no direct messages.
+    public var leaders: [PersonStatistics]
+    public var id: Date { date }
+}
+
+/// A fact worth calling out. Highlights carry IDs, not names, because contact names and local
+/// labels can change after the calculation.
+public enum StatisticsHighlight: Identifiable, Sendable, Hashable {
+    /// The earliest month with the most messages. `isTie` means another month had as many.
+    case busiestMonth(Date, messages: Int, isTie: Bool)
+    /// The earliest day with the most messages. `isTie` means another day had as many.
+    case busiestDay(Date, messages: Int, isTie: Bool)
+    /// The person with the most direct messages, when no one ties them.
+    case topPerson(personID: String, messages: Int)
+    /// The group with the most messages, when no group ties it.
+    case topGroup(conversationID: String, messages: Int)
+    /// The person with the longest daily streak of direct messages, at least two days, when no one ties them.
+    case longestStreak(personID: String, streak: DayStreak)
+    /// The person with the fastest median reply to me, among people with at least
+    /// `quickestReplierMinimumReplies` replies, when no one ties them.
+    case quickestReplier(personID: String, replies: ReplyTime)
+
+    public static let quickestReplierMinimumReplies = 20
+
+    public var id: Self { self }
+}

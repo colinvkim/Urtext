@@ -28,13 +28,12 @@ struct ImporterTests {
         #expect(dataset.people.count == 1)
         #expect(dataset.conversations.count == 1)
         #expect(dataset.conversations.first?.isGroup == false)
-        #expect(Set(dataset.messages.map(\.service)) == ["iMessage", "MMS", "RCS"])
         #expect(try Data(contentsOf: fixture.url) == before)
         let encoded = String(decoding: try JSONEncoder().encode(dataset), as: UTF8.self)
         #expect(!encoded.contains("private text"))
         #expect(!dataset.emojiAnalysisEnabled)
         #expect(dataset.messages.allSatisfy { $0.emojiCounts == nil })
-        #expect(dataset.warnings.contains { $0.contains("duplicate message") })
+        #expect(dataset.notes == [.duplicateMessages(1)])
     }
 
     @Test("Optional emoji analysis counts canonical messages and retains no message text")
@@ -66,8 +65,7 @@ struct ImporterTests {
         #expect(dataset.messages.first { $0.id == "empty-text" }?.emojiCounts == [:])
         #expect(dataset.messages.filter { $0.kind != .message }.allSatisfy { $0.emojiCounts == nil })
         #expect(try Data(contentsOf: fixture.url) == before)
-        #expect(dataset.warnings.contains { $0.contains("1 messages had no available plain text") })
-        #expect(dataset.warnings.contains { $0.contains("Attributed message bodies are not decoded") })
+        #expect(dataset.notes.contains(.messagesWithoutText(1)))
         let encoded = String(decoding: try JSONEncoder().encode(dataset), as: UTF8.self)
         #expect(!encoded.contains("private sentence"))
         #expect(!encoded.contains("attributedBody"))
@@ -108,7 +106,7 @@ struct ImporterTests {
         #expect(dataset.emojiAnalysisEnabled)
         #expect(dataset.messages.count == 1)
         #expect(dataset.messages[0].emojiCounts == nil)
-        #expect(dataset.warnings.contains { $0.contains("no available plain text") })
+        #expect(dataset.notes == [.messagesWithoutText(1)])
     }
 
     @Test("Tapbacks, custom emoji, removals, edits, and group events are separate")
@@ -146,7 +144,8 @@ struct ImporterTests {
         #expect(dataset.messages.filter { $0.kind == .edit }.count == 1)
         #expect(dataset.messages.first { $0.id == "original" }?.kind == .message)
         #expect(dataset.messages.first { $0.kind == .edit }?.date == Date(timeIntervalSinceReferenceDate: 700000020))
-        #expect(dataset.warnings.contains { $0.contains("association 9999") && $0.contains("item 50") })
+        #expect(dataset.notes.contains(.unrecognizedEvents(2)))
+        #expect(dataset.notes.contains(.editedMessages(1)))
     }
 
     @Test("Groups count outgoing messages once and never become direct contacts")
@@ -173,8 +172,8 @@ struct ImporterTests {
         #expect(dataset.messages.first { $0.id == "ambiguous" }?.conversationID == "group:chat-two-members")
         #expect(dataset.messages.first { $0.id == "unknown" }?.senderID == "unknown:handle:88")
         #expect(dataset.messages.first { $0.id == "missing-sender" }?.senderID != nil)
-        #expect(dataset.warnings.contains { $0.contains("without an available conversation") })
-        #expect(dataset.warnings.contains { $0.contains("multiple conversations") })
+        #expect(dataset.notes.contains(.orphanedRecords(1)))
+        #expect(dataset.notes.contains(.multipleConversations(1)))
     }
 
     @Test("Missing and empty group titles are generated from participants")
@@ -264,7 +263,7 @@ struct ImporterTests {
             """)
         let empty = try MessagesImporter().load(from: fixture.url)
         #expect(empty.messages.isEmpty)
-        #expect(empty.warnings.contains { $0.contains("older database") })
+        #expect(empty.notes == [.missingEventMetadata, .missingMessageIdentifiers])
         try fixture.execute("""
             INSERT INTO handle VALUES ('PERSON@EXAMPLE.COM');
             INSERT INTO chat VALUES ('person@example.com');
@@ -329,8 +328,7 @@ struct ImporterTests {
             """)
         let dataset = try MessagesImporter().load(from: fixture.url)
         #expect(dataset.messages.map(\.id) == ["delivered", "received"])
-        #expect(dataset.warnings.contains { $0.contains("3 records with missing or invalid timestamps") })
-        #expect(dataset.warnings.contains { $0.contains("1 outgoing records") })
+        #expect(dataset.notes == [.invalidDates(3), .unsentMessages(1)])
     }
 
     @Test("A poll creation is one message; poll updates are events")

@@ -42,8 +42,6 @@ public enum DemoData {
                 guard let date, date <= now else { continue }
                 let fromMe = random.next(100) < fromMeRate
                 let sender = fromMe ? nil : conversation.participantIDs[random.next(conversation.participantIDs.count)]
-                let serviceDraw = random.next(100)
-                let service = serviceDraw < 92 ? "iMessage" : (serviceDraw < 98 ? "SMS" : "RCS")
                 sequence += 1
                 // Use the existing sequence so emoji samples do not alter the message history.
                 let emojiCounts: [String: Int] = switch sequence % 13 {
@@ -52,16 +50,16 @@ public enum DemoData {
                 default: [:]
                 }
                 records.append(MessageRecord(id: "demo-\(sequence)", date: date, conversationID: conversation.id,
-                                             senderID: sender, isFromMe: fromMe, service: service, emojiCounts: emojiCounts))
+                                             senderID: sender, isFromMe: fromMe, emojiCounts: emojiCounts))
                 let event = random.next(120)
                 if event < 8 {
                     sequence += 1
                     records.append(MessageRecord(id: "demo-\(sequence)", date: date, conversationID: conversation.id,
-                                                 senderID: sender, isFromMe: fromMe, kind: .reaction, service: service))
+                                                 senderID: sender, isFromMe: fromMe, kind: .reaction))
                 } else if event == 8 {
                     sequence += 1
                     records.append(MessageRecord(id: "demo-\(sequence)", date: date, conversationID: conversation.id,
-                                                 senderID: sender, isFromMe: fromMe, kind: .edit, service: service))
+                                                 senderID: sender, isFromMe: fromMe, kind: .edit))
                 }
             }
         }
@@ -118,7 +116,7 @@ public enum DemoData {
         }
         return MessageDataset(messages: records.sorted { $0.date == $1.date ? $0.id < $1.id : $0.date < $1.date },
                               people: people, conversations: direct + groups, importedAt: now,
-                              sourceName: "Sample data", warnings: ["These are invented conversations. Your Messages have not been accessed."],
+                              sourceName: "Sample data",
                               emojiAnalysisEnabled: true)
     }
 

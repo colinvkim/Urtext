@@ -23,12 +23,9 @@ struct HighlightsPanel: View {
 
     @ViewBuilder
     private func highlightView(_ highlight: StatisticsHighlight) -> some View {
-        let presentation = HighlightPresentation(highlight, calendar: store.calendar)
-        if let targetID = highlight.targetID, highlight.kind == .topPerson || highlight.kind == .topGroup {
-            Button {
-                if highlight.kind == .topPerson { store.openPerson(targetID) }
-                else { store.openGroup(targetID) }
-            } label: {
+        let presentation = HighlightPresentation(highlight, calendar: store.calendar, name: name(of:))
+        if let open = destination(of: highlight) {
+            Button(action: open) {
                 highlightContent(presentation, navigable: true)
             }
             .buttonStyle(.plain)
@@ -39,6 +36,20 @@ struct HighlightsPanel: View {
         } else {
             highlightContent(presentation, navigable: false)
                 .accessibilityElement(children: .combine)
+        }
+    }
+
+    /// Highlights carry IDs. Names follow the current contact names and local labels.
+    private func name(of id: String) -> String {
+        store.dataset?.people.first { $0.id == id }?.name
+            ?? store.dataset?.conversations.first { $0.id == id }?.name ?? "Someone"
+    }
+
+    private func destination(of highlight: StatisticsHighlight) -> (() -> Void)? {
+        switch highlight {
+        case .topPerson(let id, _), .longestStreak(let id, _), .quickestReplier(let id, _): { store.openPerson(id) }
+        case .topGroup(let id, _): { store.openGroup(id) }
+        case .busiestMonth, .busiestDay: nil
         }
     }
 
@@ -72,37 +83,49 @@ struct HighlightPresentation {
     let detail: String
     let symbol: String
 
-    init(_ highlight: StatisticsHighlight, calendar: Calendar, locale: Locale = .autoupdatingCurrent) {
-        switch highlight.kind {
-        case .busiestMonth:
-            let month = highlight.date.map {
-                ActivityDateLabels.bucket($0, granularity: .month, calendar: calendar, includeYear: true, locale: locale)
-            } ?? "A month"
-            category = highlight.isTie ? "Busiest month · Tied" : "Busiest month"
+    init(_ highlight: StatisticsHighlight, calendar: Calendar, locale: Locale = .autoupdatingCurrent,
+         name: (String) -> String) {
+        switch highlight {
+        case .busiestMonth(let date, let messages, let isTie):
+            let month = ActivityDateLabels.bucket(date, granularity: .month, calendar: calendar, includeYear: true, locale: locale)
+            category = isTie ? "Busiest month · Tied" : "Busiest month"
             value = month
-            title = highlight.isTie ? "\(month) tied for your busiest month" : "\(month) was your busiest month"
-            detail = "\(highlight.count.formatted()) messages in the selected dates"
+            title = isTie ? "\(month) tied for your busiest month" : "\(month) was your busiest month"
+            detail = "\(messages.formatted()) messages in the selected dates"
             symbol = "calendar"
-        case .topPerson:
-            let name = highlight.name ?? "A person"
-            category = highlight.isTie ? "Top contact · Tied" : "Top contact"
-            value = name
-            title = highlight.isTie ? "\(name) tied for your top contact" : "\(name) was your top contact"
-            detail = "\(highlight.count.formatted()) direct messages"
+        case .busiestDay(let date, let messages, let isTie):
+            let day = ActivityDateLabels.day(date, calendar: calendar, includeYear: true, locale: locale)
+            category = isTie ? "Busiest day · Tied" : "Busiest day"
+            value = day
+            title = isTie ? "\(day) tied for your busiest day" : "\(day) was your busiest day"
+            detail = "\(messages.formatted()) messages"
+            symbol = "chart.bar"
+        case .topPerson(let id, let messages):
+            value = name(id)
+            category = "Top contact"
+            title = "\(value) was your top contact"
+            detail = "\(messages.formatted()) direct messages"
             symbol = "person.bubble"
-        case .topGroup:
-            let name = highlight.name ?? "A group"
-            category = highlight.isTie ? "Most active group · Tied" : "Most active group"
-            value = name
-            title = highlight.isTie ? "\(name) tied for your most active group" : "\(name) was your most active group"
-            detail = "\(highlight.count.formatted()) group messages"
+        case .topGroup(let id, let messages):
+            value = name(id)
+            category = "Most active group"
+            title = "\(value) was your most active group"
+            detail = "\(messages.formatted()) group messages"
             symbol = "person.3"
-        case .activeDays:
-            category = "Active days"
-            value = "\(highlight.count.formatted()) \(highlight.count == 1 ? "day" : "days")"
-            title = "Your conversations were active on \(value)"
-            detail = "Days with sent or received messages"
-            symbol = "bubble.left.and.bubble.right"
+        case .longestStreak(let id, let streak):
+            value = name(id)
+            category = "Longest streak"
+            title = "You and \(value) talked \(streak.days.formatted()) days in a row"
+            detail = "\(streak.days.formatted()) days from \(ActivityDateLabels.day(streak.start, calendar: calendar, includeYear: true, locale: locale))"
+            symbol = "flame"
+        case .quickestReplier(let id, let replies):
+            value = name(id)
+            category = "Quickest replier"
+            let median = Duration.seconds(replies.median)
+                .formatted(.units(allowed: [.hours, .minutes, .seconds], width: .abbreviated, maximumUnitCount: 2))
+            title = "\(value) replies fastest"
+            detail = "Usually within \(median)"
+            symbol = "bolt"
         }
     }
 }

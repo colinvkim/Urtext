@@ -58,10 +58,9 @@ struct StatisticsTests {
         data.importedAt = date(2025, 2, 1)
         let selected = DatePreset.custom.resolve(customStart: date(2025, 2, 1), customEnd: date(2025, 2, 10), calendar: calendar)
         let report = StatisticsEngine(dataset: data, calendar: calendar).report(in: selected)
-        #expect(report.previousTotal == nil)
+        #expect(report.comparison == .extendsPastImport)
         #expect(report.percentChange == nil)
         #expect(report.total == 1)
-        #expect(report.comparisonNote == "This period extends beyond the import date.")
     }
 
     @Test("Half-open date ranges count calendar days across daylight saving time")
@@ -82,8 +81,27 @@ struct StatisticsTests {
         #expect(report.dailyActivity.count == 3)
         #expect(report.dailyActivity.map(\.count) == [2, 1, 1])
         #expect(report.busiestDay?.date == start)
-        #expect(report.weekdayActivity.first?.index == 2)
-        #expect(report.hourlyActivity[23].count == 2)
+        #expect(report.punchcard.filter { $0.hour == 23 }.map(\.count).reduce(0, +) == 2)
+    }
+
+    @Test("The punchcard starts at the calendar's first weekday and counts each hour of each weekday")
+    func testPunchcardFollowsFirstWeekday() {
+        let records = [message("saturday-midnight", date(2025, 3, 8, 0)),
+                       message("sunday-morning", date(2025, 3, 9, 8, 15)),
+                       message("monday-late", date(2025, 3, 10, 23, 1), me: true),
+                       message("monday-later", date(2025, 3, 10, 23, 59)),
+                       message("next-monday", date(2025, 3, 17, 23, 30)),
+                       message("reaction", date(2025, 3, 10, 23, 2), kind: .reaction)]
+        let punchcard = StatisticsEngine(dataset: dataset(records), calendar: calendar)
+            .report(in: range(date(2025, 3, 1, 0), date(2025, 4, 1, 0))).punchcard
+        #expect(punchcard.count == 7 * 24)
+        #expect(stride(from: 0, to: punchcard.count, by: 24).map { punchcard[$0].weekday } == [2, 3, 4, 5, 6, 7, 1])
+        #expect(punchcard.prefix(24).map(\.hour) == Array(0..<24))
+        #expect(punchcard.first { $0.weekday == 2 && $0.hour == 23 }?.count == 3)
+        #expect(punchcard.first { $0.weekday == 1 && $0.hour == 8 }?.count == 1)
+        #expect(punchcard.first { $0.weekday == 7 && $0.hour == 0 }?.count == 1)
+        #expect(punchcard.map(\.count).reduce(0, +) == 5)
+        #expect(Set(punchcard.map(\.id)).count == punchcard.count)
     }
 
     @Test("People rankings combine services and exclude group conversations")
@@ -143,25 +161,24 @@ struct StatisticsTests {
     }
 
     @Test("Comparisons require earlier history and handle a zero baseline")
-    func testComparisonRequiresEarlierHistoryAndHandlesZeroBaseline() {
+    func testComparisonRequiresEarlierHistoryAndHandlesZeroBaseline() throws {
         let selection = DateRange(start: date(2025, 1, 1, 0), end: date(2025, 2, 1, 0),
                                   previousInterval: DateInterval(start: date(2024, 12, 1, 0), end: date(2025, 1, 1, 0)))
         let current = [message("now1", date(2025, 1, 1)), message("now2", date(2025, 1, 2))]
         let incomplete = StatisticsEngine(dataset: dataset(current), calendar: calendar).report(in: selection)
-        #expect(incomplete.previousTotal == nil)
-        #expect(incomplete.previousRange == nil)
+        #expect(incomplete.comparison == .notEnoughHistory)
         #expect(incomplete.percentChange == nil)
-        #expect(incomplete.comparisonNote != nil)
         let full = current + [message("history", date(2023, 1, 1), chat: "b", sender: "bob"), message("previous", date(2024, 12, 2))]
         let engine = StatisticsEngine(dataset: dataset(full), calendar: calendar)
         let report = engine.report(for: .person("alice"), in: selection)
-        #expect(report.previousTotal == 1)
-        #expect(report.previousRange == selection.previousRange)
+        let previous = try #require(selection.previousRange)
+        #expect(report.comparison == .available(previousTotal: 1, previousRange: previous))
         #expect(report.percentChange == 100)
         let zero = engine.report(for: .person("bob"), in: selection)
-        #expect(zero.previousTotal == 0)
-        #expect(zero.previousRange == selection.previousRange)
+        #expect(zero.comparison == .available(previousTotal: 0, previousRange: previous))
         #expect(zero.percentChange == nil)
+        let allTime = engine.report(in: DateRange(start: selection.start, end: selection.end))
+        #expect(allTime.comparison == .noPreviousPeriod)
     }
 
     @Test("Calendar-year and rolling ranges differ and custom end dates are inclusive")

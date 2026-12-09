@@ -37,11 +37,11 @@ struct InsightsPresentationTests {
         let date = try #require(ISO8601DateFormatter().date(from: "2026-01-01T00:30:00Z"))
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try #require(TimeZone(identifier: "America/Los_Angeles"))
-        let highlight = StatisticsHighlight(kind: .busiestMonth, date: date, count: 12, isTie: true)
-        let presentation = HighlightPresentation(highlight, calendar: calendar, locale: Locale(identifier: "en_US_POSIX"))
+        let highlight = StatisticsHighlight.busiestMonth(date, messages: 12, isTie: true)
+        let presentation = HighlightPresentation(highlight, calendar: calendar, locale: Locale(identifier: "en_US_POSIX"), name: { $0 })
         #expect(presentation.title == "December 2025 tied for your busiest month")
         #expect(presentation.detail == "12 messages in the selected dates")
         calendar.timeZone = try #require(TimeZone(secondsFromGMT: 0))
-        #expect(HighlightPresentation(highlight, calendar: calendar, locale: Locale(identifier: "en_US_POSIX")).title == "January 2026 tied for your busiest month")
+        #expect(HighlightPresentation(highlight, calendar: calendar, locale: Locale(identifier: "en_US_POSIX"), name: { $0 }).title == "January 2026 tied for your busiest month")
     }
 }
