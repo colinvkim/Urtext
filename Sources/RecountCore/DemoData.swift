@@ -63,7 +63,9 @@ public enum DemoData {
                     let others = conversation.participantIDs.filter { $0 != sender }
                     let reactor = fromMe || (conversation.isGroup && sequence % 2 == 1 && !others.isEmpty)
                         ? others[sequence % others.count] : nil
-                    let tapback = reactor == nil ? myTapbacks[sequence % myTapbacks.count] : theirTapbacks[sequence % theirTapbacks.count]
+                    // Halve the sequence first: in a group, its parity already picked who reacts.
+                    let tapback = reactor == nil ? myTapbacks[sequence / 2 % myTapbacks.count]
+                        : theirTapbacks[sequence / 2 % theirTapbacks.count]
                     let reacted = min(date.addingTimeInterval(Double(60 + sequence % 900)), now)
                     sequence += 1
                     records.append(MessageRecord(id: "demo-\(sequence)", date: reacted, conversationID: conversation.id,
