@@ -26,8 +26,6 @@ struct ContentView: View {
                     .onChange(of: store.section, initial: true) { _, section in
                         visitedSections.insert(section)
                     }
-                    .background(RecountStyle.background)
-                    .safeAreaInset(edge: .top, spacing: 0) { importNotice }
                     .safeAreaInset(edge: .bottom, spacing: 0) { statusBar(for: dataset) }
                     .navigationTitle(windowTitle)
                     .toolbar { reportToolbar }
@@ -40,13 +38,6 @@ struct ContentView: View {
         .navigationTitle(windowTitle)
         .onChange(of: store.dataset != nil) { _, hasData in onboarding.datasetChanged(hasData: hasData) }
         .sheet(isPresented: $store.showImport) { ImportView(store: store, onboarding: onboarding) }
-        .sheet(isPresented: $store.showImportNotes) { ImportNotesView(store: store) }
-        .sheet(isPresented: $store.showPrivacy) {
-            VStack(alignment: .trailing, spacing: 0) {
-                PrivacyView(store: store, showCountingDetails: true)
-                Button("Done") { store.showPrivacy = false }.keyboardShortcut(.defaultAction).padding(.top, 20)
-            }.padding(28).frame(width: 630)
-        }
         .alert("Recount couldn’t import this database", isPresented: Binding(get: { store.errorMessage != nil && !store.showImport }, set: { if !$0 { store.errorMessage = nil } })) {
             Button("OK", role: .cancel) { store.errorMessage = nil }
         } message: { Text(store.errorMessage ?? "") }
@@ -93,16 +84,6 @@ struct ContentView: View {
 
     private func sidebar(for dataset: MessageDataset) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 9) {
-                RecountMark(size: 32)
-                Text("Recount")
-                    .font(.system(size: 24, weight: .medium, design: .serif))
-            }
-            .accessibilityElement(children: .combine)
-            .padding(.horizontal, 16)
-            .padding(.top, 12)
-            .padding(.bottom, 18)
-
             List(selection: Binding<AppSection?>(
                 get: { store.section },
                 set: { if let section = $0 { store.navigate(to: section) } }
@@ -191,57 +172,16 @@ struct ContentView: View {
     }
 
     @ViewBuilder private func statusBar(for dataset: MessageDataset) -> some View {
-        if columnVisibility == .detailOnly || !store.importNotes.isEmpty || store.isImporting ||
-            store.isCalculating || store.isResolvingContacts || store.exclusionChange != nil {
-            VStack(alignment: .leading, spacing: 8) {
-                if columnVisibility == .detailOnly || !store.importNotes.isEmpty {
-                    HStack {
-                        if columnVisibility == .detailOnly { sourceLabel(for: dataset) }
-                        Spacer()
-                        if !store.importNotes.isEmpty {
-                            Button("Import notes (\(store.importNotes.count))") { store.showImportNotes = true }
-                                .buttonStyle(.link)
-                        }
-                    }
-                }
-                if store.isImporting || store.isCalculating || store.isResolvingContacts {
-                    HStack(spacing: 8) {
-                        ProgressView().controlSize(.small)
-                        Text(store.importStatus ?? (store.isCalculating ? "Calculating statistics…" : "Refreshing names & photos…"))
-                        Spacer()
-                        if store.isImporting { Button("Cancel", action: store.cancelImport) }
-                    }
-                }
-                if let change = store.exclusionChange {
-                    HStack(spacing: 12) {
-                        Label(change.message, systemImage: change.wasExcluded ? "eye" : "eye.slash")
-                            .lineLimit(2)
-                        Spacer()
-                        Button("Undo", action: store.undoExclusion)
-                        Button { store.exclusionChange = nil } label: { Image(systemName: "xmark") }
-                            .buttonStyle(.plain).accessibilityLabel("Dismiss exclusion notification")
-                    }
-                }
+        if store.isImporting || store.isCalculating || store.isResolvingContacts {
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text(store.importStatus ?? (store.isCalculating ? "Calculating statistics…" : "Refreshing names & photos…"))
+                Spacer()
+                if store.isImporting { Button("Cancel", action: store.cancelImport) }
             }
             .font(.callout).padding(.horizontal, 20).padding(.vertical, 7)
             .background(.regularMaterial)
             .overlay(alignment: .top) { Divider() }
-        }
-    }
-
-    @ViewBuilder private var importNotice: some View {
-        if !store.importNotes.isEmpty && !store.importNotesDismissed {
-            HStack(spacing: 10) {
-                Image(systemName: "info.circle").foregroundStyle(.secondary)
-                Text("Imported with \(store.importNotes.count) \(store.importNotes.count == 1 ? "note" : "notes") about the available statistics.")
-                Spacer()
-                Button("Review notes") { store.showImportNotes = true }
-                Button { store.importNotesDismissed = true } label: { Image(systemName: "xmark") }
-                    .buttonStyle(.plain).accessibilityLabel("Dismiss import summary")
-            }
-            .font(.callout).padding(.horizontal, 20).padding(.vertical, 10)
-            .background(.regularMaterial)
-            .overlay(alignment: .bottom) { Divider() }
         }
     }
 

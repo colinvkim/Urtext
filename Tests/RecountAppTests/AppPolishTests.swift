@@ -90,33 +90,7 @@ struct AppPolishTests {
         #expect(defaults.object(forKey: "localGroupLabels") == nil)
     }
 
-    @Test("Undo restores only the latest exclusion and preserves direct/group counting rules")
-    func undoRestoresLatestChange() async throws {
-        let suite = "dev.recount.polish.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let original = fixture
-        let store = AppStore(defaults: defaults, contactsAuthorized: { false }, messageLoader: { _, _ in original })
-        await store.importMessages(from: URL(fileURLWithPath: "/tmp/undo.db"))
-        store.toggleExclusion(personID: "a")
-        store.toggleExclusion(conversationID: "group")
-        store.undoExclusion()
-        try await waitForStatistics(store)
-        #expect(store.excludedPersonIDs == ["a"])
-        #expect(store.excludedConversationIDs.isEmpty)
-        #expect(store.overviewReport?.total == 1)
-        #expect(store.overviewReport?.groupCount == 1)
-        #expect(store.exclusionChange == nil)
-        store.toggleExclusion(personID: "a")
-        store.undoExclusion()
-        #expect(store.excludedPersonIDs == ["a"])
-        #expect(defaults.stringArray(forKey: "excludedPeople") == ["a"])
-        store.forgetData()
-        store.undoExclusion()
-        #expect(store.excludedPersonIDs.isEmpty)
-    }
-
-    @Test("Import notes are worded for display and importing resets their dismissal")
+    @Test("Import notes are worded for display")
     func importNotesAreRelevant() async throws {
         let suite = "dev.recount.polish.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
@@ -129,14 +103,9 @@ struct AppPolishTests {
         await store.importMessages(from: url)
         #expect(store.importNotes.count == 1)
         #expect(store.importNotes.first?.contains("3") == true)
-        #expect(store.canOfferContactsSetup)
         #expect(store.contactsActionTitle == "Open Contacts Settings")
-        store.importNotesDismissed = true
-        await store.importMessages(from: url)
-        #expect(!store.importNotesDismissed)
         store.forgetData()
         #expect(store.importNotes.isEmpty)
-        #expect(!store.canOfferContactsSetup)
     }
 
     @Test("Granting Contacts in Settings refreshes names when returning to the app")
@@ -153,7 +122,6 @@ struct AppPolishTests {
         store.refreshContactsAccess()
         try await waitUntil(timeout: .seconds(5)) { store.contactsMessage != nil }
         #expect(store.dataset?.people.first?.name == "Alex")
-        #expect(!store.canOfferContactsSetup)
         #expect(store.contactsActionTitle == "Refresh names & photos")
     }
 

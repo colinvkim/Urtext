@@ -39,9 +39,6 @@ struct RecountApp: App {
                         .keyboardShortcut(KeyEquivalent(Character(String(index + 1))))
                 }
             }
-            CommandGroup(replacing: .help) {
-                Button("How Recount Counts Messages") { store.showPrivacy = true }
-            }
         }
         Settings {
             PrivacyView(store: store)

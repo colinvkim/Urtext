@@ -2,29 +2,6 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-struct RecountMark: View {
-    let size: CGFloat
-
-    var body: some View {
-        let heights: [CGFloat] = [0.22, 0.40, 0.29, 0.52]
-        ZStack(alignment: .bottom) {
-            RoundedRectangle(cornerRadius: size * 0.27, style: .continuous)
-                .fill(RecountStyle.forestFill)
-            HStack(alignment: .bottom, spacing: size * 0.065) {
-                ForEach(heights.indices, id: \.self) { index in
-                    RoundedRectangle(cornerRadius: size * 0.025)
-                        .fill(index == 2 ? Color(red: 0.76, green: 0.85, blue: 0.73)
-                                         : Color(red: 0.98, green: 0.97, blue: 0.90))
-                        .frame(width: size * 0.105, height: size * heights[index])
-                }
-            }
-            .padding(.bottom, size * 0.24)
-        }
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
-    }
-}
-
 struct ImportView: View {
     @Bindable var store: AppStore
     let onboarding: OnboardingModel
@@ -110,37 +87,6 @@ struct ImportView: View {
     }
 }
 
-struct ContactsSetupPrompt: View {
-    @Bindable var store: AppStore
-
-    var body: some View {
-        if store.canOfferContactsSetup {
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: "person.crop.circle.badge.checkmark")
-                    .font(.title2).foregroundStyle(RecountStyle.forest)
-                VStack(alignment: .leading, spacing: 5) {
-                    Text("Show contact names and photos").font(.headline)
-                    Text("Optionally match phone numbers and email addresses using Contacts on this Mac.")
-                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    ContactsAccessAction(store: store).padding(.top, 4)
-                }
-                Spacer(minLength: 0)
-                Button { store.contactsSetupDismissed = true } label: {
-                    Image(systemName: "xmark").foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain).accessibilityLabel("Dismiss Contacts suggestion")
-                .help("You can enable Contacts later in Settings")
-            }
-            .padding(14)
-            .background(RecountStyle.forest.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
-            .onAppear { store.refreshContactsAccess() }
-            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-                store.refreshContactsAccess()
-            }
-        }
-    }
-}
-
 private struct ContactsAccessAction: View {
     let store: AppStore
 
@@ -158,29 +104,6 @@ private struct ContactsAccessAction: View {
             if store.isResolvingContacts { ProgressView().controlSize(.small) }
         }
         .disabled(store.isResolvingContacts || store.isImporting || store.isDemo || store.dataset == nil)
-    }
-}
-
-struct ImportNotesView: View {
-    @Bindable var store: AppStore
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            Text("Import notes").font(.title2.weight(.semibold))
-            Text("Some source records need extra context when interpreting your statistics.")
-                .font(.body).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            if let source = store.sourceDescription {
-                Label(source, systemImage: "externaldrive").font(.callout).textSelection(.enabled)
-            }
-            ScrollView {
-                ImportNotesList(notes: store.importNotes)
-            }.frame(maxHeight: 360)
-            HStack {
-                Spacer()
-                Button("Done") { store.showImportNotes = false }.keyboardShortcut(.defaultAction)
-            }
-        }
-        .padding(28).frame(width: 560)
     }
 }
 
@@ -294,7 +217,7 @@ struct PrivacyView: View {
             store.refreshContactsAccess()
         }
         .confirmationDialog("Forget Recount’s imported data and preferences?", isPresented: $confirmForget, titleVisibility: .visible) {
-            Button("Forget All Data", role: .destructive) { store.forgetData(); store.showPrivacy = false }
+            Button("Forget All Data", role: .destructive) { store.forgetData() }
         } message: { Text("This clears Recount’s imported data, contact names and photos, person and group labels, and exclusions. Your Messages and Contacts are not changed.") }
     }
 

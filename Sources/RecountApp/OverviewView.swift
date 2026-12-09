@@ -79,7 +79,7 @@ struct TopContactsPanel: View {
                                         Gauge(value: Double(person.total), in: 0...Double(maximum)) { EmptyView() }
                                             .gaugeStyle(.linearCapacity)
                                             .controlSize(.mini)
-                                            .tint(RecountStyle.forest)
+                                            .tint(Color.accentColor)
                                             .accessibilityHidden(true)
                                     }
                                     Text(person.total.formatted()).font(.body.weight(.medium)).monospacedDigit().frame(minWidth: 54, alignment: .trailing)
@@ -88,7 +88,6 @@ struct TopContactsPanel: View {
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
-                            .statisticHover(title: person.person.name, lines: ["\(person.total.formatted()) direct messages", "\(person.sent.formatted()) sent · \(person.received.formatted()) received"])
                             .accessibilityLabel("\(index + 1). \(person.person.name)")
                             .accessibilityValue("\(person.total.formatted()) direct messages, \(person.sent.formatted()) sent and \(person.received.formatted()) received")
                             .accessibilityHint("Show conversation statistics")
@@ -119,7 +118,7 @@ struct PatternsPanel: View {
                     Chart {
                         ForEach(report.hourlyActivity, id: \.index) { bucket in
                             BarMark(x: .value("Hour", bucket.index), y: .value("Messages", bucket.count))
-                                .foregroundStyle(bucket.count == report.hourlyActivity.map(\.count).max() && bucket.count > 0 ? RecountStyle.forest : RecountStyle.forest.opacity(contrast == .increased ? 0.85 : 0.6))
+                                .foregroundStyle(bucket.count == report.hourlyActivity.map(\.count).max() && bucket.count > 0 ? Color.accentColor : Color.accentColor.opacity(contrast == .increased ? 0.85 : 0.6))
                                 .cornerRadius(2)
                                 .accessibilityLabel(Text(ActivityDateLabels.hour(bucket.index, locale: locale)))
                                 .accessibilityValue(Text("\(bucket.count.formatted()) messages"))
@@ -150,7 +149,7 @@ struct PatternsPanel: View {
                     Chart {
                         ForEach(report.weekdayActivity, id: \.index) { bucket in
                             BarMark(x: .value("Day", bucket.label), y: .value("Messages", bucket.count))
-                                .foregroundStyle(bucket.count == report.weekdayActivity.map(\.count).max() && bucket.count > 0 ? RecountStyle.forest : RecountStyle.forest.opacity(contrast == .increased ? 0.85 : 0.6))
+                                .foregroundStyle(bucket.count == report.weekdayActivity.map(\.count).max() && bucket.count > 0 ? Color.accentColor : Color.accentColor.opacity(contrast == .increased ? 0.85 : 0.6))
                                 .cornerRadius(3)
                                 .accessibilityLabel(Text(bucket.label))
                                 .accessibilityValue(Text("\(bucket.count.formatted()) messages"))
@@ -229,11 +228,11 @@ struct ConversationSplit: View {
                 let spacing: CGFloat = report.directCount > 0 && report.groupCount > 0 ? 3 : 0
                 HStack(spacing: spacing) {
                     if report.directCount > 0 {
-                        Capsule().fill(RecountStyle.forest)
+                        Capsule().fill(Color.accentColor)
                             .frame(width: max(0, geometry.size.width - spacing) * Double(report.directCount) / Double(total))
                     }
                     if report.groupCount > 0 {
-                        Capsule().fill(RecountStyle.received)
+                        Capsule().fill(Color.accentColor.opacity(0.4))
                             .frame(width: max(0, geometry.size.width - spacing) * Double(report.groupCount) / Double(total))
                     }
                 }
@@ -246,10 +245,6 @@ struct ConversationSplit: View {
                 Label("\(percentage(report.groupCount, of: report.total)) groups", systemImage: "person.3")
             }.font(.callout).foregroundStyle(.secondary)
         }
-        .statisticHover(title: "Direct messages and groups", lines: [
-            "\(report.directCount.formatted()) direct messages · \(percentage(report.directCount, of: report.total))",
-            "\(report.groupCount.formatted()) group messages · \(percentage(report.groupCount, of: report.total))"
-        ])
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Direct messages and groups")
         .accessibilityValue("\(report.directCount.formatted()) direct messages, \(percentage(report.directCount, of: report.total)); \(report.groupCount.formatted()) group messages, \(percentage(report.groupCount, of: report.total))")

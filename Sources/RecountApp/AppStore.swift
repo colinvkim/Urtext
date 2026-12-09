@@ -16,16 +16,6 @@ enum ContactAccessState: Sendable {
     }
 }
 
-struct ExclusionChange: Identifiable {
-    let id = UUID()
-    let personID: String?
-    let conversationID: String?
-    let name: String
-    let wasExcluded: Bool
-
-    var message: String { "\(name) \(wasExcluded ? "included" : "excluded")" }
-}
-
 enum AppSection: String, CaseIterable, Identifiable {
     case overview = "Overview", people = "People", groups = "Groups"
     var id: String { rawValue }
@@ -50,17 +40,12 @@ final class AppStore {
     var customEnd = Date.now
     var showImport = false
     var showDatabasePicker = false
-    var showPrivacy = false
     var isImporting = false
     var isCalculating = false
     var isResolvingContacts = false
     var errorMessage: String?
     var contactsMessage: String?
     var contactsAccess: ContactAccessState = .notDetermined
-    var contactsSetupDismissed = false
-    var showImportNotes = false
-    var importNotesDismissed = false
-    var exclusionChange: ExclusionChange?
     var dataset: MessageDataset? {
         didSet { engine = nil; rebuildPhotoLookup() }
     }
@@ -174,9 +159,6 @@ final class AppStore {
         guard !isDemo else { return [] }
         return dataset?.notes.map(\.text) ?? []
     }
-    var canOfferContactsSetup: Bool {
-        dataset != nil && !isDemo && !contactsSetupDismissed && contactsAccess != .authorized
-    }
     var contactsActionTitle: String {
         switch contactsAccess {
         case .authorized: "Refresh names & photos"
@@ -257,7 +239,6 @@ final class AppStore {
             defer { if generation == sourceGeneration { isImporting = false; importWorker = nil } }
             guard let sample = try? await worker.value, generation == sourceGeneration else { return }
             dataset = sample; isDemo = true; importURL = nil; showImport = false
-            exclusionChange = nil; showImportNotes = false; importNotesDismissed = false
             excludedPersonIDs = []; excludedConversationIDs = []; localLabels = [:]; localGroupLabels = [:]
             contactNames = [:]; contactThumbnails = [:]; contactsMessage = nil
             originalNames = Dictionary(sample.people.compactMap { person in person.displayName.map { (person.id, $0) } }, uniquingKeysWith: { first, _ in first })
@@ -301,8 +282,6 @@ final class AppStore {
                 contactNames = [:]; contactThumbnails = [:]; contactsMessage = nil
             }
             dataset = imported; isDemo = false; importURL = url
-            exclusionChange = nil; showImportNotes = false; importNotesDismissed = false
-            if !sameSource { contactsSetupDismissed = false }
             originalNames = [:]
             originalGroupNames = Dictionary(imported.conversations.filter(\.isGroup).map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
             // Permission and address-book contents may have changed since the last import.
@@ -454,15 +433,6 @@ final class AppStore {
 
     func toggleExclusion(personID: String? = nil, conversationID: String? = nil) {
         if let personID {
-            exclusionChange = ExclusionChange(personID: personID, conversationID: nil,
-                                             name: dataset?.people.first { $0.id == personID }?.name ?? "Person",
-                                             wasExcluded: excludedPersonIDs.contains(personID))
-        } else if let conversationID {
-            exclusionChange = ExclusionChange(personID: nil, conversationID: conversationID,
-                                             name: dataset?.conversations.first { $0.id == conversationID }?.name ?? "Group",
-                                             wasExcluded: excludedConversationIDs.contains(conversationID))
-        }
-        if let personID {
             if excludedPersonIDs.contains(personID) { excludedPersonIDs.remove(personID) }
             else { excludedPersonIDs.insert(personID) }
         }
@@ -470,22 +440,6 @@ final class AppStore {
             if excludedConversationIDs.contains(conversationID) { excludedConversationIDs.remove(conversationID) }
             else { excludedConversationIDs.insert(conversationID) }
         }
-        if !isDemo {
-            defaults.set(Array(excludedPersonIDs), forKey: "excludedPeople")
-            defaults.set(Array(excludedConversationIDs), forKey: "excludedConversations")
-        }
-        engine = nil; refreshStatistics()
-    }
-
-    func undoExclusion() {
-        guard let change = exclusionChange else { return }
-        if let id = change.personID {
-            if change.wasExcluded { excludedPersonIDs.insert(id) } else { excludedPersonIDs.remove(id) }
-        }
-        if let id = change.conversationID {
-            if change.wasExcluded { excludedConversationIDs.insert(id) } else { excludedConversationIDs.remove(id) }
-        }
-        exclusionChange = nil
         if !isDemo {
             defaults.set(Array(excludedPersonIDs), forKey: "excludedPeople")
             defaults.set(Array(excludedConversationIDs), forKey: "excludedConversations")
@@ -577,8 +531,7 @@ final class AppStore {
         importWorker = nil; engine = nil
         dataset = nil; overviewReport = nil; people = []; groups = []; range = nil
         importURL = nil; contactNames = [:]; contactThumbnails = [:]; localLabels = [:]; originalNames = [:]; contactsMessage = nil
-        localGroupLabels = [:]; originalGroupNames = [:]; exclusionChange = nil
-        showImportNotes = false; importNotesDismissed = false; contactsSetupDismissed = false
+        localGroupLabels = [:]; originalGroupNames = [:]
         excludedPersonIDs = []; excludedConversationIDs = []
         resetBrowsingState()
         isDemo = false; isCalculating = false

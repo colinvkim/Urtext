@@ -3,30 +3,6 @@ import SwiftUI
 import Charts
 import RecountCore
 
-enum RecountStyle {
-    static let forest = adaptive(light: 0x17664E, dark: 0x79C6A3)
-    static let forestFill = Color(red: 0.09, green: 0.36, blue: 0.27)
-    static let sent = adaptive(light: 0x17664E, dark: 0x529B7C, highContrast: (0x0B4833, 0x579E80))
-    static let received = adaptive(light: 0xA1C7AF, dark: 0xC7DFC8, highContrast: (0x70927C, 0xE0F3DC))
-    static let background = adaptive(light: 0xF5F4EF, dark: 0x1B1E1B)
-    static let secondaryBackground = adaptive(light: 0xFFFEFA, dark: 0x252A25)
-    static let border = Color(nsColor: .separatorColor)
-
-    private static func adaptive(light: Int, dark: Int, highContrast: (light: Int, dark: Int)? = nil) -> Color {
-        Color(nsColor: NSColor(name: nil) { appearance in
-            let rgb = switch appearance.bestMatch(from: [.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua]) {
-            case .darkAqua: dark
-            case .accessibilityHighContrastAqua: highContrast?.light ?? light
-            case .accessibilityHighContrastDarkAqua: highContrast?.dark ?? dark
-            default: light
-            }
-            return NSColor(srgbRed: CGFloat((rgb >> 16) & 0xff) / 255,
-                           green: CGFloat((rgb >> 8) & 0xff) / 255,
-                           blue: CGFloat(rgb & 0xff) / 255, alpha: 1)
-        })
-    }
-}
-
 struct Panel<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
@@ -34,8 +10,8 @@ struct Panel<Content: View>: View {
         content
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(20)
-            .background(RecountStyle.secondaryBackground, in: shape)
-            .overlay { shape.strokeBorder(RecountStyle.border, lineWidth: 0.75) }
+            .background(.fill.quinary, in: shape)
+            
             .accessibilityElement(children: .contain)
     }
 }
@@ -79,7 +55,7 @@ struct Avatar: View {
     var photoData: Data? = nil
     @State private var photo: NSImage?
     private var color: Color {
-        let palette: [Color] = [RecountStyle.forest, .purple, .orange, .teal, .pink, .indigo, .brown]
+        let palette: [Color] = [Color.accentColor, .purple, .orange, .teal, .pink, .indigo, .brown]
         let hash = name.utf8.reduce(0) { ($0 + Int($1)) % palette.count }
         return palette[hash]
     }
@@ -103,212 +79,6 @@ struct Avatar: View {
         .onChange(of: photoData, initial: true) { _, data in
             photo = data.flatMap(NSImage.init(data:))
         }
-    }
-}
-
-extension View {
-    /// Native, immediate hover information that does not consume clicks or take keyboard focus.
-    func statisticHover(title: String, lines: [String]) -> some View {
-        modifier(StatisticHoverModifier(title: title, lines: lines))
-    }
-}
-
-private struct StatisticHoverModifier: ViewModifier {
-    let title: String
-    let lines: [String]
-    @State private var isPresented = false
-
-    func body(content: Content) -> some View {
-        content
-            .background(StatisticHoverAnchor(title: title, lines: lines, isPresented: isPresented))
-            .onAppear { isPresented = true }
-            .onDisappear { isPresented = false }
-    }
-}
-
-private struct StatisticHoverAnchor: NSViewRepresentable {
-    @Environment(\.isEnabled) private var isEnabled
-    let title: String
-    let lines: [String]
-    let isPresented: Bool
-
-    func makeNSView(context: Context) -> StatisticHoverAnchorView {
-        StatisticHoverAnchorView()
-    }
-
-    func updateNSView(_ view: StatisticHoverAnchorView, context: Context) {
-        view.title = title
-        view.lines = lines
-        view.isHoverEnabled = isEnabled && isPresented
-        if view.isHovering { StatisticHoverPanel.shared.show(title: title, lines: lines, from: view) }
-    }
-
-    static func dismantleNSView(_ view: StatisticHoverAnchorView, coordinator: ()) {
-        view.isHoverEnabled = false
-    }
-}
-
-@MainActor
-private final class StatisticHoverAnchorView: NSView {
-    var title = ""
-    var lines: [String] = []
-    var isHovering = false
-    var isHoverEnabled = false {
-        didSet {
-            guard isHoverEnabled != oldValue else { return }
-            if !isHoverEnabled { endHover() }
-            updateTrackingAreas()
-        }
-    }
-    private var tracking: NSTrackingArea?
-
-    var canPresentHover: Bool {
-        guard isHoverEnabled, let window, window.isKeyWindow, NSApp.isActive,
-              !isHiddenOrHasHiddenAncestor, !visibleRect.isEmpty else { return false }
-        var ancestor: NSView? = self
-        while let view = ancestor {
-            guard view.alphaValue > 0 else { return false }
-            ancestor = view.superview
-        }
-        return true
-    }
-
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let tracking { removeTrackingArea(tracking) }
-        tracking = nil
-        guard isHoverEnabled, window != nil, !isHiddenOrHasHiddenAncestor, !visibleRect.isEmpty else {
-            endHover()
-            return
-        }
-        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self, userInfo: nil)
-        addTrackingArea(area)
-        tracking = area
-    }
-
-    override func mouseEntered(with event: NSEvent) {
-        guard canPresentHover else { return }
-        isHovering = true
-        StatisticHoverPanel.shared.show(title: title, lines: lines, from: self)
-    }
-
-    override func mouseExited(with event: NSEvent) {
-        endHover()
-    }
-
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        if window == nil { endHover() }
-        updateTrackingAreas()
-    }
-
-    override func layout() {
-        super.layout()
-        if isHovering && !canPresentHover { endHover() }
-    }
-
-    private func endHover() {
-        isHovering = false
-        StatisticHoverPanel.shared.hide(from: self)
-    }
-}
-
-@MainActor
-private final class StatisticHoverPanel {
-    static let shared = StatisticHoverPanel()
-    private weak var anchor: StatisticHoverAnchorView?
-    private var panel: NSPanel?
-    private var eventMonitor: Any?
-    private var notificationObservers: [NSObjectProtocol] = []
-
-    private init() {
-        let center = NotificationCenter.default
-        notificationObservers.append(center.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.hide() }
-        })
-        notificationObservers.append(center.addObserver(forName: NSWindow.didResignKeyNotification, object: nil, queue: .main) { [weak self] notification in
-            let windowID = (notification.object as? NSWindow).map(ObjectIdentifier.init)
-            MainActor.assumeIsolated {
-                guard let self, let window = self.anchor?.window, ObjectIdentifier(window) == windowID else { return }
-                self.hide()
-            }
-        })
-    }
-
-    func show(title: String, lines: [String], from view: StatisticHoverAnchorView) {
-        guard view.canPresentHover, let window = view.window else {
-            hide(from: view)
-            return
-        }
-        let panel = panel ?? makePanel()
-        self.panel = panel
-        anchor = view
-        let content = NSHostingView(rootView: StatisticHoverContent(title: title, lines: lines))
-        let size = content.fittingSize
-        panel.contentView = content
-        let rect = window.convertToScreen(view.convert(view.bounds, to: nil))
-        let screen = window.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? rect
-        let x = max(screen.minX + 8, min(rect.midX - size.width / 2, screen.maxX - size.width - 8))
-        let above = rect.maxY + 8
-        let y = above + size.height <= screen.maxY - 8 ? above : rect.minY - size.height - 8
-        panel.setFrame(NSRect(origin: NSPoint(x: x, y: max(screen.minY + 8, y)), size: size), display: true)
-        panel.orderFront(nil)
-        if eventMonitor == nil {
-            eventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel, .keyDown]) { [weak self] event in
-                MainActor.assumeIsolated { self?.hide() }
-                return event
-            }
-        }
-    }
-
-    func hide(from view: StatisticHoverAnchorView) {
-        guard anchor === view else { return }
-        hide()
-    }
-
-    private func hide() {
-        anchor?.isHovering = false
-        anchor = nil
-        panel?.orderOut(nil)
-        if let eventMonitor { NSEvent.removeMonitor(eventMonitor) }
-        eventMonitor = nil
-    }
-
-    private func makePanel() -> NSPanel {
-        let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        panel.isFloatingPanel = true
-        panel.hidesOnDeactivate = true
-        panel.level = .popUpMenu
-        panel.collectionBehavior = [.transient, .ignoresCycle]
-        panel.ignoresMouseEvents = true
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
-        panel.animationBehavior = .none
-        panel.isReleasedWhenClosed = false
-        return panel
-    }
-}
-
-private struct StatisticHoverContent: View {
-    let title: String
-    let lines: [String]
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).fontWeight(.semibold)
-            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                Text(line).foregroundStyle(.secondary)
-            }
-        }
-        .font(.callout)
-        .frame(width: 230, alignment: .leading)
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(10)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(RecountStyle.border))
-        .accessibilityHidden(true)
     }
 }
 
@@ -405,8 +175,7 @@ struct MetricStrip: View {
         .foregroundStyle(featured ? Color.white : .primary)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(15)
-        .background(featured ? RecountStyle.forestFill : RecountStyle.secondaryBackground, in: shape)
-        .overlay { shape.strokeBorder(RecountStyle.border, lineWidth: 0.75) }
+        .background(featured ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.fill.quinary), in: shape)
         .accessibilityElement(children: featured ? .contain : .combine)
     }
 }
@@ -530,7 +299,7 @@ struct ActivityPanel: View {
                                 .accessibilityHidden(true)
                         }
                     }
-                    .chartForegroundStyleScale(["Sent": RecountStyle.sent, "Received": RecountStyle.received])
+                    .chartForegroundStyleScale(["Sent": Color.accentColor, "Received": Color.accentColor.opacity(0.4)])
                     .chartLegend(position: .bottom, alignment: .leading, spacing: 18)
                     .chartXAxis { AxisMarks(values: .automatic(desiredCount: 9)) { _ in AxisValueLabel(); AxisTick() } }
                     .chartYAxis { AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { _ in AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [3, 3])); AxisValueLabel() } }
@@ -630,7 +399,7 @@ struct CalendarHeatmap: View {
                 Text("Less").padding(.trailing, 3)
                 ForEach(0..<5) { level in
                     RoundedRectangle(cornerRadius: 2)
-                        .fill(level == 0 ? Color.primary.opacity(0.1) : RecountStyle.forest.opacity(Double(level) / 4))
+                        .fill(level == 0 ? Color.primary.opacity(0.1) : Color.accentColor.opacity(Double(level) / 4))
                         .frame(width: 10, height: 10)
                 }
                 Text("More").padding(.leading, 3)
@@ -754,7 +523,7 @@ private struct CalendarHeatmapDay: View {
     private var color: Color {
         guard day.count > 0 else { return Color.primary.opacity(contrast == .increased ? 0.2 : 0.1) }
         let intensity = 0.2 + 0.8 * sqrt(Double(day.count) / Double(maximum))
-        return RecountStyle.forest.opacity(intensity)
+        return Color.accentColor.opacity(intensity)
     }
 
     var body: some View {
@@ -767,7 +536,6 @@ private struct CalendarHeatmapDay: View {
                         .padding(-2)
                 }
             }
-            .statisticHover(title: dateLabel, lines: ["\(day.count.formatted()) messages", "\(day.sent.formatted()) sent · \(day.received.formatted()) received"])
             .accessibilityLabel(dateLabel)
             .accessibilityValue(messageSummary)
     }
@@ -780,7 +548,7 @@ struct CompactStat: View {
     var note: String? = nil
     var body: some View {
         HStack(alignment: .top, spacing: 11) {
-            Image(systemName: symbol).font(.body).foregroundStyle(RecountStyle.forest).frame(width: 21).padding(.top, 2).accessibilityHidden(true)
+            Image(systemName: symbol).font(.body).foregroundStyle(Color.accentColor).frame(width: 21).padding(.top, 2).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 5) {
                 Text(title).font(.callout).foregroundStyle(.secondary)
                 Text(value).font(.body.weight(.semibold))

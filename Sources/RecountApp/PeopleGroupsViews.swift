@@ -17,7 +17,6 @@ struct PeopleView: View {
             PageHeader(title: "People",
                        subtitle: ["Direct conversations", store.periodDescription].compactMap { $0 }.joined(separator: " · "),
                        accessory: query.isEmpty ? "\(store.people.count.formatted()) people" : "\(visibleRows.count.formatted()) of \(store.people.count.formatted()) people")
-            ContactsSetupPrompt(store: store)
             Table(visibleRows, selection: $store.peopleSelectionID, sortOrder: $sortOrder) {
                 TableColumn("Name", value: \.person.name) { row in
                     HStack(spacing: 10) {
@@ -158,9 +157,9 @@ private struct ConversationTableStyle: ViewModifier {
         content
             .tableStyle(.inset(alternatesRowBackgrounds: false))
             .scrollContentBackground(.hidden)
-            .background(RecountStyle.secondaryBackground)
+            .background(.fill.quinary)
             .clipShape(outline)
-            .overlay { outline.strokeBorder(RecountStyle.border).allowsHitTesting(false) }
+            
     }
 }
 
@@ -282,15 +281,11 @@ struct GroupDetailView: View {
                                 Gauge(value: Double(participant.count), in: 0...Double(maximum)) { EmptyView() }
                                     .gaugeStyle(.linearCapacity)
                                     .controlSize(.mini)
-                                    .tint(participant.isMe ? RecountStyle.sent : RecountStyle.received)
+                                    .tint(participant.isMe ? Color.accentColor : Color.accentColor.opacity(0.4))
                                     .accessibilityHidden(true)
                                 Text(participant.count.formatted()).font(.body).monospacedDigit()
                                     .frame(minWidth: 45, alignment: .trailing)
                             }
-                            .statisticHover(title: participant.isMe ? "You" : participant.name, lines: [
-                                "\(participant.count.formatted()) messages",
-                                "\(percentage(participant.count, of: report.total)) of this group’s messages"
-                            ])
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel(participant.isMe ? "You" : participant.name)
                             .accessibilityValue("\(participant.count.formatted()) messages, \(percentage(participant.count, of: report.total)) of this group’s messages")

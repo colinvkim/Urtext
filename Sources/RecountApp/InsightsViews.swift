@@ -29,7 +29,6 @@ struct HighlightsPanel: View {
                 highlightContent(presentation, navigable: true)
             }
             .buttonStyle(.plain)
-            .statisticHover(title: presentation.title, lines: [presentation.detail, "Included messages in this period"])
             .accessibilityLabel(presentation.title)
             .accessibilityValue(presentation.detail)
             .accessibilityHint("Show conversation statistics for this period")
@@ -56,9 +55,9 @@ struct HighlightsPanel: View {
     private func highlightContent(_ presentation: HighlightPresentation, navigable: Bool) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: presentation.symbol)
-                .font(.callout.weight(.medium)).foregroundStyle(RecountStyle.forest)
+                .font(.callout.weight(.medium)).foregroundStyle(Color.accentColor)
                 .frame(width: 29, height: 29)
-                .background(RecountStyle.forest.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+                .background(Color.accentColor.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 5) {
                 Text(presentation.category).font(.caption.weight(.medium)).foregroundStyle(.secondary)
@@ -198,11 +197,6 @@ struct MonthlyTopContactsPanel: View {
                             }.contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .statisticHover(title: person.person.name, lines: [
-                            "\(person.total.formatted()) direct messages this month",
-                            "\(person.sent.formatted()) sent · \(person.received.formatted()) received",
-                            month.leaders.count > 1 ? "Tied for most messages" : "Most direct messages this month"
-                        ])
                         .accessibilityLabel("\(ActivityDateLabels.bucket(month.date, granularity: .month, calendar: store.calendar, includeYear: true)), \(person.person.name)")
                         .accessibilityValue("\(person.total.formatted()) direct messages\(month.leaders.count > 1 ? ", tied for most" : "")")
                         .accessibilityHint("Show conversation statistics for the selected period")
@@ -220,7 +214,7 @@ enum EmojiDirection: String, CaseIterable, Identifiable {
     case all = "All", sent = "Sent", received = "Received"
     var id: Self { self }
     var color: Color {
-        switch self { case .all: RecountStyle.forest; case .sent: RecountStyle.sent; case .received: RecountStyle.received }
+        switch self { case .all: Color.accentColor; case .sent: Color.accentColor; case .received: Color.accentColor.opacity(0.4) }
     }
     func count(_ emoji: EmojiStatistics) -> Int {
         switch self { case .all: emoji.total; case .sent: emoji.sent; case .received: emoji.received }
@@ -282,7 +276,7 @@ struct EmojiPanel: View {
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 } else {
                     VStack(alignment: .leading, spacing: 12) {
-                        Image(systemName: "face.smiling").font(.system(size: 28)).foregroundStyle(RecountStyle.forest).accessibilityHidden(true)
+                        Image(systemName: "face.smiling").font(.system(size: 28)).foregroundStyle(Color.accentColor).accessibilityHidden(true)
                         Text("Enable emoji analysis when importing. Text is processed locally; only emoji counts are kept.")
                             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         Button("Set Up Emoji Analysis…") { store.showImport = true }
@@ -306,7 +300,6 @@ struct EmojiPanel: View {
             Text(direction.count(emoji).formatted()).font(.body.weight(.medium)).monospacedDigit()
                 .frame(minWidth: 40, alignment: .trailing)
         }
-        .statisticHover(title: emoji.emoji, lines: ["\(emoji.total.formatted()) uses", "\(emoji.sent.formatted()) sent · \(emoji.received.formatted()) received"])
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(emoji.emoji)
         .accessibilityValue("\(direction.count(emoji).formatted()) \(direction == .all ? "total" : direction.rawValue.lowercased()) uses; \(emoji.sent.formatted()) sent and \(emoji.received.formatted()) received")
