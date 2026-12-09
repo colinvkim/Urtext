@@ -213,6 +213,24 @@ struct CombinedPeopleTests {
         #expect(store.contactsLookup == .idle)
     }
 
+    @Test("Sample data combines its own contact card and saves nothing")
+    func sampleDataCombines() async throws {
+        let (defaults, suite) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = makeStore(defaults, access: ContactAccessSwitch(.denied))
+        await store.load(.sample)
+        try await waitForStatistics(store)
+        let maya = try #require(store.person("demo-person-0"))
+        #expect(maya.addresses == ["maya.chen@example.com", "+1 (555) 010-0123"])
+        #expect(store.person("demo-phone-0") == nil)
+        #expect(store.people.filter { $0.person.name == "Maya Chen" }.count == 1)
+
+        store.setAddressesSeparate(true, for: maya.id)
+        try await waitForStatistics(store)
+        #expect(store.people.filter { $0.person.name == "Maya Chen" }.count == 2)
+        #expect(defaults.object(forKey: "separatedContacts") == nil)
+    }
+
     @Test("An address that matches more than one card stays its own person")
     func ambiguousMatchesDoNotCombine() async throws {
         let (defaults, suite) = makeDefaults()

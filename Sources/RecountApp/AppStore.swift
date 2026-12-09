@@ -281,6 +281,7 @@ final class AppStore {
         if !isRefresh {
             loadSavedChoices(for: source)
             clearContacts()
+            if source == .sample { contactCards = DemoData.contactCards }
         }
         self.source = source
         loaded = data

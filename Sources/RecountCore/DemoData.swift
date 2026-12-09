@@ -114,10 +114,23 @@ public enum DemoData {
             day = calendar.date(byAdding: .day, value: 1, to: day)!
             dayIndex += 1
         }
+        // Maya texts from her phone on weekends, so Messages has her under two handles.
+        let mayaPhone = Person(id: "demo-phone-0", addresses: [Self.mayaPhone], displayName: people[0].displayName)
+        let mayaPhoneChat = Conversation(id: "direct-\(mayaPhone.id)", participantIDs: [mayaPhone.id], isGroup: false)
+        for index in records.indices where records[index].conversationID == direct[0].id && calendar.isDateInWeekend(records[index].date) {
+            records[index].conversationID = mayaPhoneChat.id
+            if !records[index].isFromMe { records[index].senderID = mayaPhone.id }
+        }
         return MessageDataset(messages: records.sorted { $0.date == $1.date ? $0.id < $1.id : $0.date < $1.date },
-                              people: people, conversations: direct + groups, importedAt: now,
+                              people: people + [mayaPhone], conversations: direct + [mayaPhoneChat] + groups, importedAt: now,
                               emojiAnalysisEnabled: true)
     }
+
+    private static let mayaPhone = "+1 (555) 010-0123"
+
+    /// The invented contact card behind each sample address that shares one, as Contacts would report it.
+    /// Sample mode combines Maya's email and phone through it.
+    public static let contactCards = ["maya.chen@example.com": "demo-card-maya", mayaPhone: "demo-card-maya"]
 
     private struct Generator {
         var state: UInt64
