@@ -376,7 +376,7 @@ private extension Person {
     var sortName: String { displayName ?? addresses.first ?? "" }
 }
 
-private extension Conversation {
+extension Conversation {
     /// The one participant of a direct conversation. Malformed direct conversations have none,
     /// so they never multiply a message across people.
     var personID: String? { !isGroup && participantIDs.count == 1 ? participantIDs[0] : nil }
