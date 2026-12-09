@@ -373,7 +373,7 @@ public struct StatisticsEngine: Sendable {
 }
 
 private extension Person {
-    var sortName: String { displayName ?? address ?? "" }
+    var sortName: String { displayName ?? addresses.first ?? "" }
 }
 
 private extension Conversation {

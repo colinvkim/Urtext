@@ -420,7 +420,7 @@ final class AppStore {
         guard var data = loaded else { dataset = nil; return }
         for index in data.people.indices {
             let person = data.people[index]
-            let contactName: String? = person.address.flatMap { contactNames[$0] }
+            let contactName = person.addresses.compactMap { contactNames[$0] }.first
             data.people[index].displayName = personLabels[person.id] ?? contactName ?? person.displayName
         }
         let names = Dictionary(data.people.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
@@ -432,7 +432,7 @@ final class AppStore {
         }
         var photos: [String: Data] = [:]
         for person in data.people {
-            if let address = person.address, let photo = contactPhotos[address] { photos[person.id] = photo }
+            photos[person.id] = person.addresses.compactMap { contactPhotos[$0] }.first
         }
         photosByPersonID = photos
         dataset = data
@@ -453,7 +453,7 @@ final class AppStore {
     /// Matches addresses to Contacts. Only an explicit request may show the system prompt.
     func resolveContacts(requestAccess: Bool = true) async {
         guard !isSample, let loaded, contactsLookup != .resolving, !importState.isLoading || !requestAccess else { return }
-        let addresses = loaded.people.compactMap(\.address)
+        let addresses = loaded.people.flatMap(\.addresses)
         contactsLookup = .resolving
         let lookup = contactLookup
         let task = Task {

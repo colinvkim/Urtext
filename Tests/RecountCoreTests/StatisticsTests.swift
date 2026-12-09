@@ -14,8 +14,8 @@ struct StatisticsTests {
         calendar.date(from: DateComponents(year: year, month: month, day: day, hour: hour, minute: minute))!
     }
     private var people: [Person] {
-        [Person(id: "alice", address: "alice@example.com", displayName: "Alice"),
-         Person(id: "bob", address: "bob@example.com", displayName: "Bob")]
+        [Person(id: "alice", addresses: ["alice@example.com"], displayName: "Alice"),
+         Person(id: "bob", addresses: ["bob@example.com"], displayName: "Bob")]
     }
     private var conversations: [Conversation] {
         [Conversation(id: "a", title: "Alice", participantIDs: ["alice"], isGroup: false),

@@ -10,7 +10,7 @@ struct ContactLifecycleTests {
     private let address = "+1 (415) 555-0123"
     private let source = DataSource.database(URL(fileURLWithPath: "/tmp/recount-contacts.db"))
     private var onePerson: MessageDataset {
-        MessageDataset(messages: [], people: [Person(id: "person", address: address)], conversations: [])
+        MessageDataset(messages: [], people: [Person(id: "person", addresses: [address])], conversations: [])
     }
 
     private func makeStore(_ defaults: UserDefaults, access: ContactAccessState, lookup: LookupRecorder) -> AppStore {

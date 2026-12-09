@@ -4,7 +4,7 @@ import RecountCore
 // Words for the typed values RecountCore returns. Core holds no user-facing text.
 
 extension Person {
-    var name: String { displayName ?? address ?? "Unknown sender" }
+    var name: String { displayName ?? addresses.first ?? "Unknown sender" }
 }
 
 extension Conversation {

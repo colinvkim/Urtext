@@ -92,7 +92,7 @@ struct ConversationPage: View {
 
     private var subtitle: String {
         if let group { return "\(group.participantIDs.count + 1) people, including you" }
-        if let address = person?.address, address != name { return address }
+        if let address = person?.addresses.first, address != name { return address }
         return "Direct messages"
     }
 

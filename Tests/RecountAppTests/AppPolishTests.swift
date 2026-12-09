@@ -11,7 +11,7 @@ struct AppPolishTests {
         MessageDataset(messages: [
             MessageRecord(id: "direct", date: .now, conversationID: "direct", senderID: "a", isFromMe: false),
             MessageRecord(id: "group", date: .now, conversationID: "group", senderID: "a", isFromMe: false)
-        ], people: [Person(id: "a", address: "alex@example.com")], conversations: [
+        ], people: [Person(id: "a", addresses: ["alex@example.com"])], conversations: [
             Conversation(id: "direct", title: "Alex", participantIDs: ["a"], isGroup: false),
             Conversation(id: "group", title: "Friends", participantIDs: ["a"], isGroup: true),
             Conversation(id: "generated", participantIDs: ["a"], isGroup: true)

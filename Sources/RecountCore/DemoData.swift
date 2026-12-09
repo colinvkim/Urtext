@@ -6,7 +6,7 @@ public enum DemoData {
         let names = ["Maya Chen", "Alex Morgan", "Sam Rivera", "Jamie Park", "Priya Shah", "Oliver Brooks",
                      "Sophie Nguyen", "Noah Kim", "Emma Wilson", "Leo Martinez", "Zoe Cooper", "Avery Taylor"]
         let people = names.enumerated().map { index, name in
-            Person(id: "demo-person-\(index)", address: "\(name.lowercased().replacingOccurrences(of: " ", with: "."))@example.com", displayName: name)
+            Person(id: "demo-person-\(index)", addresses: ["\(name.lowercased().replacingOccurrences(of: " ", with: "."))@example.com"], displayName: name)
         }
         let direct = people.map { Conversation(id: "direct-\($0.id)", participantIDs: [$0.id], isGroup: false) }
         let groupDefinitions: [(String, [Int])] = [

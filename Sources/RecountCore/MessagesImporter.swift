@@ -40,7 +40,7 @@ public struct MessagesImporter: Sendable {
                 let address = row.string(1)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 let id = address.isEmpty ? "unknown:handle:\(rowID)" : Self.personID(for: address)
                 handles[rowID] = id
-                people[id] = people[id] ?? Person(id: id, address: address.isEmpty ? nil : address)
+                people[id] = people[id] ?? Person(id: id, addresses: address.isEmpty ? [] : [address])
             }
         }
 
@@ -54,7 +54,7 @@ public struct MessagesImporter: Sendable {
                 if let known = handles[handle] { id = known }
                 else {
                     id = "unknown:handle:\(handle)"
-                    people[id] = Person(id: id, address: nil)
+                    people[id] = Person(id: id, addresses: [])
                     unknownHandles.insert(handle)
                 }
                 participants[row.integer(0), default: []].insert(id)
@@ -105,11 +105,11 @@ public struct MessagesImporter: Sendable {
             if members.isEmpty && !isGroup {
                 if let identifier, Self.isAddress(identifier) {
                     let personID = Self.personID(for: identifier)
-                    people[personID] = people[personID] ?? Person(id: personID, address: identifier)
+                    people[personID] = people[personID] ?? Person(id: personID, addresses: [identifier])
                     members.insert(personID)
                 } else {
                     let unknown = "unknown:chat:\(rowID)"
-                    people[unknown] = Person(id: unknown, address: nil)
+                    people[unknown] = Person(id: unknown, addresses: [])
                     members.insert(unknown)
                     uncertainChats += 1
                 }
@@ -192,7 +192,7 @@ public struct MessagesImporter: Sendable {
                         if sender == nil {
                             let unknown = "unknown:handle:\(handle)"
                             sender = unknown
-                            people[unknown] = Person(id: unknown, address: nil)
+                            people[unknown] = Person(id: unknown, addresses: [])
                             unknownHandles.insert(handle)
                         }
                     }
@@ -201,7 +201,7 @@ public struct MessagesImporter: Sendable {
                             sender = conversation.participantIDs[0]
                         } else {
                             let unknown = "unknown:sender:\(conversationID)"
-                            people[unknown] = Person(id: unknown, address: nil)
+                            people[unknown] = Person(id: unknown, addresses: [])
                             sender = unknown
                         }
                     }
