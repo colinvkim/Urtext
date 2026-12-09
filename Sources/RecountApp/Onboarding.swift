@@ -116,6 +116,8 @@ struct OnboardingFlow: Equatable, Sendable {
 final class OnboardingModel {
     private(set) var flow: OnboardingFlow
     var step: OnboardingStep { flow.step }
+    /// The Contacts answer is on its way, so the system request can't fire twice.
+    private(set) var isAnsweringContacts = false
 
     let store: AppStore
     let access: FullDiskAccess
@@ -161,6 +163,9 @@ final class OnboardingModel {
     func back() { send(.back) }
 
     func answerContacts(use: Bool) async {
+        guard !isAnsweringContacts else { return }
+        isAnsweringContacts = true
+        defer { isAnsweringContacts = false }
         if use {
             await requestContacts()
             store.refreshContactsAccess()

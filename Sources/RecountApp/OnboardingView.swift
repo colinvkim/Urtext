@@ -101,8 +101,11 @@ struct OnboardingView: View {
                        message: "Recount can match phone numbers to people in Contacts. They stay on this Mac.") {
             HeroSymbol(name: "person.crop.circle").foregroundStyle(.tint)
         } actions: {
-            ActionButton(title: "Use Contacts", isPrimary: true) { Task { await model.answerContacts(use: true) } }
-            ActionButton(title: "Not Now") { Task { await model.answerContacts(use: false) } }
+            Group {
+                ActionButton(title: "Use Contacts", isPrimary: true) { Task { await model.answerContacts(use: true) } }
+                ActionButton(title: "Not Now") { Task { await model.answerContacts(use: false) } }
+            }
+            .disabled(model.isAnsweringContacts)
         }
     }
 

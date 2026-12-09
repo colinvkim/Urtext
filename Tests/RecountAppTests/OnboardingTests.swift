@@ -316,7 +316,11 @@ final class OnboardingModelTests {
         return OnboardingModel(store: store,
                                access: FullDiskAccess(databaseURL: database, bringToFront: { self.broughtToFront += 1 }),
                                defaults: defaults,
-                               requestContacts: { [unowned self] in contactRequests.withLock { $0 += 1 } })
+                               requestContacts: { [unowned self] in
+                                   contactRequests.withLock { $0 += 1 }
+                                   // The system prompt stays up until the user answers it.
+                                   try? await Task.sleep(for: .milliseconds(50))
+                               })
     }
 
     @Test("A returning user with access goes straight to their data")
@@ -404,6 +408,18 @@ final class OnboardingModelTests {
         let model = makeModel(contacts: .notDetermined)
         model.start(arguments: [])
         await model.answerContacts(use: true)
+        #expect(contactRequests.withLock { $0 } == 1)
+        try await waitUntil { model.step == .finished }
+    }
+
+    @Test("A second answer while the system prompt is up asks the system nothing more")
+    func contactsAnsweredTwice() async throws {
+        try setDatabase(permissions: 0o644)
+        let model = makeModel(contacts: .notDetermined)
+        model.start(arguments: [])
+        async let first: Void = model.answerContacts(use: true)
+        async let second: Void = model.answerContacts(use: true)
+        _ = await (first, second)
         #expect(contactRequests.withLock { $0 } == 1)
         try await waitUntil { model.step == .finished }
     }
