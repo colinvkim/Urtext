@@ -25,22 +25,22 @@ public enum DatePreset: String, CaseIterable, Identifiable, Sendable {
             let previousStart = calendar.date(byAdding: .year, value: -1, to: yearStart)!
             // Compare the same calendar dates last year, including today's entire day.
             let previousEnd = calendar.date(byAdding: .year, value: -1, to: tomorrow)!
-            return DateRange(start: yearStart, end: tomorrow, label: rawValue,
+            return DateRange(start: yearStart, end: tomorrow,
                              previousInterval: DateInterval(start: previousStart, end: previousEnd))
         case .lastYear:
             let start = calendar.date(byAdding: .year, value: -1, to: yearStart)!
             let previous = calendar.date(byAdding: .year, value: -1, to: start)!
-            return DateRange(start: start, end: yearStart, label: rawValue,
+            return DateRange(start: start, end: yearStart,
                              previousInterval: DateInterval(start: previous, end: start))
         case .past12Months:
             let start = calendar.date(byAdding: .month, value: -12, to: tomorrow)!
             let previous = calendar.date(byAdding: .month, value: -12, to: start)!
-            return DateRange(start: start, end: tomorrow, label: rawValue,
+            return DateRange(start: start, end: tomorrow,
                              previousInterval: DateInterval(start: previous, end: start))
         case .allTime:
             let start = calendar.startOfDay(for: availableDates.min() ?? now)
             let latest = calendar.startOfDay(for: availableDates.max() ?? now)
-            return DateRange(start: start, end: calendar.date(byAdding: .day, value: 1, to: latest)!, label: rawValue)
+            return DateRange(start: start, end: calendar.date(byAdding: .day, value: 1, to: latest)!)
         case .custom:
             let first = calendar.startOfDay(for: customStart ?? yearStart)
             let last = calendar.startOfDay(for: customEnd ?? today)
@@ -48,7 +48,7 @@ public enum DatePreset: String, CaseIterable, Identifiable, Sendable {
             let end = calendar.date(byAdding: .day, value: 1, to: max(first, last))!
             let days = calendar.dateComponents([.day], from: start, to: end).day ?? 1
             let previous = calendar.date(byAdding: .day, value: -days, to: start)!
-            return DateRange(start: start, end: end, label: rawValue,
+            return DateRange(start: start, end: end,
                              previousInterval: DateInterval(start: previous, end: start))
         }
     }
@@ -57,13 +57,12 @@ public enum DatePreset: String, CaseIterable, Identifiable, Sendable {
 public struct DateRange: Sendable, Hashable {
     public var start: Date
     public var end: Date
-    public var label: String
     public var previousInterval: DateInterval?
-    public init(start: Date, end: Date, label: String = "Selected period", previousInterval: DateInterval? = nil) {
-        self.start = start; self.end = max(start, end); self.label = label; self.previousInterval = previousInterval
+    public init(start: Date, end: Date, previousInterval: DateInterval? = nil) {
+        self.start = start; self.end = max(start, end); self.previousInterval = previousInterval
     }
     public var previousRange: DateRange? {
-        previousInterval.map { DateRange(start: $0.start, end: $0.end, label: "Previous period") }
+        previousInterval.map { DateRange(start: $0.start, end: $0.end) }
     }
     public func contains(_ date: Date) -> Bool { date >= start && date < end }
 }

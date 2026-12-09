@@ -28,7 +28,6 @@ struct ImporterTests {
         #expect(dataset.people.count == 1)
         #expect(dataset.conversations.count == 1)
         #expect(dataset.conversations.first?.isGroup == false)
-        #expect(Set(dataset.messages.map(\.service)) == ["iMessage", "MMS", "RCS"])
         #expect(try Data(contentsOf: fixture.url) == before)
         let encoded = String(decoding: try JSONEncoder().encode(dataset), as: UTF8.self)
         #expect(!encoded.contains("private text"))

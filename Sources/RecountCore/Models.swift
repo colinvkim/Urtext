@@ -11,14 +11,13 @@ public struct MessageRecord: Codable, Identifiable, Sendable, Hashable {
     public var senderID: String?
     public var isFromMe: Bool
     public var kind: MessageKind
-    public var service: String
     /// The original SQLite row, used for explicit, on-demand text searches.
     public var sourceRowID: Int64?
     /// Nil means text was unavailable or not analyzed; an empty dictionary means no emoji were found.
     public var emojiCounts: [String: Int]?
-    public init(id: String, date: Date, conversationID: String, senderID: String?, isFromMe: Bool, kind: MessageKind = .message, service: String = "iMessage", emojiCounts: [String: Int]? = nil, sourceRowID: Int64? = nil) {
+    public init(id: String, date: Date, conversationID: String, senderID: String?, isFromMe: Bool, kind: MessageKind = .message, emojiCounts: [String: Int]? = nil, sourceRowID: Int64? = nil) {
         self.id = id; self.date = date; self.conversationID = conversationID
-        self.senderID = senderID; self.isFromMe = isFromMe; self.kind = kind; self.service = service
+        self.senderID = senderID; self.isFromMe = isFromMe; self.kind = kind
         self.emojiCounts = emojiCounts
         self.sourceRowID = sourceRowID
     }
@@ -64,21 +63,6 @@ public struct MessageDataset: Codable, Sendable {
         self.messages = messages; self.people = people; self.conversations = conversations
         self.importedAt = importedAt; self.sourceName = sourceName; self.warnings = warnings
         self.emojiAnalysisEnabled = emojiAnalysisEnabled
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case messages, people, conversations, importedAt, sourceName, warnings, emojiAnalysisEnabled
-    }
-
-    public init(from decoder: Decoder) throws {
-        let values = try decoder.container(keyedBy: CodingKeys.self)
-        messages = try values.decode([MessageRecord].self, forKey: .messages)
-        people = try values.decode([Person].self, forKey: .people)
-        conversations = try values.decode([Conversation].self, forKey: .conversations)
-        importedAt = try values.decode(Date.self, forKey: .importedAt)
-        sourceName = try values.decode(String.self, forKey: .sourceName)
-        warnings = try values.decode([String].self, forKey: .warnings)
-        emojiAnalysisEnabled = try values.decodeIfPresent(Bool.self, forKey: .emojiAnalysisEnabled) ?? false
     }
     public static let empty = MessageDataset(messages: [], people: [], conversations: [])
 }

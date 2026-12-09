@@ -65,11 +65,9 @@ public struct MessagesImporter: Sendable {
 
         var conversations: [String: Conversation] = [:]
         var chatToConversation: [Int64: String] = [:]
-        var chatServices: [Int64: String] = [:]
         var uncertainChats = 0
         let chatFields = ["ROWID", column("style", in: chatColumns), column("chat_identifier", in: chatColumns),
-                          column("display_name", in: chatColumns), column("guid", in: chatColumns),
-                          column("service_name", in: chatColumns)]
+                          column("display_name", in: chatColumns), column("guid", in: chatColumns)]
         try db.query("SELECT \(chatFields.joined(separator: ", ")) FROM chat ORDER BY ROWID") { row in
             let rowID = row.integer(0)
             let style = row.optionalInteger(1)
@@ -117,14 +115,13 @@ public struct MessagesImporter: Sendable {
                                                   nameSource: isGroup && displayName != nil ? .explicit : .participants)
             }
             chatToConversation[rowID] = id
-            chatServices[rowID] = row.nonemptyString(5)
         }
         try Task.checkCancellation()
 
         // Never SELECT *, join attachments, or decode body archives/edit history. The optional
         // text field is analyzed in memory and only its emoji counts enter the dataset.
         // Attachment-only and multipart bubbles use the same single message identifier.
-        let metadata = ["guid", "date", "is_from_me", "handle_id", "service", "associated_message_type",
+        let metadata = ["guid", "date", "is_from_me", "handle_id", "associated_message_type",
                         "item_type", "group_action_type", "date_edited", "is_system_message", "is_service_message",
                         "balloon_bundle_id", "associated_message_guid", "is_sent", "date_delivered"]
         var fields = ["m.ROWID"] + metadata.map { column($0, in: messageColumns, prefix: "m.") } + ["j.chat_id"]
@@ -190,13 +187,11 @@ public struct MessagesImporter: Sendable {
                         }
                     }
                 }
-                let service = message.service ?? chats.sorted().compactMap { chatServices[$0] }.first ?? "Unknown"
                 let emojiCounts = analyzeEmojis && classification.kind == .message
                     ? try text.map { try EmojiExtractor.count(in: $0) } : nil
                 messageIndexes[id] = records.count
                 records.append(MessageRecord(id: id, date: date, conversationID: conversationID, senderID: sender,
-                                             isFromMe: message.isFromMe, kind: classification.kind, service: service,
-                                             emojiCounts: emojiCounts, sourceRowID: message.rowID))
+                                             isFromMe: message.isFromMe, kind: classification.kind, emojiCounts: emojiCounts, sourceRowID: message.rowID))
             } else { duplicates += 1 }
 
             // date_edited belongs to the original message, not another sent message.
@@ -225,10 +220,10 @@ public struct MessagesImporter: Sendable {
                 if let pending { try append(pending, chats: pendingChats, text: pendingText) }
                 let message = RawMessage(row: row)
                 pending = message
-                pendingText = analyzeEmojis && Self.classify(message).kind == .message ? row.string(17) : nil
+                pendingText = analyzeEmojis && Self.classify(message).kind == .message ? row.string(16) : nil
                 pendingChats.removeAll(keepingCapacity: true)
             }
-            if let chat = row.optionalInteger(16) { pendingChats.insert(chat) }
+            if let chat = row.optionalInteger(15) { pendingChats.insert(chat) }
         }
         if let pending { try append(pending, chats: pendingChats, text: pendingText) }
         if orphans > 0 { warnings.append("\(orphans) records without an available conversation were omitted; they may include deleted history.") }
@@ -333,7 +328,6 @@ private struct RawMessage {
     let date: Int64?
     let isFromMe: Bool
     let handleID: Int64?
-    let service: String?
     let associatedType: Int64?
     let itemType: Int64
     let groupAction: Int64
@@ -347,11 +341,11 @@ private struct RawMessage {
 
     init(row: MetadataRow) {
         rowID = row.integer(0); guid = row.nonemptyString(1); date = row.optionalInteger(2)
-        isFromMe = row.integer(3) != 0; handleID = row.optionalInteger(4); service = row.nonemptyString(5)
-        associatedType = row.optionalInteger(6); itemType = row.integer(7); groupAction = row.integer(8)
-        dateEdited = row.optionalInteger(9); isSystem = row.integer(10) != 0; isService = row.integer(11) != 0
-        balloonID = row.nonemptyString(12); associatedGUID = row.nonemptyString(13)
-        isSent = row.optionalInteger(14); dateDelivered = row.optionalInteger(15)
+        isFromMe = row.integer(3) != 0; handleID = row.optionalInteger(4)
+        associatedType = row.optionalInteger(5); itemType = row.integer(6); groupAction = row.integer(7)
+        dateEdited = row.optionalInteger(8); isSystem = row.integer(9) != 0; isService = row.integer(10) != 0
+        balloonID = row.nonemptyString(11); associatedGUID = row.nonemptyString(12)
+        isSent = row.optionalInteger(13); dateDelivered = row.optionalInteger(14)
     }
 }
 
