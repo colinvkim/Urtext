@@ -106,7 +106,7 @@ private struct HiddenSettings: View {
     @Environment(\.undoManager) private var undoManager
 
     var body: some View {
-        let people = store.hiddenPeople.map { (id: $0, name: personName($0)) }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        let people = store.hiddenPersonIDs.map { (id: $0, name: personName($0)) }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         let groups = store.hiddenGroups.map { (id: $0, name: store.group($0)?.name ?? store.groupLabels[$0] ?? "Unnamed group") }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         Form {

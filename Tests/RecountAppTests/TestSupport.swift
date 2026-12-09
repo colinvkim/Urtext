@@ -1,3 +1,4 @@
+import Synchronization
 import Testing
 @testable import RecountApp
 
@@ -17,5 +18,15 @@ func waitUntil(timeout: Duration = .seconds(20), sourceLocation: SourceLocation 
 func waitForStatistics(_ store: AppStore, sourceLocation: SourceLocation = #_sourceLocation) async throws {
     try await waitUntil(sourceLocation: sourceLocation) {
         !store.importState.isLoading && !store.isCalculating && store.overviewReport != nil
+    }
+}
+
+/// Contacts access that a test can change, the way System Settings can.
+final class ContactAccessSwitch: Sendable {
+    private let state: Mutex<ContactAccessState>
+    init(_ value: ContactAccessState = .denied) { state = Mutex(value) }
+    var value: ContactAccessState {
+        get { state.withLock { $0 } }
+        set { state.withLock { $0 = newValue } }
     }
 }

@@ -84,6 +84,8 @@ final class AppStore {
     private(set) var hiddenGroups: Set<String> = []
     private(set) var personLabels: [String: String] = [:]
     private(set) var groupLabels: [String: String] = [:]
+    /// Contact cards whose addresses show as separate people.
+    private(set) var separatedCards: Set<String> = []
 
     // MARK: Contacts
 
@@ -102,6 +104,12 @@ final class AppStore {
     // MARK: Private
 
     private var loaded: MessageDataset?
+    /// The loaded data with each contact card's addresses combined into one person, before names.
+    private var combined: MessageDataset?
+    /// The ID each combined person shows under, keyed by every imported person ID it combines.
+    private var combinedIDs: [String: String] = [:]
+    /// The contact card of each imported person who shares one with another person in the data.
+    private var sharedCards: [String: String] = [:]
     private var engine: StatisticsEngine?
     private var detailReports: [StatisticsScope: StatisticsReport] = [:]
     private var loading: Task<Bool, Never>?
@@ -110,6 +118,7 @@ final class AppStore {
     private var contactsTask: Task<Void, Never>?
     private var contactNames: [String: String] = [:]
     private var contactPhotos: [String: Data] = [:]
+    private var contactCards: [String: String] = [:]
     private var photosByPersonID: [String: Data] = [:]
     private let defaults: UserDefaults
     private let readContactAccess: @Sendable () -> ContactAccessState
@@ -123,7 +132,8 @@ final class AppStore {
         static let personLabels = "localLabels"
         static let groupLabels = "localGroupLabels"
         static let countsEmoji = "countsEmoji"
-        static let saved = [hiddenPeople, hiddenGroups, personLabels, groupLabels, countsEmoji]
+        static let separatedCards = "separatedContacts"
+        static let saved = [hiddenPeople, hiddenGroups, personLabels, groupLabels, countsEmoji, separatedCards]
     }
 
     init(defaults: UserDefaults = .standard,
@@ -192,11 +202,23 @@ final class AppStore {
         }
     }
 
-    /// Drops pages for people and groups the new data no longer has.
+    /// Follows people who were combined, and drops pages for people and groups the data no longer has.
     private func reconcileNavigation() {
-        for (section, path) in paths { paths[section] = Array(path.prefix { exists($0) }) }
-        if let id = peopleSelection, person(id) == nil { peopleSelection = nil }
+        for (section, path) in paths {
+            var kept: [StatisticsScope] = []
+            for scope in path.map(shown) {
+                guard exists(scope) else { break }
+                if kept.last != scope { kept.append(scope) }
+            }
+            if kept != path { paths[section] = kept }
+        }
+        if let id = peopleSelection, person(id) == nil { peopleSelection = person(combinedIDs[id] ?? id)?.id }
         if let id = groupSelection, group(id) == nil { groupSelection = nil }
+    }
+
+    /// The scope as it shows now: an address combined into a person becomes that person.
+    private func shown(_ scope: StatisticsScope) -> StatisticsScope {
+        if case .person(let id) = scope, let combined = combinedIDs[id] { .person(combined) } else { scope }
     }
 
     private func resetNavigation() {
@@ -258,15 +280,12 @@ final class AppStore {
         // A refresh keeps the names on screen until the next Contacts lookup replaces them.
         if !isRefresh {
             loadSavedChoices(for: source)
-            contactsTask?.cancel()
-            contactsTask = nil
-            contactsLookup = .idle
-            contactNames = [:]; contactPhotos = [:]
+            clearContacts()
         }
         self.source = source
         loaded = data
-        applyNames()
-        if isRefresh { reconcileNavigation() } else {
+        combinePeople()
+        if !isRefresh {
             resetNavigation()
             overviewReport = nil; people = []; groups = []
         }
@@ -280,6 +299,7 @@ final class AppStore {
         hiddenGroups = saved ? Set(defaults.stringArray(forKey: Keys.hiddenGroups) ?? []) : []
         personLabels = saved ? defaults.dictionary(forKey: Keys.personLabels) as? [String: String] ?? [:] : [:]
         groupLabels = saved ? defaults.dictionary(forKey: Keys.groupLabels) as? [String: String] ?? [:] : [:]
+        separatedCards = saved ? Set(defaults.stringArray(forKey: Keys.separatedCards) ?? []) : []
     }
 
     @concurrent nonisolated static func importDatabase(_ url: URL, countsEmoji: Bool) async throws -> MessageDataset {
@@ -300,7 +320,7 @@ final class AppStore {
                                    customStart: customStart, customEnd: customEnd, calendar: calendar)
         self.range = range
         let input = StatisticsCalculationInput(dataset: dataset, calendar: calendar, range: range,
-                                               excludedPeople: hiddenPeople, excludedConversations: hiddenGroups,
+                                               excludedPeople: hiddenPersonIDs, excludedConversations: hiddenGroups,
                                                cachedEngine: engine)
         let calculator = statisticsCalculator
         calculation = Task {
@@ -355,45 +375,40 @@ final class AppStore {
 
     // MARK: Hiding and labels
 
+    /// Hidden people as they show now. A combined person is hidden when any of their addresses is.
+    var hiddenPersonIDs: Set<String> { Set(hiddenPeople.map { combinedIDs[$0] ?? $0 }) }
+
     func isHidden(_ scope: StatisticsScope) -> Bool {
         switch scope {
         case .all: false
-        case .person(let id): hiddenPeople.contains(id)
+        case .person(let id): members(of: id).contains(where: hiddenPeople.contains)
         case .group(let id): hiddenGroups.contains(id)
         }
     }
 
-    /// Hides or shows a person's direct messages or a group. Edit › Undo reverses it.
+    /// Hides or shows a group, or a person's direct messages at every address they combine. Edit › Undo reverses it.
     func setHidden(_ hidden: Bool, _ scope: StatisticsScope, undoManager: UndoManager? = nil) {
         guard isHidden(scope) != hidden else { return }
         switch scope {
         case .all: return
-        case .person(let id): if hidden { hiddenPeople.insert(id) } else { hiddenPeople.remove(id) }
+        case .person(let id):
+            for member in members(of: id) { if hidden { hiddenPeople.insert(member) } else { hiddenPeople.remove(member) } }
         case .group(let id): if hidden { hiddenGroups.insert(id) } else { hiddenGroups.remove(id) }
         }
         if !isSample {
             defaults.set(Array(hiddenPeople), forKey: Keys.hiddenPeople)
             defaults.set(Array(hiddenGroups), forKey: Keys.hiddenGroups)
         }
-        if let undoManager {
-            // Undo applies only to the data it was registered against, not after Forget All Data or a new source.
-            let source = source
-            undoManager.registerUndo(withTarget: self) { store in
-                MainActor.assumeIsolated {
-                    guard store.source == source else { return }
-                    store.setHidden(!hidden, scope, undoManager: undoManager)
-                }
-            }
-            if !undoManager.isUndoing, !undoManager.isRedoing { undoManager.setActionName(hidden ? "Hide" : "Show") }
-        }
+        registerUndo(undoManager, named: hidden ? "Hide" : "Show") { $0.setHidden(!hidden, scope, undoManager: undoManager) }
         engine = nil
         refreshStatistics()
     }
 
+    /// A combined person's label is the first one set on any of their addresses, in ID order.
     func label(for scope: StatisticsScope) -> String? {
         switch scope {
         case .all: nil
-        case .person(let id): personLabels[id]
+        case .person(let id): members(of: id).compactMap { personLabels[$0] }.first
         case .group(let id): groupLabels[id]
         }
     }
@@ -405,7 +420,7 @@ final class AppStore {
         switch scope {
         case .all: return
         case .person(let id):
-            personLabels[id] = value
+            for member in members(of: id) { personLabels[member] = value }
             if !isSample { defaults.set(personLabels, forKey: Keys.personLabels) }
         case .group(let id):
             guard group(id) != nil else { return }
@@ -416,12 +431,55 @@ final class AppStore {
         refreshStatistics()
     }
 
+    // MARK: Combining addresses
+
+    /// Whether a person's addresses show as separate people, or nil when no one else in the data shares their contact card.
+    func showsAddressesSeparately(_ personID: String) -> Bool? {
+        sharedCards[personID].map(separatedCards.contains)
+    }
+
+    /// Shows the addresses on a person's contact card as separate people, or as one person again. Edit › Undo reverses it.
+    func setAddressesSeparate(_ separate: Bool, for personID: String, undoManager: UndoManager? = nil) {
+        guard let card = sharedCards[personID], separatedCards.contains(card) != separate else { return }
+        if separate { separatedCards.insert(card) } else { separatedCards.remove(card) }
+        if !isSample { defaults.set(separatedCards.sorted(), forKey: Keys.separatedCards) }
+        registerUndo(undoManager, named: separate ? "Show Addresses Separately" : "Combine Addresses") {
+            $0.setAddressesSeparate(!separate, for: personID, undoManager: undoManager)
+        }
+        combinePeople()
+        refreshStatistics()
+    }
+
+    /// The imported person IDs a person on screen stands for, smallest first: their own, or every one combined into it.
+    private func members(of personID: String) -> [String] {
+        let members = combinedIDs.filter { $0.value == personID }.keys.sorted()
+        return members.isEmpty ? [personID] : members
+    }
+
+    /// Combines the addresses on each contact card into one person, except on cards shown separately, then applies names.
+    private func combinePeople() {
+        if let loaded {
+            let cards = loaded.people.compactMap { person in
+                person.addresses.compactMap { contactCards[$0] }.first.map { (person: person.id, card: $0) }
+            }
+            let shared = Dictionary(grouping: cards, by: \.card).filter { $0.value.count > 1 }
+            sharedCards = Dictionary(uniqueKeysWithValues: shared.values.joined().map { ($0.person, $0.card) })
+            let groups = shared.filter { !separatedCards.contains($0.key) }.values.map { Set($0.map(\.person)) }
+            combinedIDs = loaded.combinedPersonIDs(groups)
+            combined = loaded.combiningPeople(groups)
+        } else {
+            sharedCards = [:]; combinedIDs = [:]; combined = nil
+        }
+        applyNames()
+        reconcileNavigation()
+    }
+
     private func applyNames() {
-        guard var data = loaded else { dataset = nil; return }
+        guard var data = combined else { dataset = nil; photosByPersonID = [:]; return }
         for index in data.people.indices {
             let person = data.people[index]
             let contactName = person.addresses.compactMap { contactNames[$0] }.first
-            data.people[index].displayName = personLabels[person.id] ?? contactName ?? person.displayName
+            data.people[index].displayName = label(for: .person(person.id)) ?? contactName ?? person.displayName
         }
         let names = Dictionary(data.people.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
         for index in data.conversations.indices where data.conversations[index].isGroup {
@@ -447,6 +505,11 @@ final class AppStore {
         contactAccess = readContactAccess()
         if previous != .authorized, contactAccess == .authorized, loaded != nil, !isSample, !importState.isLoading {
             Task { await resolveContacts(requestAccess: false) }
+        } else if previous == .authorized, contactAccess != .authorized, !isSample {
+            // Without access, no names, photos, or combined addresses from Contacts stay on screen.
+            clearContacts()
+            combinePeople()
+            refreshStatistics()
         }
     }
 
@@ -461,14 +524,35 @@ final class AppStore {
             guard !Task.isCancelled else { return }
             contactNames = result?.names ?? [:]
             contactPhotos = result?.thumbnails ?? [:]
+            contactCards = result?.contactIdentifiers ?? [:]
             contactsLookup = result.map { .matched(names: $0.names.count, addresses: Set(addresses).count) } ?? .failed
             contactsTask = nil
             contactAccess = readContactAccess()
-            applyNames()
+            combinePeople()
             refreshStatistics()
         }
         contactsTask = task
         await task.value
+    }
+
+    /// Drops the last Contacts lookup and anything waiting on one.
+    private func clearContacts() {
+        contactsTask?.cancel(); contactsTask = nil
+        contactsLookup = .idle
+        contactNames = [:]; contactPhotos = [:]; contactCards = [:]
+    }
+
+    /// Undo applies only to the data it was registered against, not after Forget All Data or a new source.
+    private func registerUndo(_ undoManager: UndoManager?, named name: String, _ undo: @escaping @MainActor (AppStore) -> Void) {
+        guard let undoManager else { return }
+        let source = source
+        undoManager.registerUndo(withTarget: self) { store in
+            MainActor.assumeIsolated {
+                guard store.source == source else { return }
+                undo(store)
+            }
+        }
+        if !undoManager.isUndoing, !undoManager.isRedoing { undoManager.setActionName(name) }
     }
 
     // MARK: Forgetting
@@ -476,15 +560,14 @@ final class AppStore {
     /// Clears the loaded data and every saved choice. Messages and Contacts are untouched.
     func forgetData() {
         loading?.cancel(); loading = nil
-        contactsTask?.cancel(); contactsTask = nil
+        clearContacts()
         cancelCalculations()
         revision += 1
-        source = nil; loaded = nil; dataset = nil; engine = nil
+        source = nil; loaded = nil; engine = nil
+        combinePeople()
         importState = .idle
         overviewReport = nil; people = []; groups = []; range = nil
-        contactNames = [:]; contactPhotos = [:]; photosByPersonID = [:]
-        contactsLookup = .idle
-        hiddenPeople = []; hiddenGroups = []; personLabels = [:]; groupLabels = [:]
+        hiddenPeople = []; hiddenGroups = []; personLabels = [:]; groupLabels = [:]; separatedCards = []
         resetNavigation()
         countsEmoji = true
         for key in Keys.saved { defaults.removeObject(forKey: key) }
