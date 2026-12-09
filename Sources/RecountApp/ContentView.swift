@@ -226,7 +226,7 @@ private struct DateRangeMenu: View {
 #if DEBUG
 /// Launch arguments that set up a screen for screenshots:
 /// `-RecountSection people`, `-RecountOpen person:<id>` or `group:<id>`, `-RecountHide person:<id>`,
-/// `-RecountAppearance dark`, `-RecountSettings YES`, `-RecountCustomRange YES`.
+/// `-RecountAppearance dark`, `-RecountSettings YES`, `-RecountCustomRange YES`, `-RecountWindowWidth 820`.
 private struct ScreenshotArguments: ViewModifier {
     let store: AppStore
     @State private var isApplied = false
@@ -247,6 +247,12 @@ private struct ScreenshotArguments: ViewModifier {
                 default: break
                 }
                 if UserDefaults.standard.bool(forKey: "RecountSettings") { openSettings() }
+                let width = UserDefaults.standard.double(forKey: "RecountWindowWidth")
+                if width > 0, let window = NSApp.windows.first(where: { $0.identifier?.rawValue == "main" }) {
+                    var frame = window.frame
+                    frame.size.width = width
+                    window.setFrame(frame, display: true)
+                }
             }
             .onChange(of: store.overviewReport != nil) { _, ready in
                 guard ready, !isApplied else { return }

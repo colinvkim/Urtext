@@ -60,23 +60,16 @@ struct Summary: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            HStack(alignment: .bottom, spacing: 32) {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Text(report.total.formatted())
-                            .font(.system(size: 60, weight: .regular, design: .serif))
-                            .monospacedDigit()
-                        Text(report.total == 1 ? "message" : "messages").font(.title2).foregroundStyle(.secondary)
-                    }
-                    if let change = report.change {
-                        Label(change.text, systemImage: change.symbol).foregroundStyle(.secondary)
-                    }
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .bottom, spacing: 32) {
+                    total
+                    Spacer(minLength: 0)
+                    split.frame(minWidth: 260, maxWidth: 320)
                 }
-                .accessibilityElement(children: .combine)
-                Spacer(minLength: 0)
-                DirectionSplit(leading: report.sent, trailing: report.received,
-                               leadingTitle: sentTitle, trailingTitle: receivedTitle)
-                    .frame(maxWidth: 320)
+                VStack(alignment: .leading, spacing: 16) {
+                    total
+                    split
+                }
             }
             Divider()
             HStack(alignment: .top, spacing: 24) {
@@ -84,6 +77,27 @@ struct Summary: View {
             }
         }
         .padding(.bottom, 8)
+    }
+
+    private var total: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(report.total.formatted())
+                    .font(.system(size: 60, weight: .regular, design: .serif))
+                    .monospacedDigit()
+                Text(report.total == 1 ? "message" : "messages").font(.title2).foregroundStyle(.secondary)
+            }
+            .lineLimit(1)
+            .fixedSize()
+            if let change = report.change {
+                Label(change.text, systemImage: change.symbol).foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var split: some View {
+        DirectionSplit(leading: report.sent, trailing: report.received, leadingTitle: sentTitle, trailingTitle: receivedTitle)
     }
 }
 
