@@ -1,11 +1,13 @@
 import Contacts
 import Foundation
 
+/// What Contacts knows about each imported address. Original addresses are the keys.
 struct ContactResolution: Sendable {
-    /// Original imported addresses are the keys; resolving contact details never merges people.
     var names: [String: String]
     var thumbnails: [String: Data] = [:]
-    var matchedCount: Int { Set(names.keys).union(thumbnails.keys).count }
+    /// The one contact card each address matched. Addresses on the same card are one person.
+    var contactIdentifiers: [String: String] = [:]
+    var matchedCount: Int { contactIdentifiers.count }
     var unmatchedCount: Int
     var ambiguousCount: Int
 }
@@ -112,16 +114,19 @@ enum ContactResolver {
                 if identifiers.count > 1 {
                     // Different cards can share a number or a name. Never pick an arbitrary one.
                     match = .ambiguous
-                } else {
+                } else if let identifier = identifiers.first {
                     let name = candidates.compactMap { $0.name?.trimmingCharacters(in: .whitespacesAndNewlines) }
                         .first(where: { !$0.isEmpty })
                     let thumbnail = candidates.compactMap(\.thumbnailData).first(where: { !$0.isEmpty })
-                    match = name != nil || thumbnail != nil ? .contact(name: name, thumbnail: thumbnail) : .unmatched
+                    match = .contact(identifier: identifier, name: name, thumbnail: thumbnail)
+                } else {
+                    match = .unmatched
                 }
                 cached[query] = match
             }
             switch match {
-            case .contact(let name, let thumbnail):
+            case .contact(let identifier, let name, let thumbnail):
+                result.contactIdentifiers[address] = identifier
                 result.names[address] = name
                 result.thumbnails[address] = thumbnail
             case .unmatched: result.unmatchedCount += 1
@@ -132,7 +137,7 @@ enum ContactResolver {
     }
 
     private enum Match {
-        case contact(name: String?, thumbnail: Data?)
+        case contact(identifier: String, name: String?, thumbnail: Data?)
         case unmatched
         case ambiguous
     }

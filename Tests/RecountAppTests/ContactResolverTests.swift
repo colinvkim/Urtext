@@ -4,6 +4,22 @@ import Testing
 
 @Suite("Contact name resolution")
 struct ContactResolverTests {
+    @Test("A phone and an email on one card share its identifier, and an ambiguous address gets none")
+    func identifiersGroupAddressesOnOneCard() throws {
+        let phone = "+1 (415) 555-0101"
+        let email = "sam@example.com"
+        let shared = "family@example.com"
+        let result = try ContactResolver.matching(addresses: [phone, email, shared]) { query in
+            switch query {
+            case .email(shared): [ContactCandidate(identifier: "sam", name: "Sam"), ContactCandidate(identifier: "kim", name: "Kim")]
+            default: [ContactCandidate(identifier: "sam", name: "Sam")]
+            }
+        }
+        #expect(result.contactIdentifiers == [phone: "sam", email: "sam"])
+        #expect(result.names == [phone: "Sam", email: "Sam"])
+        #expect(result.ambiguousCount == 1)
+    }
+
     @Test("Full phone representations reach the native matcher without country-code guessing")
     func preservesPhoneRepresentations() throws {
         let addresses = ["+1 (415) 555-0101", "(415) 555-0101", "+44 20 7946 0958", "020 7946 0958"]
@@ -43,6 +59,7 @@ struct ContactResolverTests {
         #expect(Set(queries) == [.phone("+1 (415) 555-0101"), .email("alice@example.com")])
         #expect(queries.count == 2)
         #expect(result.names == [phone: "Alice", email: "Alice", "alice@example.com": "Alice"])
+        #expect(result.contactIdentifiers == [phone: "alice", email: "alice", "alice@example.com": "alice"])
         #expect(result.thumbnails == [phone: thumbnail, email: thumbnail, "alice@example.com": thumbnail])
         #expect(result.matchedCount == 3)
     }
@@ -58,27 +75,28 @@ struct ContactResolverTests {
         CandidateCase(description: "Unified cards combine a name and photo", candidates: [
             ContactCandidate(identifier: "unified", name: nil, thumbnailData: Data([1, 2, 3])),
             ContactCandidate(identifier: "unified", name: "Alice")
-        ], name: "Alice", photo: Data([1, 2, 3]), matched: 1),
+        ], card: "unified", name: "Alice", photo: Data([1, 2, 3])),
         CandidateCase(description: "A photo-only match", candidates: [
             ContactCandidate(identifier: "photo-only", name: " \n ", thumbnailData: Data([1, 2, 3]))
-        ], photo: Data([1, 2, 3]), matched: 1),
+        ], card: "photo-only", photo: Data([1, 2, 3])),
         CandidateCase(description: "An empty photo with a name", candidates: [
             ContactCandidate(identifier: "named", name: "Alice", thumbnailData: Data())
-        ], name: "Alice", matched: 1),
+        ], card: "named", name: "Alice"),
         CandidateCase(description: "An empty photo without a name", candidates: [
             ContactCandidate(identifier: "empty", name: nil, thumbnailData: Data())
-        ], unmatched: 1),
+        ], card: "empty"),
         CandidateCase(description: "No matching card", candidates: [], unmatched: 1),
         CandidateCase(description: "A blank name without a photo", candidates: [
             ContactCandidate(identifier: "blank", name: " \n ")
-        ], unmatched: 1)
+        ], card: "blank")
     ])
     func candidateMatches(_ test: CandidateCase) throws {
         let address = "alice@example.com"
         let result = try ContactResolver.matching(addresses: [address, address]) { _ in test.candidates }
+        #expect(result.contactIdentifiers == (test.card.map { [address: $0] } ?? [:]))
         #expect(result.names == (test.name.map { [address: $0] } ?? [:]))
         #expect(result.thumbnails == (test.photo.map { [address: $0] } ?? [:]))
-        #expect(result.matchedCount == test.matched)
+        #expect(result.matchedCount == (test.card == nil ? 0 : 1))
         #expect(result.unmatchedCount == test.unmatched)
         #expect(result.ambiguousCount == test.ambiguous)
     }
@@ -86,9 +104,9 @@ struct ContactResolverTests {
     struct CandidateCase: Sendable, CustomStringConvertible {
         let description: String
         let candidates: [ContactCandidate]
+        var card: String? = nil
         var name: String? = nil
         var photo: Data? = nil
-        var matched = 0
         var unmatched = 0
         var ambiguous = 0
     }
