@@ -39,6 +39,7 @@ struct ConversationPage: View {
                 } else {
                     dynamics(report)
                 }
+                ConversationReactions(store: store, summary: report.reactionSummary, them: them).id("reactions")
                 Columns {
                     WordCount(store: store, scope: scope, them: them)
                 } trailing: {

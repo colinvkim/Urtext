@@ -28,6 +28,7 @@ struct OverviewPage: View {
                 }
                 .id("punchcard")
                 MonthlyLeaders(store: store, months: report.topContactsByMonth)
+                ReactionsCard(store: store, summary: report.reactionSummary).id("reactions")
                 EmojiSection(report: report)
             } else {
                 ProgressView().frame(maxWidth: .infinity, minHeight: 300)

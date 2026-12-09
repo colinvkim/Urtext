@@ -98,6 +98,22 @@ extension ReplyTime {
     }
 }
 
+extension Tapback {
+    /// The tapback's name, or the emoji itself.
+    var name: String {
+        switch self {
+        case .loved: "Heart"
+        case .liked: "Thumbs up"
+        case .disliked: "Thumbs down"
+        case .laughed: "Ha ha"
+        case .emphasized: "Exclamation marks"
+        case .questioned: "Question mark"
+        case .emoji(let emoji): emoji ?? "Emoji"
+        case .sticker: "Sticker"
+        }
+    }
+}
+
 extension StatisticsHighlight {
     /// The person or group the highlight is about.
     var subject: StatisticsScope? {
