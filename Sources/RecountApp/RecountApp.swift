@@ -45,7 +45,7 @@ private struct RecountCommands: Commands {
             .disabled(store.importState.isLoading)
         }
         CommandGroup(after: .textEditing) {
-            Button("Find…") { find?.perform() }
+            Button("Find…") { find?() }
                 .keyboardShortcut("f")
                 .disabled(find == nil)
         }

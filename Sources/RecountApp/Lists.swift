@@ -7,12 +7,9 @@ struct PeopleList: View {
     @Environment(\.undoManager) private var undoManager
 
     private var rows: [PersonStatistics] {
-        let query = store.peopleSearch.trimmingCharacters(in: .whitespacesAndNewlines)
-        return store.people.filter {
-            query.isEmpty || $0.person.name.localizedCaseInsensitiveContains(query)
-                || $0.person.addresses.contains { $0.localizedCaseInsensitiveContains(query) }
-        }
-        .sorted(using: sortOrder + [KeyPathComparator(\PersonStatistics.person.name), KeyPathComparator(\PersonStatistics.id)])
+        let search = Search(query: store.peopleSearch)
+        return store.people.filter { search.matches($0.person) }
+            .sorted(using: sortOrder + [KeyPathComparator(\PersonStatistics.person.name), KeyPathComparator(\PersonStatistics.id)])
     }
 
     var body: some View {
@@ -72,7 +69,7 @@ struct GroupsList: View {
     @Environment(\.undoManager) private var undoManager
 
     private var rows: [GroupStatistics] {
-        let search = GroupSearch(query: store.groupsSearch, people: store.dataset?.people ?? [])
+        let search = Search(query: store.groupsSearch, people: store.dataset?.people ?? [])
         return store.groups.filter { search.matches($0.conversation) }
             .sorted(using: sortOrder + [KeyPathComparator(\GroupStatistics.conversation.name), KeyPathComparator(\GroupStatistics.id)])
     }

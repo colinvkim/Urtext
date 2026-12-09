@@ -139,6 +139,64 @@ struct NavigationTests {
         #expect(store.sidebarSelection == .section(.overview))
     }
 
+    @Test("Searching from the Overview finds people and groups, and Return opens a person on People")
+    func searchFromOverviewOpensPerson() async throws {
+        let (store, defaults, suite) = makeStore(using: LocalStatisticsCalculator())
+        defer { defaults.removePersistentDomain(forName: suite) }
+        store.install(fixture, from: source)
+        try await waitForStatistics(store)
+        #expect(store.searchResults == nil)
+
+        store.search = "alice"
+        #expect(store.searchResults?.people.map(\.id) == ["a"])
+        #expect(store.searchResults?.groups.map(\.id) == ["group"])
+        store.openFirstSearchResult()
+        #expect(store.section == .people)
+        #expect(store.path == [.person("a")])
+        #expect(store.peopleSelection == "a")
+        #expect(store.sidebarSelection == .page(.person("a")))
+        #expect(store.paths[.overview, default: []].isEmpty)
+        #expect(store.search.isEmpty)
+        #expect(store.searchResults == nil)
+    }
+
+    @Test("Searching from a person's page opens a group on Groups and keeps the person on People")
+    func searchFromPersonOpensGroup() async throws {
+        let (store, defaults, suite) = makeStore(using: LocalStatisticsCalculator())
+        defer { defaults.removePersistentDomain(forName: suite) }
+        store.install(fixture, from: source)
+        try await waitForStatistics(store)
+        store.sidebarSelection = .page(.person("b"))
+
+        store.search = " FRIENDS "
+        #expect(store.searchResults?.people.isEmpty == true)
+        store.sidebarSelection = .page(.group("group"))
+        #expect(store.section == .groups)
+        #expect(store.path == [.group("group")])
+        #expect(store.groupSelection == "group")
+        #expect(store.paths[.people] == [.person("b")])
+        #expect(store.search.isEmpty)
+    }
+
+    @Test("Search leaves out hidden people, and Return with no results goes nowhere")
+    func searchSkipsHiddenPeople() async throws {
+        let (store, defaults, suite) = makeStore(using: LocalStatisticsCalculator())
+        defer { defaults.removePersistentDomain(forName: suite) }
+        store.install(fixture, from: source)
+        try await waitForStatistics(store)
+        store.setHidden(true, .person("b"))
+        try await waitForStatistics(store)
+
+        store.search = "bob"
+        #expect(store.searchResults?.people.isEmpty == true)
+        store.search = "nobody"
+        #expect(store.searchResults?.first == nil)
+        store.openFirstSearchResult()
+        #expect(store.section == .overview)
+        #expect(store.paths.values.joined().isEmpty)
+        #expect(store.search == "nobody")
+    }
+
     @Test("Details are calculated lazily once per scope without rebuilding the summary")
     func detailsAreCachedByScope() async throws {
         let calculator = RecordingStatisticsCalculator()
@@ -314,6 +372,7 @@ struct NavigationTests {
         store.section = .people
         store.peopleSearch = "alice"
         store.groupsSearch = "friends"
+        store.search = "ali"
         store.peopleSelection = person.id
         store.open(.person(person.id))
 
@@ -324,6 +383,7 @@ struct NavigationTests {
         #expect(store.peopleSelection == person.id)
         #expect(store.peopleSearch == "alice")
         #expect(store.groupsSearch == "friends")
+        #expect(store.search == "ali")
         await store.loadReport(for: .person(person.id))
         #expect(store.report(for: .person(person.id))?.total == 1)
 
@@ -334,6 +394,7 @@ struct NavigationTests {
         #expect(store.peopleSelection == nil)
         #expect(store.peopleSearch.isEmpty)
         #expect(store.groupsSearch.isEmpty)
+        #expect(store.search.isEmpty)
     }
 
     private func fixtureDatabase() throws -> URL {

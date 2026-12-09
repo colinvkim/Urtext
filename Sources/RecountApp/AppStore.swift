@@ -104,6 +104,8 @@ final class AppStore {
     var paths: [AppSection: [StatisticsScope]] = [:]
     var peopleSearch = ""
     var groupsSearch = ""
+    /// The sidebar search, which Find focuses from any page.
+    var search = ""
     var peopleSelection: String?
     var groupSelection: String?
 
@@ -219,8 +221,23 @@ final class AppStore {
                 self.section = section
             case .page(let scope):
                 reveal(scope)
+                search = ""
             }
         }
+    }
+
+    /// The people and groups the sidebar search finds, or nil when the search is blank.
+    var searchResults: SearchResults? {
+        let search = Search(query: search, people: dataset?.people ?? [])
+        guard !search.isBlank else { return nil }
+        return SearchResults(people: people.filter { search.matches($0.person) },
+                             groups: groups.filter { search.matches($0.conversation) })
+    }
+
+    /// Opens the top search result, as Return in the search field does.
+    func openFirstSearchResult() {
+        guard let first = searchResults?.first else { return }
+        sidebarSelection = .page(first)
     }
 
     /// Shows a person on People, or a group on Groups, as the one page on that stack with its row selected.
@@ -264,7 +281,7 @@ final class AppStore {
     private func resetNavigation() {
         section = .overview
         paths = [:]
-        peopleSearch = ""; groupsSearch = ""
+        peopleSearch = ""; groupsSearch = ""; search = ""
         peopleSelection = nil; groupSelection = nil
     }
 
