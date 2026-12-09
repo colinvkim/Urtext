@@ -128,9 +128,21 @@ private struct Sidebar: View {
     let onboarding: OnboardingModel
 
     var body: some View {
-        List(selection: Binding { store.section } set: { if let section = $0 { store.section = section } }) {
+        List(selection: Binding { store.sidebarSelection } set: { if let item = $0 { store.sidebarSelection = item } }) {
             ForEach(AppSection.allCases) { section in
-                Label(section.title, systemImage: section.symbol).tag(section)
+                Label(section.title, systemImage: section.symbol).tag(SidebarItem.section(section))
+            }
+            if !store.topPeople.isEmpty {
+                Section("Top People") {
+                    ForEach(store.topPeople) { person in
+                        Label {
+                            Text(person.person.name)
+                        } icon: {
+                            Avatar(name: person.person.name, size: 20, photo: store.contactPhoto(for: person.id))
+                        }
+                        .tag(SidebarItem.page(.person(person.id)))
+                    }
+                }
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { footer }

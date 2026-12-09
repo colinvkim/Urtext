@@ -146,7 +146,7 @@ private struct TopPeople: View {
                 Text("No direct messages in this period.").foregroundStyle(.secondary)
             } else {
                 VStack(spacing: 4) {
-                    ForEach(store.people.prefix(5)) { row($0) }
+                    ForEach(store.topPeople) { row($0) }
                 }
             }
         }

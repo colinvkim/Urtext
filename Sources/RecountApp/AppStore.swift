@@ -44,6 +44,12 @@ enum AppSection: String, CaseIterable, Identifiable {
     var id: Self { self }
 }
 
+/// A sidebar row: a section, or a person or group listed under it.
+enum SidebarItem: Hashable {
+    case section(AppSection)
+    case page(StatisticsScope)
+}
+
 @MainActor @Observable
 final class AppStore {
     // MARK: Data
@@ -192,6 +198,40 @@ final class AppStore {
     func open(_ scope: StatisticsScope) {
         guard exists(scope), path.last != scope else { return }
         paths[section, default: []].append(scope)
+    }
+
+    /// The busiest people in the selected period, as the sidebar and the Overview list them.
+    var topPeople: [PersonStatistics] { Array(people.prefix(5)) }
+
+    /// The person on top of People when the sidebar lists them, otherwise the current section.
+    var sidebarSelection: SidebarItem {
+        get {
+            if section == .people, case .person(let id)? = path.last, topPeople.contains(where: { $0.id == id }) {
+                return .page(.person(id))
+            }
+            return .section(section)
+        }
+        set {
+            switch newValue {
+            case .section(let section):
+                // Moving from a person's row to the section they're shown in goes back to its list.
+                if section == self.section, case .page = sidebarSelection { path = [] }
+                self.section = section
+            case .page(let scope):
+                reveal(scope)
+            }
+        }
+    }
+
+    /// Shows a person on People, or a group on Groups, as the one page on that stack with its row selected.
+    func reveal(_ scope: StatisticsScope) {
+        guard exists(scope) else { return }
+        switch scope {
+        case .all: return
+        case .person(let id): section = .people; peopleSelection = id
+        case .group(let id): section = .groups; groupSelection = id
+        }
+        path = [scope]
     }
 
     private func exists(_ scope: StatisticsScope) -> Bool {

@@ -57,6 +57,88 @@ struct NavigationTests {
         #expect(await calculator.detailCalls.isEmpty)
     }
 
+    /// Seven people. This year p1 is busiest and p7 quietest; last year the order is reversed.
+    private var sevenPeople: MessageDataset {
+        let lastYear = Calendar.current.date(byAdding: .year, value: -1, to: .now)!
+        var messages: [MessageRecord] = []
+        for index in 1...7 {
+            for count in 0..<(10 - index) {
+                messages.append(MessageRecord(id: "now-\(index)-\(count)", date: .now, conversationID: "c\(index)",
+                                              senderID: "p\(index)", isFromMe: false))
+            }
+            for count in 0..<(index + 2) {
+                messages.append(MessageRecord(id: "then-\(index)-\(count)", date: lastYear, conversationID: "c\(index)",
+                                              senderID: nil, isFromMe: true))
+            }
+        }
+        return MessageDataset(messages: messages,
+                              people: (1...7).map { Person(id: "p\($0)", addresses: ["p\($0)@example.com"]) },
+                              conversations: (1...7).map { Conversation(id: "c\($0)", participantIDs: ["p\($0)"], isGroup: false) })
+    }
+
+    @Test("Top people are the five busiest in the selected period, without hidden people")
+    func topPeopleFollowPeriodAndHiding() async throws {
+        let (store, defaults, suite) = makeStore(using: LocalStatisticsCalculator())
+        defer { defaults.removePersistentDomain(forName: suite) }
+        store.install(sevenPeople, from: source)
+        try await waitForStatistics(store)
+        #expect(store.topPeople.map(\.id) == ["p1", "p2", "p3", "p4", "p5"])
+
+        store.preset = .lastYear
+        store.refreshStatistics()
+        try await waitForStatistics(store)
+        #expect(store.topPeople.map(\.id) == ["p7", "p6", "p5", "p4", "p3"])
+
+        store.setHidden(true, .person("p6"))
+        try await waitForStatistics(store)
+        #expect(store.topPeople.map(\.id) == ["p7", "p5", "p4", "p3", "p2"])
+    }
+
+    @Test("A top person opens on People with their row selected, and Back or People returns to the list")
+    func sidebarOpensTopPeopleOnPeople() async throws {
+        let (store, defaults, suite) = makeStore(using: LocalStatisticsCalculator())
+        defer { defaults.removePersistentDomain(forName: suite) }
+        store.install(sevenPeople, from: source)
+        try await waitForStatistics(store)
+        #expect(store.sidebarSelection == .section(.overview))
+
+        store.sidebarSelection = .page(.person("p2"))
+        #expect(store.section == .people)
+        #expect(store.path == [.person("p2")])
+        #expect(store.peopleSelection == "p2")
+        #expect(store.sidebarSelection == .page(.person("p2")))
+        #expect(store.paths[.overview, default: []].isEmpty)
+
+        store.path.removeLast()
+        #expect(store.sidebarSelection == .section(.people))
+        #expect(store.peopleSelection == "p2")
+
+        store.sidebarSelection = .page(.person("p3"))
+        store.sidebarSelection = .section(.groups)
+        #expect(store.path.isEmpty)
+        store.sidebarSelection = .section(.people)
+        #expect(store.path == [.person("p3")])
+        #expect(store.sidebarSelection == .page(.person("p3")))
+        store.sidebarSelection = .section(.people)
+        #expect(store.path.isEmpty)
+        #expect(store.sidebarSelection == .section(.people))
+    }
+
+    @Test("A person outside the top five leaves People selected in the sidebar")
+    func sidebarSelectsPeopleForOtherPeople() async throws {
+        let (store, defaults, suite) = makeStore(using: LocalStatisticsCalculator())
+        defer { defaults.removePersistentDomain(forName: suite) }
+        store.install(sevenPeople, from: source)
+        try await waitForStatistics(store)
+        store.section = .people
+        store.open(.person("p7"))
+        #expect(store.sidebarSelection == .section(.people))
+
+        store.section = .overview
+        store.open(.person("p1"))
+        #expect(store.sidebarSelection == .section(.overview))
+    }
+
     @Test("Details are calculated lazily once per scope without rebuilding the summary")
     func detailsAreCachedByScope() async throws {
         let calculator = RecordingStatisticsCalculator()
