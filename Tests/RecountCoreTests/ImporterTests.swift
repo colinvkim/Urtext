@@ -1,0 +1,422 @@
+import Foundation
+import Testing
+import CSQLite
+@testable import RecountCore
+
+@Suite("Messages metadata import")
+struct ImporterTests {
+    @Test("Counts real messages once, including attachment-only and multipart messages")
+    func messageDeduplication() throws {
+        let fixture = try DatabaseFixture()
+        try fixture.createSchema()
+        try fixture.execute("""
+            INSERT INTO handle (ROWID, id, service) VALUES (1, '+1 (415) 555-0101', 'iMessage'), (2, '+14155550101', 'SMS');
+            INSERT INTO chat (ROWID, style, chat_identifier) VALUES (1, 45, '+14155550101'), (2, 45, '+14155550101');
+            INSERT INTO chat_handle_join VALUES (1, 1), (2, 2);
+            INSERT INTO message (ROWID, guid, date, is_from_me, handle_id, service, text) VALUES
+              (1, 'multipart', 700000000000000000, 1, 0, 'iMessage', 'private text'),
+              (2, 'attachment-only', 700000001000000000, 0, 1, 'MMS', NULL),
+              (3, 'MULTIPART', 700000000000000000, 1, 0, 'SMS', 'duplicate private text'),
+              (4, 'reply', 700000003000000000, 0, 2, 'RCS', 'private text');
+            INSERT INTO chat_message_join VALUES (1, 1), (1, 1), (2, 1), (1, 2), (2, 3), (2, 4);
+            INSERT INTO message_attachment_join VALUES (1, 1), (1, 2), (1, 3), (2, 4), (2, 5);
+            """)
+        let before = try Data(contentsOf: fixture.url)
+        let dataset = try MessagesImporter().load(from: fixture.url)
+        #expect(dataset.messages.filter { $0.kind == .message }.count == 3)
+        #expect(dataset.messages.filter(\.isFromMe).count == 1)
+        #expect(dataset.people.count == 1)
+        #expect(dataset.conversations.count == 1)
+        #expect(dataset.conversations.first?.isGroup == false)
+        #expect(Set(dataset.messages.map(\.service)) == ["iMessage", "MMS", "RCS"])
+        #expect(try Data(contentsOf: fixture.url) == before)
+        let encoded = String(decoding: try JSONEncoder().encode(dataset), as: UTF8.self)
+        #expect(!encoded.contains("private text"))
+        #expect(!dataset.emojiAnalysisEnabled)
+        #expect(dataset.messages.allSatisfy { $0.emojiCounts == nil })
+        #expect(dataset.warnings.contains { $0.contains("duplicate message") })
+    }
+
+    @Test("Optional emoji analysis counts canonical messages and retains no message text")
+    func emojiAnalysis() throws {
+        let fixture = try DatabaseFixture()
+        try fixture.createSchema()
+        try fixture.execute("""
+            INSERT INTO chat (ROWID, style, chat_identifier) VALUES (1, 45, 'person@example.com');
+            INSERT INTO message (ROWID, guid, date, is_from_me, text, associated_message_type, date_edited) VALUES
+              (1, 'original', 700000000, 1, 'private sentence 😂😂' || char(0) || ' 👩🏽‍💻', 0, 700000020),
+              (2, 'missing-text', 700000001, 0, NULL, 0, 0),
+              (3, 'no-emoji', 700000002, 0, 'another private sentence', 0, 0),
+              (4, 'reaction', 700000003, 0, '😂', 2006, 0),
+              (5, 'ORIGINAL', 700000004, 1, '🎉🎉🎉', 0, 0),
+              (6, 'empty-text', 700000005, 1, '', 0, 0),
+              (7, 'orphan', 700000006, 1, '🎉', 0, 0),
+              (8, 'invalid-date', 0, 1, '🎉', 0, 0);
+            UPDATE message SET attributedBody = X'FF010203', payload_data = X'FE010203', message_summary_info = X'FD010203';
+            INSERT INTO chat_message_join SELECT 1, ROWID FROM message WHERE ROWID != 7;
+            INSERT INTO chat_message_join VALUES (1, 1);
+            """)
+        let before = try Data(contentsOf: fixture.url)
+        let dataset = try MessagesImporter().load(from: fixture.url, analyzeEmojis: true)
+        #expect(dataset.emojiAnalysisEnabled)
+        #expect(dataset.messages.count == 6)
+        #expect(dataset.messages.first { $0.id == "original" }?.emojiCounts == ["😂": 2, "👩🏽‍💻": 1])
+        #expect(dataset.messages.first { $0.id == "missing-text" }?.emojiCounts == nil)
+        #expect(dataset.messages.first { $0.id == "no-emoji" }?.emojiCounts == [:])
+        #expect(dataset.messages.first { $0.id == "empty-text" }?.emojiCounts == [:])
+        #expect(dataset.messages.filter { $0.kind != .message }.allSatisfy { $0.emojiCounts == nil })
+        #expect(try Data(contentsOf: fixture.url) == before)
+        #expect(dataset.warnings.contains { $0.contains("1 messages had no available plain text") })
+        #expect(dataset.warnings.contains { $0.contains("Attributed message bodies are not decoded") })
+        let encoded = String(decoding: try JSONEncoder().encode(dataset), as: UTF8.self)
+        #expect(!encoded.contains("private sentence"))
+        #expect(!encoded.contains("attributedBody"))
+        #expect(!encoded.contains("🎉"))
+    }
+
+    @Test("Database authorizer permits only opted-in message text and always blocks other content and writes", arguments: [true, false])
+    func contentAuthorizer(analyzeEmojis: Bool) throws {
+        let fixture = try DatabaseFixture()
+        try fixture.createSchema()
+        try fixture.execute("ALTER TABLE message ADD COLUMN subject TEXT; CREATE TABLE attachment (filename TEXT); CREATE TABLE other (text TEXT);")
+        let database = try MetadataDatabase(url: fixture.url, allowsPlainText: analyzeEmojis)
+        if analyzeEmojis {
+            try database.execute("SELECT text FROM message")
+        } else {
+            #expect(throws: MessagesImportError.self) { try database.execute("SELECT text FROM message") }
+        }
+        for field in ["subject", "attributedBody", "payload_data", "message_summary_info"] {
+            #expect(throws: MessagesImportError.self) { try database.execute("SELECT \(field) FROM message") }
+        }
+        #expect(throws: MessagesImportError.self) { try database.execute("SELECT filename FROM attachment") }
+        #expect(throws: MessagesImportError.self) { try database.execute("SELECT text FROM other") }
+        #expect(throws: MessagesImportError.self) { try database.execute("DELETE FROM message") }
+        #expect(throws: MessagesImportError.self) { try database.execute("PRAGMA user_version = 1") }
+    }
+
+    @Test("Emoji opt-in tolerates databases without a plain-text column")
+    func emojiAnalysisWithoutTextColumn() throws {
+        let fixture = try DatabaseFixture()
+        try fixture.createSchema()
+        try fixture.execute("""
+            ALTER TABLE message DROP COLUMN text;
+            INSERT INTO chat (ROWID, style, chat_identifier) VALUES (1, 45, 'person@example.com');
+            INSERT INTO message (ROWID, guid, date, is_from_me) VALUES (1, 'no-text-column', 700000000, 1);
+            INSERT INTO chat_message_join VALUES (1, 1);
+            """)
+        let dataset = try MessagesImporter().load(from: fixture.url, analyzeEmojis: true)
+        #expect(dataset.emojiAnalysisEnabled)
+        #expect(dataset.messages.count == 1)
+        #expect(dataset.messages[0].emojiCounts == nil)
+        #expect(dataset.warnings.contains { $0.contains("no available plain text") })
+    }
+
+    @Test("Tapbacks, custom emoji, removals, edits, and group events are separate")
+    func eventClassification() throws {
+        let fixture = try DatabaseFixture()
+        try fixture.createSchema()
+        try fixture.execute("""
+            INSERT INTO handle (ROWID, id) VALUES (1, 'person@example.com');
+            INSERT INTO chat (ROWID, style, chat_identifier) VALUES (1, 45, 'person@example.com');
+            INSERT INTO chat_handle_join VALUES (1, 1);
+            INSERT INTO message (ROWID, guid, date, is_from_me, associated_message_type, item_type, group_action_type, date_edited) VALUES
+              (1, 'original', 700000000, 1, 0, 0, 0, 700000020),
+              (2, 'love', 700000001, 0, 2000, 0, 0, 0),
+              (3, 'remove-love', 700000002, 1, 3000, 0, 0, 0),
+              (4, 'emoji', 700000003, 0, 2006, 0, 0, 0),
+              (5, 'remove-emoji', 700000004, 1, 3006, 0, 0, 0),
+              (6, 'sticker', 700000005, 0, 1000, 0, 0, 0),
+              (7, 'new-sticker', 700000006, 1, 2007, 0, 0, 0),
+              (8, 'remove-sticker', 700000007, 0, 3007, 0, 0, 0),
+              (9, 'rename', 700000008, 1, 0, 2, 0, 0),
+              (10, 'join', 700000009, 0, 0, 0, 1, 0),
+              (11, 'audio-kept', 700000010, 1, 0, 5, 0, 0),
+              (12, 'shareplay', 700000011, 0, 0, 6, 0, 0),
+              (13, 'future-associated', 700000012, 1, 9999, 0, 0, 0),
+              (14, 'future-item', 700000013, 0, 0, 50, 0, 0),
+              (15, 'poll-vote', 700000014, 1, 4000, 0, 0, 0),
+              (16, 'standard-2', 700000015, 0, 2, 0, 0, 0),
+              (17, 'standard-3', 700000016, 1, 3, 0, 0, 0);
+            INSERT INTO chat_message_join SELECT 1, ROWID FROM message;
+            """)
+        let dataset = try MessagesImporter().load(from: fixture.url)
+        #expect(dataset.messages.filter { $0.kind == .message }.count == 3)
+        #expect(dataset.messages.filter { $0.kind == .reaction }.count == 7)
+        #expect(dataset.messages.filter { $0.kind == .system }.count == 7)
+        #expect(dataset.messages.filter { $0.kind == .edit }.count == 1)
+        #expect(dataset.messages.first { $0.id == "original" }?.kind == .message)
+        #expect(dataset.messages.first { $0.kind == .edit }?.date == Date(timeIntervalSinceReferenceDate: 700000020))
+        #expect(dataset.warnings.contains { $0.contains("association 9999") && $0.contains("item 50") })
+    }
+
+    @Test("Groups count outgoing messages once and never become direct contacts")
+    func groupMapping() throws {
+        let fixture = try DatabaseFixture()
+        try fixture.createSchema()
+        try fixture.execute("""
+            INSERT INTO handle (ROWID, id) VALUES (1, 'person@example.com'), (2, 'friend@example.com');
+            INSERT INTO chat (ROWID, style, chat_identifier, display_name) VALUES
+              (1, 45, 'person@example.com', NULL), (2, 43, 'chat-single-member', 'Old friends'),
+              (3, NULL, 'chat-two-members', 'Trip'), (4, 43, 'chat-no-members', NULL);
+            INSERT INTO chat_handle_join VALUES (1, 1), (2, 1), (3, 1), (3, 2);
+            INSERT INTO message (ROWID, guid, date, is_from_me, handle_id) VALUES
+              (1, 'direct', 700000000, 0, 1), (2, 'group-outgoing', 700000001, 1, 0),
+              (3, 'group-incoming', 700000002, 0, 2), (4, 'unknown', 700000003, 0, 88),
+              (5, 'ambiguous', 700000004, 1, 0), (6, 'orphan', 700000005, 0, 1),
+              (7, 'missing-sender', 700000006, 0, 0);
+            INSERT INTO chat_message_join VALUES (1, 1), (2, 2), (3, 3), (3, 4), (1, 5), (3, 5), (4, 7);
+            """)
+        let dataset = try MessagesImporter().load(from: fixture.url)
+        #expect(dataset.messages.count == 6)
+        #expect(dataset.conversations.filter(\.isGroup).count == 3)
+        #expect(dataset.messages.first { $0.id == "group-outgoing" }?.conversationID == "group:chat-single-member")
+        #expect(dataset.messages.first { $0.id == "ambiguous" }?.conversationID == "group:chat-two-members")
+        #expect(dataset.messages.first { $0.id == "unknown" }?.senderID == "unknown:handle:88")
+        #expect(dataset.messages.first { $0.id == "missing-sender" }?.senderID != nil)
+        #expect(dataset.warnings.contains { $0.contains("without an available conversation") })
+        #expect(dataset.warnings.contains { $0.contains("multiple conversations") })
+    }
+
+    @Test("Missing and empty group titles are generated from participants")
+    func generatedGroupNames() throws {
+        let fixture = try DatabaseFixture()
+        try fixture.createSchema()
+        try fixture.execute("""
+            INSERT INTO handle (ROWID, id) VALUES (1, '+14155550101'), (2, 'alice@example.com');
+            INSERT INTO chat (ROWID, style, chat_identifier, display_name) VALUES
+              (1, 43, 'null-title', NULL), (2, 43, 'empty-title', ''),
+              (3, 43, 'whitespace-title', '   '), (4, 43, 'no-members', NULL);
+            INSERT INTO chat_handle_join VALUES (1, 1), (1, 2), (2, 1), (2, 2), (3, 1), (3, 2);
+            INSERT INTO message (ROWID, guid, date, is_from_me)
+              SELECT ROWID, 'group-' || ROWID, 700000000 + ROWID, 1 FROM chat;
+            INSERT INTO chat_message_join SELECT ROWID, ROWID FROM chat;
+            """)
+        let dataset = try MessagesImporter().load(from: fixture.url)
+        #expect(dataset.conversations.count == 4)
+        #expect(dataset.conversations.allSatisfy { $0.nameSource == .participants })
+        for conversation in dataset.conversations where conversation.id != "group:no-members" {
+            #expect(conversation.name == "+14155550101, alice@example.com")
+            #expect(conversation.participantIDs.count == 2)
+        }
+        #expect(dataset.conversations.first { $0.id == "group:no-members" }?.name == "Unnamed group")
+    }
+
+    @Test("Explicit group titles stay literal regardless of their contents", arguments: [
+        "12345", "+14155550101", "alice@example.com", "+14155550101, alice@example.com", "  Weekend plans  "
+    ])
+    func literalGroupNames(title: String) throws {
+        let fixture = try DatabaseFixture()
+        try fixture.createSchema()
+        let escapedTitle = title.replacingOccurrences(of: "'", with: "''")
+        try fixture.execute("""
+            INSERT INTO handle (ROWID, id) VALUES (1, '+14155550101'), (2, 'alice@example.com');
+            INSERT INTO chat (ROWID, style, chat_identifier, display_name) VALUES (1, 43, 'named', '\(escapedTitle)');
+            INSERT INTO chat_handle_join VALUES (1, 1), (1, 2);
+            INSERT INTO message (ROWID, guid, date, is_from_me) VALUES (1, 'named-group', 700000000, 1);
+            INSERT INTO chat_message_join VALUES (1, 1);
+            """)
+        let conversation = try #require(MessagesImporter().load(from: fixture.url).conversations.first)
+        #expect(conversation.nameSource == .explicit)
+        #expect(conversation.name == title)
+    }
+
+    @Test("Duplicate group rows preserve explicit titles and merge generated participants in either order", arguments: [true, false])
+    func duplicateGroupNames(namedFirst: Bool) throws {
+        let fixture = try DatabaseFixture()
+        try fixture.createSchema()
+        let firstTitle = namedFirst ? "'  Weekend plans  '" : "NULL"
+        let secondTitle = namedFirst ? "NULL" : "'  Weekend plans  '"
+        let firstMember = namedFirst ? 1 : 2
+        let secondMember = namedFirst ? 2 : 1
+        try fixture.execute("""
+            INSERT INTO handle (ROWID, id) VALUES (1, '+14155550101'), (2, 'alice@example.com');
+            INSERT INTO chat (ROWID, style, chat_identifier, display_name) VALUES
+              (1, 43, 'named', \(firstTitle)), (2, 43, 'named', \(secondTitle)),
+              (3, 43, 'generated', NULL), (4, 43, 'generated', '');
+            INSERT INTO chat_handle_join VALUES (1, \(firstMember)), (2, \(secondMember)),
+              (3, \(firstMember)), (4, \(secondMember));
+            INSERT INTO message (ROWID, guid, date, is_from_me)
+              SELECT ROWID, 'group-' || ROWID, 700000000 + ROWID, 1 FROM chat;
+            INSERT INTO chat_message_join SELECT ROWID, ROWID FROM chat;
+            """)
+        let dataset = try MessagesImporter().load(from: fixture.url)
+        #expect(dataset.messages.count == 4)
+        #expect(dataset.conversations.count == 2)
+        let named = try #require(dataset.conversations.first { $0.id == "group:named" })
+        let generated = try #require(dataset.conversations.first { $0.id == "group:generated" })
+        #expect(named.name == "  Weekend plans  ")
+        #expect(named.nameSource == .explicit)
+        #expect(generated.name == "+14155550101, alice@example.com")
+        #expect(generated.nameSource == .participants)
+        #expect(named.participantIDs == ["address:+14155550101", "address:alice@example.com"])
+        #expect(generated.participantIDs == named.participantIDs)
+    }
+
+    @Test("Empty and older schemas tolerate optional missing columns")
+    func olderSchema() throws {
+        let fixture = try DatabaseFixture()
+        try fixture.execute("""
+            CREATE TABLE message (date INTEGER, is_from_me INTEGER, handle_id INTEGER);
+            CREATE TABLE chat (chat_identifier TEXT);
+            CREATE TABLE handle (id TEXT);
+            CREATE TABLE chat_message_join (chat_id INTEGER, message_id INTEGER);
+            CREATE TABLE chat_handle_join (chat_id INTEGER, handle_id INTEGER);
+            """)
+        let empty = try MessagesImporter().load(from: fixture.url)
+        #expect(empty.messages.isEmpty)
+        #expect(empty.warnings.contains { $0.contains("older database") })
+        try fixture.execute("""
+            INSERT INTO handle VALUES ('PERSON@EXAMPLE.COM');
+            INSERT INTO chat VALUES ('person@example.com');
+            INSERT INTO chat_handle_join VALUES (1, 1);
+            INSERT INTO message VALUES (500000000, 0, 1);
+            INSERT INTO chat_message_join VALUES (1, 1);
+            """)
+        let dataset = try MessagesImporter().load(from: fixture.url)
+        #expect(dataset.messages.count == 1)
+        #expect(dataset.messages[0].date == Date(timeIntervalSinceReferenceDate: 500000000))
+        #expect(dataset.messages[0].id == "row:1")
+        #expect(dataset.people[0].id == "address:person@example.com")
+    }
+
+    @Test("Committed WAL records are visible and the database is unchanged")
+    func walSnapshot() throws {
+        let fixture = try DatabaseFixture()
+        try fixture.execute("PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0;")
+        try fixture.createSchema()
+        try fixture.execute("""
+            INSERT INTO handle (ROWID, id) VALUES (1, 'person@example.com');
+            INSERT INTO chat (ROWID, style, chat_identifier) VALUES (1, 45, 'person@example.com');
+            INSERT INTO chat_handle_join VALUES (1, 1);
+            INSERT INTO message (ROWID, guid, date, is_from_me) VALUES (1, 'wal-only', 700000000, 1);
+            INSERT INTO chat_message_join VALUES (1, 1);
+            """)
+        let walURL = URL(fileURLWithPath: fixture.url.path + "-wal")
+        #expect(FileManager.default.fileExists(atPath: walURL.path))
+        let mainBefore = try Data(contentsOf: fixture.url)
+        let walBefore = try Data(contentsOf: walURL)
+        // An uncommitted message must not leak into the imported snapshot.
+        try fixture.execute("BEGIN; INSERT INTO message (ROWID, guid, date, is_from_me) VALUES (2, 'uncommitted', 700000001, 1); INSERT INTO chat_message_join VALUES (1, 2);")
+        let dataset = try MessagesImporter().load(from: fixture.url)
+        #expect(dataset.messages.map(\.id) == ["wal-only"])
+        #expect(try Data(contentsOf: fixture.url) == mainBefore)
+        #expect(try Data(contentsOf: walURL) == walBefore)
+        try fixture.execute("ROLLBACK")
+    }
+
+    @Test("Unsupported files and nonlocal URLs return useful errors")
+    func unsupportedFiles() throws {
+        let fixture = try DatabaseFixture()
+        try fixture.execute("CREATE TABLE unrelated (value TEXT)")
+        #expect(throws: MessagesImportError.self) { try MessagesImporter().load(from: fixture.url) }
+        #expect(throws: MessagesImportError.self) { try MessagesImporter().load(from: URL(string: "https://example.com/chat.db")!) }
+        let missing = fixture.url.deletingLastPathComponent().appendingPathComponent("missing.db")
+        #expect(throws: MessagesImportError.self) { try MessagesImporter().load(from: missing) }
+        #expect(!FileManager.default.fileExists(atPath: missing.path))
+    }
+
+    @Test("Invalid dates and unsent rows are omitted, while delivered messages remain")
+    func invalidAndUnsentRows() throws {
+        let fixture = try DatabaseFixture()
+        try fixture.createSchema()
+        try fixture.execute("""
+            INSERT INTO chat (ROWID, style, chat_identifier) VALUES (1, 45, 'person@example.com');
+            INSERT INTO message (ROWID, guid, date, is_from_me, is_sent, date_delivered) VALUES
+              (1, 'queued', 700000000, 1, 0, 0), (2, 'delivered', 700000001, 1, 0, 700000002),
+              (3, 'received', 700000002, 0, 0, 0), (4, 'missing-date', NULL, 0, 1, 0),
+              (5, 'zero-date', 0, 0, 1, 0), (6, 'negative-date', -1, 0, 1, 0);
+            INSERT INTO chat_message_join SELECT 1, ROWID FROM message;
+            """)
+        let dataset = try MessagesImporter().load(from: fixture.url)
+        #expect(dataset.messages.map(\.id) == ["delivered", "received"])
+        #expect(dataset.warnings.contains { $0.contains("3 records with missing or invalid timestamps") })
+        #expect(dataset.warnings.contains { $0.contains("1 outgoing records") })
+    }
+
+    @Test("A poll creation is one message; poll updates are events")
+    func pollUpdates() throws {
+        let fixture = try DatabaseFixture()
+        try fixture.createSchema()
+        try fixture.execute("""
+            INSERT INTO chat (ROWID, style, chat_identifier) VALUES (1, 43, 'chat-poll');
+            INSERT INTO message (ROWID, guid, date, is_from_me, balloon_bundle_id, associated_message_guid) VALUES
+              (1, 'poll', 700000000, 1, 'com.apple.messages.Polls', NULL),
+              (2, 'poll-update', 700000001, 0, 'com.apple.messages.Polls', 'poll');
+            INSERT INTO chat_message_join SELECT 1, ROWID FROM message;
+            """)
+        let dataset = try MessagesImporter().load(from: fixture.url)
+        #expect(dataset.messages.first { $0.id == "poll" }?.kind == .message)
+        #expect(dataset.messages.first { $0.id == "poll-update" }?.kind == .system)
+    }
+
+    @Test("A read-only database and directory can be imported")
+    func readOnlyFiles() throws {
+        let fixture = try DatabaseFixture()
+        try fixture.createSchema()
+        try fixture.execute("""
+            INSERT INTO chat (ROWID, style, chat_identifier) VALUES (1, 45, 'person@example.com');
+            INSERT INTO message (ROWID, guid, date, is_from_me) VALUES (1, 'read-only', 700000000, 1);
+            INSERT INTO chat_message_join VALUES (1, 1);
+            """)
+        fixture.close()
+        try FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: fixture.url.path)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: fixture.directory.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fixture.directory.path) }
+        let before = try Data(contentsOf: fixture.url)
+        let result = try MessagesImporter().load(from: fixture.url)
+        #expect(result.messages.count == 1)
+        #expect(try Data(contentsOf: fixture.url) == before)
+    }
+}
+
+final class DatabaseFixture {
+    let directory: URL
+    let url: URL
+    private var connection: OpaquePointer?
+
+    init() throws {
+        directory = FileManager.default.temporaryDirectory.appendingPathComponent("recount-fixture-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        url = directory.appendingPathComponent("chat.db")
+        guard sqlite3_open(url.path, &connection) == SQLITE_OK else { throw FixtureError.database }
+    }
+
+    deinit {
+        close()
+        try? FileManager.default.removeItem(at: directory)
+    }
+
+    func close() {
+        if let connection { sqlite3_close(connection) }
+        connection = nil
+    }
+
+    func execute(_ sql: String) throws {
+        guard sqlite3_exec(connection, sql, nil, nil, nil) == SQLITE_OK else {
+            let description = connection.map { String(cString: sqlite3_errmsg($0)) } ?? "closed database"
+            throw FixtureError.sql(description)
+        }
+    }
+
+    func createSchema() throws {
+        try execute("""
+            CREATE TABLE message (
+              ROWID INTEGER PRIMARY KEY, guid TEXT, date INTEGER, is_from_me INTEGER DEFAULT 0,
+              handle_id INTEGER, service TEXT, associated_message_type INTEGER DEFAULT 0,
+              item_type INTEGER DEFAULT 0, group_action_type INTEGER DEFAULT 0, date_edited INTEGER DEFAULT 0,
+              is_system_message INTEGER DEFAULT 0, is_service_message INTEGER DEFAULT 0,
+              balloon_bundle_id TEXT, associated_message_guid TEXT, is_sent INTEGER, date_delivered INTEGER,
+              text TEXT, attributedBody BLOB, payload_data BLOB, message_summary_info BLOB);
+            CREATE TABLE handle (ROWID INTEGER PRIMARY KEY, id TEXT, service TEXT);
+            CREATE TABLE chat (ROWID INTEGER PRIMARY KEY, style INTEGER, chat_identifier TEXT, display_name TEXT, guid TEXT, service_name TEXT);
+            CREATE TABLE chat_handle_join (chat_id INTEGER, handle_id INTEGER);
+            CREATE TABLE chat_message_join (chat_id INTEGER, message_id INTEGER);
+            CREATE TABLE message_attachment_join (message_id INTEGER, attachment_id INTEGER);
+            """)
+    }
+}
+
+private enum FixtureError: Error {
+    case database
+    case sql(String)
+}

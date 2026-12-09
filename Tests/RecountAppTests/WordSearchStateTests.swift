@@ -1,0 +1,63 @@
+import Foundation
+import Testing
+import CSQLite
+import RecountCore
+@testable import RecountApp
+
+@Suite("Word search source lifecycle", .serialized)
+@MainActor
+struct WordSearchStateTests {
+    @Test("Search follows the imported source and date changes without enabling emoji analysis")
+    func importedSource() async throws {
+        let suite = "dev.recount.word-search.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let url = try makeDatabase()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let store = AppStore(defaults: defaults, contactsAuthorized: { false })
+        await store.importMessages(from: url)
+        store.preset = .allTime
+        store.refreshStatistics()
+        try await waitForStatistics(store)
+        let person = try #require(store.dataset?.people.first)
+        let scope = StatisticsScope.person(person.id)
+        let all = try await store.countWord("hello", for: scope)
+        #expect(all.totalOccurrences == 3)
+        #expect(store.dataset?.emojiAnalysisEnabled == false)
+
+        store.preset = .custom
+        store.customStart = Date(timeIntervalSinceReferenceDate: 700000000)
+        store.customEnd = store.customStart
+        store.refreshStatistics()
+        try await waitForStatistics(store)
+        #expect(try await store.countWord("hello", for: scope).totalOccurrences == 1)
+
+        // A submitted search must not read the previous source in demo mode.
+        store.isDemo = true
+        await #expect(throws: CancellationError.self) { try await store.countWord("hello", for: scope) }
+        store.isDemo = false
+        store.forgetData()
+        await #expect(throws: CancellationError.self) { try await store.countWord("hello", for: scope) }
+    }
+
+    private func makeDatabase() throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("recount-word-search-\(UUID().uuidString).db")
+        var connection: OpaquePointer?
+        guard sqlite3_open(url.path, &connection) == SQLITE_OK else { throw CocoaError(.fileWriteUnknown) }
+        defer { sqlite3_close(connection) }
+        let sql = """
+            CREATE TABLE message (guid TEXT, date INTEGER, is_from_me INTEGER, text TEXT);
+            CREATE TABLE handle (id TEXT);
+            CREATE TABLE chat (style INTEGER, chat_identifier TEXT);
+            CREATE TABLE chat_handle_join (chat_id INTEGER, handle_id INTEGER);
+            CREATE TABLE chat_message_join (chat_id INTEGER, message_id INTEGER);
+            INSERT INTO handle VALUES ('friend@example.com');
+            INSERT INTO chat VALUES (45, 'friend@example.com');
+            INSERT INTO chat_handle_join VALUES (1, 1);
+            INSERT INTO message VALUES ('first', 700000000, 1, 'hello'), ('second', 700086400, 0, 'hello hello');
+            INSERT INTO chat_message_join VALUES (1, 1), (1, 2);
+            """
+        guard sqlite3_exec(connection, sql, nil, nil, nil) == SQLITE_OK else { throw CocoaError(.fileWriteUnknown) }
+        return url
+    }
+}

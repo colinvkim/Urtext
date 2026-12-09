@@ -1,0 +1,37 @@
+[package]
+name = "recount"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+gpui = { package = "gpui-pre", version = "=0.3.9" }
+gpui-kit = "=0.8.0"
+gpui-component = "=0.8.0"
+chrono = "0.4"
+rusqlite = { version = "0.40.2", features = ["hooks"] }
+unicode-segmentation = "1"
+unicode-properties = "0.1.4"
+icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+jiff = { version = "0.2", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
+objc2 = "0.6"
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSDate", "NSDateFormatter", "NSLocale", "NSString", "NSTimeZone", "NSNumberFormatter", "NSValue", "NSCalendar", "NSFormatter", "NSObjCRuntime"] }
+plist = "1"
+tempfile = "3"
+
+[build-dependencies]
+cc = "1"
+
+[dev-dependencies]
+gpui-component = { version = "=0.8.0", features = ["test-support"] }
+gpui = { package = "gpui-pre", version = "=0.3.9", features = ["test-support"] }
+gpui-base = { version = "=0.8.0", features = ["test-support"] }
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+strip = "none"

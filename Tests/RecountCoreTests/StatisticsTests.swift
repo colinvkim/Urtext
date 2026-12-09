@@ -1,0 +1,220 @@
+import Foundation
+import Testing
+@testable import RecountCore
+
+@Suite("Statistics")
+struct StatisticsTests {
+    private var calendar: Calendar {
+        var value = Calendar(identifier: .gregorian)
+        value.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+        value.firstWeekday = 2
+        return value
+    }
+    private func date(_ year: Int, _ month: Int, _ day: Int, _ hour: Int = 12, _ minute: Int = 0) -> Date {
+        calendar.date(from: DateComponents(year: year, month: month, day: day, hour: hour, minute: minute))!
+    }
+    private var people: [Person] {
+        [Person(id: "alice", address: "alice@example.com", displayName: "Alice"),
+         Person(id: "bob", address: "bob@example.com", displayName: "Bob")]
+    }
+    private var conversations: [Conversation] {
+        [Conversation(id: "a", name: "Alice", participantIDs: ["alice"], isGroup: false),
+         Conversation(id: "a2", name: "Alice SMS", participantIDs: ["alice"], isGroup: false),
+         Conversation(id: "b", name: "Bob", participantIDs: ["bob"], isGroup: false),
+         Conversation(id: "g", name: "Friends", participantIDs: ["alice", "bob"], isGroup: true)]
+    }
+    private func message(_ id: String, _ date: Date, chat: String = "a", me: Bool = false,
+                         sender: String? = "alice", kind: MessageKind = .message) -> MessageRecord {
+        MessageRecord(id: id, date: date, conversationID: chat, senderID: me ? nil : sender, isFromMe: me, kind: kind)
+    }
+    private func dataset(_ records: [MessageRecord]) -> MessageDataset {
+        MessageDataset(messages: records, people: people, conversations: conversations)
+    }
+    private func range(_ start: Date, _ end: Date) -> DateRange { DateRange(start: start, end: end) }
+
+    @Test("Canonical messages count once and events remain separate")
+    func testCountsCanonicalMessagesOnceAndSeparatesEvents() {
+        let sent = message("sent", date(2025, 3, 8), me: true)
+        let received = message("attachment-only", date(2025, 3, 8, 13))
+        let records = [sent, received, sent,
+                       message("reaction", date(2025, 3, 8), kind: .reaction),
+                       message("edit", date(2025, 3, 8), kind: .edit),
+                       message("system", date(2025, 3, 8), kind: .system)]
+        let report = StatisticsEngine(dataset: dataset(records), calendar: calendar)
+            .report(in: range(date(2025, 3, 8, 0), date(2025, 3, 9, 0)))
+        #expect(report.total == 2)
+        #expect(report.sent == 1)
+        #expect(report.received == 1)
+        #expect(report.reactions == 1)
+        #expect(report.edits == 1)
+        #expect(report.systemEvents == 1)
+        #expect(report.bothSentDays == 1)
+        #expect(report.activity.reduce(0) { $0 + $1.count } == report.total)
+    }
+
+    @Test("Comparisons do not treat unimported future days as a decrease")
+    func testComparisonDoesNotTreatUnimportedFutureDaysAsADecrease() {
+        var data = dataset([message("earlier", date(2025, 1, 1)), message("latest", date(2025, 2, 1))])
+        data.importedAt = date(2025, 2, 1)
+        let selected = DatePreset.custom.resolve(customStart: date(2025, 2, 1), customEnd: date(2025, 2, 10), calendar: calendar)
+        let report = StatisticsEngine(dataset: data, calendar: calendar).report(in: selected)
+        #expect(report.previousTotal == nil)
+        #expect(report.percentChange == nil)
+        #expect(report.total == 1)
+        #expect(report.comparisonNote == "This period extends beyond the import date.")
+    }
+
+    @Test("Half-open date ranges count calendar days across daylight saving time")
+    func testHalfOpenBoundariesAndCalendarDaysAcrossDST() {
+        let start = date(2025, 3, 8, 0)
+        let end = date(2025, 3, 11, 0)
+        #expect(end.timeIntervalSince(start) == 71 * 3600)
+        let records = [message("start", start),
+                       message("late", date(2025, 3, 8, 23, 59), me: true),
+                       message("next", date(2025, 3, 9, 0)),
+                       message("third", date(2025, 3, 10, 23, 59), me: true),
+                       message("end-excluded", end)]
+        let report = StatisticsEngine(dataset: dataset(records), calendar: calendar).report(in: range(start, end))
+        #expect(report.total == 4)
+        #expect(report.activeDays == 3)
+        #expect(report.periodDays == 3)
+        #expect(report.bothSentDays == 1)
+        #expect(report.dailyActivity.count == 3)
+        #expect(report.dailyActivity.map(\.count) == [2, 1, 1])
+        #expect(report.busiestDay?.date == start)
+        #expect(report.weekdayActivity.first?.index == 2)
+        #expect(report.hourlyActivity[23].count == 2)
+    }
+
+    @Test("People rankings combine services and exclude group conversations")
+    func testPeopleUseDirectConversationsOnlyAndCombineServices() throws {
+        let records = [message("a1", date(2025, 1, 1)), message("a2", date(2025, 1, 2), chat: "a2", me: true),
+                       message("b1", date(2025, 1, 1), chat: "b", sender: "bob"),
+                       message("g1", date(2025, 1, 1), chat: "g"),
+                       message("g2", date(2025, 1, 1), chat: "g", me: true)]
+        let engine = StatisticsEngine(dataset: dataset(records), calendar: calendar)
+        let selected = range(date(2025, 1, 1, 0), date(2025, 2, 1, 0))
+        let ranks = engine.people(in: selected)
+        #expect(ranks.map(\.id) == ["alice", "bob"])
+        #expect(ranks.first?.total == 2)
+        #expect(ranks.first?.activeDays == 2)
+        #expect(ranks.first?.sent == 1)
+        #expect(engine.report(for: .person("alice"), in: selected).total == 2)
+        let directShare = try #require(engine.report(for: .person("alice"), in: selected).directShare)
+        #expect(abs(directShare - (2.0 / 3.0)) <= 0.001)
+        #expect(engine.groups(in: selected).first?.total == 2)
+        let group = engine.report(for: .group("g"), in: selected)
+        #expect(group.participants.first { $0.isMe }?.count == 1)
+        #expect(group.participants.first { $0.id == "alice" }?.count == 1)
+        #expect(group.participants.reduce(0) { $0 + $1.count } == group.total)
+    }
+
+    @Test("Exclusions update totals and direct shares while retaining group participation")
+    func testExclusionsApplyToTotalsAndDirectShareWithoutRemovingGroupParticipation() {
+        let records = [message("a1", date(2025, 1, 1)), message("a2", date(2025, 1, 1), chat: "a2"),
+                       message("b1", date(2025, 1, 1), chat: "b", sender: "bob"),
+                       message("g1", date(2025, 1, 1), chat: "g")]
+        let selected = range(date(2025, 1, 1, 0), date(2025, 2, 1, 0))
+        let engine = StatisticsEngine(dataset: dataset(records), excludedPersonIDs: ["alice"], calendar: calendar)
+        let report = engine.report(in: selected)
+        #expect(report.total == 2)
+        #expect(report.directCount == 1)
+        #expect(report.groupCount == 1)
+        #expect(engine.people(in: selected).map(\.id) == ["bob"])
+        #expect(engine.report(for: .person("bob"), in: selected).directShare == 1)
+        #expect(engine.report(for: .group("g"), in: selected).total == 1)
+        let withoutGroup = StatisticsEngine(dataset: dataset(records), excludedPersonIDs: ["alice"], excludedConversationIDs: ["g"], calendar: calendar)
+        #expect(withoutGroup.report(in: selected).total == 1)
+        #expect(withoutGroup.groups(in: selected).isEmpty)
+    }
+
+    @Test("Available history dates ignore the selected period and events")
+    func testAvailableDatesIgnoreSelectedPeriodAndEvents() {
+        let records = [message("old-event", date(2022, 1, 1), kind: .reaction),
+                       message("first", date(2023, 2, 4)),
+                       message("current", date(2025, 1, 1)),
+                       message("last", date(2025, 9, 4))]
+        let report = StatisticsEngine(dataset: dataset(records), calendar: calendar)
+            .report(for: .person("alice"), in: range(date(2025, 1, 1, 0), date(2025, 2, 1, 0)))
+        #expect(report.total == 1)
+        #expect(report.firstAvailable == date(2023, 2, 4))
+        #expect(report.latestAvailable == date(2025, 9, 4))
+        #expect(report.mostActiveMonth?.date == date(2025, 1, 1, 0))
+    }
+
+    @Test("Comparisons require earlier history and handle a zero baseline")
+    func testComparisonRequiresEarlierHistoryAndHandlesZeroBaseline() {
+        let selection = DateRange(start: date(2025, 1, 1, 0), end: date(2025, 2, 1, 0),
+                                  previousInterval: DateInterval(start: date(2024, 12, 1, 0), end: date(2025, 1, 1, 0)))
+        let current = [message("now1", date(2025, 1, 1)), message("now2", date(2025, 1, 2))]
+        let incomplete = StatisticsEngine(dataset: dataset(current), calendar: calendar).report(in: selection)
+        #expect(incomplete.previousTotal == nil)
+        #expect(incomplete.previousRange == nil)
+        #expect(incomplete.percentChange == nil)
+        #expect(incomplete.comparisonNote != nil)
+        let full = current + [message("history", date(2023, 1, 1), chat: "b", sender: "bob"), message("previous", date(2024, 12, 2))]
+        let engine = StatisticsEngine(dataset: dataset(full), calendar: calendar)
+        let report = engine.report(for: .person("alice"), in: selection)
+        #expect(report.previousTotal == 1)
+        #expect(report.previousRange == selection.previousRange)
+        #expect(report.percentChange == 100)
+        let zero = engine.report(for: .person("bob"), in: selection)
+        #expect(zero.previousTotal == 0)
+        #expect(zero.previousRange == selection.previousRange)
+        #expect(zero.percentChange == nil)
+    }
+
+    @Test("Calendar-year and rolling ranges differ and custom end dates are inclusive")
+    func testLastYearAndRollingYearAreDistinctAndCustomEndIsInclusive() {
+        let now = date(2025, 6, 15)
+        let lastYear = DatePreset.lastYear.resolve(now: now, calendar: calendar)
+        #expect(lastYear.start == date(2024, 1, 1, 0))
+        #expect(lastYear.end == date(2025, 1, 1, 0))
+        let rolling = DatePreset.past12Months.resolve(now: now, calendar: calendar)
+        #expect(rolling.start == date(2024, 6, 16, 0))
+        #expect(rolling.end == date(2025, 6, 16, 0))
+        #expect(lastYear.start != rolling.start)
+        let current = DatePreset.thisYear.resolve(now: now, calendar: calendar)
+        #expect(current.previousRange?.start == date(2024, 1, 1, 0))
+        #expect(current.previousRange?.end == date(2024, 6, 16, 0))
+        let custom = DatePreset.custom.resolve(now: now, customStart: date(2025, 3, 8), customEnd: date(2025, 3, 10), calendar: calendar)
+        #expect(custom.start == date(2025, 3, 8, 0))
+        #expect(custom.end == date(2025, 3, 11, 0))
+        #expect(custom.previousRange?.start == date(2025, 3, 5, 0))
+        let leapYear = StatisticsEngine(dataset: .empty, calendar: calendar).report(in: lastYear)
+        #expect(leapYear.periodDays == 366)
+        #expect(DatePreset.allTime.resolve(now: now, calendar: calendar).previousRange == nil)
+    }
+
+    @Test("Adaptive activity buckets preserve totals and empty calendar days")
+    func testAdaptiveBucketsPreserveTotalAndEmptyCalendarDays() {
+        let records = [message("one", date(2023, 1, 1)), message("two", date(2025, 1, 1))]
+        let engine = StatisticsEngine(dataset: dataset(records), calendar: calendar)
+        let long = engine.report(in: range(date(2023, 1, 1, 0), date(2026, 1, 1, 0)))
+        #expect(long.activityGranularity == .month)
+        #expect(long.activity.count == 36)
+        #expect(long.activity.reduce(0) { $0 + $1.count } == 2)
+        let medium = engine.report(in: range(date(2025, 1, 1, 0), date(2026, 1, 1, 0)))
+        #expect(medium.activityGranularity == .week)
+        #expect(medium.activity.reduce(0) { $0 + $1.count } == 1)
+        #expect(medium.dailyActivity.count == 365)
+        #expect(medium.activeDays == 1)
+        #expect(engine.report(in: range(date(2025, 1, 1), date(2025, 1, 1))).periodDays == 0)
+    }
+
+    @Test("Demo data is deterministic and covers every scope without future messages")
+    func testDemoIsDeterministicAndContainsAllScopesWithoutFutureMessages() {
+        let now = date(2025, 4, 3)
+        let first = DemoData.make(now: now, calendar: calendar)
+        let second = DemoData.make(now: now, calendar: calendar)
+        #expect(first.messages == second.messages)
+        #expect(!first.people.isEmpty)
+        #expect(first.conversations.contains { $0.isGroup })
+        #expect(first.messages.allSatisfy { $0.date <= now })
+        let selected = DatePreset.thisYear.resolve(now: now, availableDates: first.messages.map(\.date), calendar: calendar)
+        let engine = StatisticsEngine(dataset: first, calendar: calendar)
+        #expect(Set(engine.people(in: selected).map(\.id)) == Set(first.people.map(\.id)))
+        #expect(Set(engine.groups(in: selected).map(\.id)) == Set(first.conversations.filter(\.isGroup).map(\.id)))
+        #expect(engine.report(in: selected).percentChange != nil)
+    }
+}
