@@ -64,10 +64,8 @@ struct ContentView: View {
             OverviewPage(store: store)
         case .people:
             PeopleList(store: store)
-                .searchable(text: $store.peopleSearch, prompt: "Search People")
         case .groups:
             GroupsList(store: store)
-                .searchable(text: $store.groupsSearch, prompt: "Search Groups")
         }
     }
 

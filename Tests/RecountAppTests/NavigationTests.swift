@@ -370,8 +370,6 @@ struct NavigationTests {
         try await waitForStatistics(store)
         let person = try #require(store.dataset?.people.first)
         store.section = .people
-        store.peopleSearch = "alice"
-        store.groupsSearch = "friends"
         store.search = "ali"
         store.peopleSelection = person.id
         store.open(.person(person.id))
@@ -381,8 +379,6 @@ struct NavigationTests {
         #expect(store.section == .people)
         #expect(store.path == [.person(person.id)])
         #expect(store.peopleSelection == person.id)
-        #expect(store.peopleSearch == "alice")
-        #expect(store.groupsSearch == "friends")
         #expect(store.search == "ali")
         await store.loadReport(for: .person(person.id))
         #expect(store.report(for: .person(person.id))?.total == 1)
@@ -392,8 +388,6 @@ struct NavigationTests {
         #expect(store.section == .overview)
         #expect(store.paths.isEmpty)
         #expect(store.peopleSelection == nil)
-        #expect(store.peopleSearch.isEmpty)
-        #expect(store.groupsSearch.isEmpty)
         #expect(store.search.isEmpty)
     }
 

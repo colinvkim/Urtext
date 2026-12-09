@@ -102,8 +102,6 @@ final class AppStore {
 
     var section: AppSection = .overview
     var paths: [AppSection: [StatisticsScope]] = [:]
-    var peopleSearch = ""
-    var groupsSearch = ""
     /// The sidebar search, which Find focuses from any page.
     var search = ""
     var peopleSelection: String?
@@ -281,7 +279,7 @@ final class AppStore {
     private func resetNavigation() {
         section = .overview
         paths = [:]
-        peopleSearch = ""; groupsSearch = ""; search = ""
+        search = ""
         peopleSelection = nil; groupSelection = nil
     }
 
