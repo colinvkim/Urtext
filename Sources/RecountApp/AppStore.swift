@@ -165,12 +165,9 @@ final class AppStore {
         return preparingDemo ? "Preparing sample data…" : "Reading messages…"
     }
     private var preparingDemo = false
-    private var defaultMessagesURL: URL {
-        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Messages/chat.db")
-    }
     var sourceDescription: String? {
         guard let importURL else { return isDemo ? "Sample data" : nil }
-        return importURL.standardizedFileURL == defaultMessagesURL.standardizedFileURL ? "Messages on this Mac" : importURL.lastPathComponent
+        return importURL.standardizedFileURL == URL.messagesDatabase.standardizedFileURL ? "Messages on this Mac" : importURL.lastPathComponent
     }
     var sourcePath: String? { importURL?.path }
     var importNotes: [String] {
@@ -272,8 +269,10 @@ final class AppStore {
         }
     }
 
-    func importMessages(from url: URL, analyzeEmojis: Bool? = nil) async {
-        guard !isImporting else { return }
+    /// Returns whether the database was read and is still the current dataset.
+    @discardableResult
+    func importMessages(from url: URL, analyzeEmojis: Bool? = nil) async -> Bool {
+        guard !isImporting else { return false }
         cancelWordSearches()
         let sameSource = !isDemo && importURL?.standardizedFileURL == url.standardizedFileURL
         isImporting = true
@@ -293,7 +292,7 @@ final class AppStore {
             }
             importWorker = worker
             let imported = try await worker.value
-            guard generation == sourceGeneration else { return }
+            guard generation == sourceGeneration else { return false }
             if isDemo {
                 excludedPersonIDs = Set(defaults.stringArray(forKey: "excludedPeople") ?? [])
                 excludedConversationIDs = Set(defaults.stringArray(forKey: "excludedConversations") ?? [])
@@ -320,13 +319,16 @@ final class AppStore {
             refreshContactsAccess(loadNewlyAuthorized: false)
             if contactsAuthorized() { await resolveContacts(requestAccess: false) }
             else { contactsMessage = nil }
+            return generation == sourceGeneration
         } catch {
             if generation == sourceGeneration, !(error is CancellationError) { errorMessage = error.localizedDescription }
+            return false
         }
     }
 
-    func importDefaultMessages(analyzeEmojis: Bool? = nil) async {
-        await importMessages(from: defaultMessagesURL, analyzeEmojis: analyzeEmojis)
+    @discardableResult
+    func importDefaultMessages(analyzeEmojis: Bool? = nil) async -> Bool {
+        await importMessages(from: .messagesDatabase, analyzeEmojis: analyzeEmojis)
     }
 
     func cancelImport() {

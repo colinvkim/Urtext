@@ -3,13 +3,14 @@ import RecountCore
 
 struct ContentView: View {
     @Bindable var store: AppStore
+    let onboarding: OnboardingModel
     @State private var handledSearchFocusRequest = 0
     @State private var visitedSections: Set<AppSection> = []
     @State private var columnVisibility = NavigationSplitViewVisibility.all
     @Environment(\.scenePhase) private var scenePhase
     var body: some View {
         Group {
-            if let dataset = store.dataset {
+            if onboarding.step == .finished, let dataset = store.dataset {
                 NavigationSplitView(columnVisibility: $columnVisibility) {
                     sidebar(for: dataset)
                         .navigationSplitViewColumnWidth(min: 164, ideal: 196, max: 240)
@@ -32,12 +33,13 @@ struct ContentView: View {
                     .toolbar { reportToolbar }
                 }
             } else {
-                WelcomeView(store: store)
+                OnboardingView(model: onboarding)
                     .onAppear { visitedSections.removeAll() }
             }
         }
         .navigationTitle(windowTitle)
-        .sheet(isPresented: $store.showImport) { ImportView(store: store) }
+        .onChange(of: store.dataset != nil) { _, hasData in onboarding.datasetChanged(hasData: hasData) }
+        .sheet(isPresented: $store.showImport) { ImportView(store: store, onboarding: onboarding) }
         .sheet(isPresented: $store.showImportNotes) { ImportNotesView(store: store) }
         .sheet(isPresented: $store.showPrivacy) {
             VStack(alignment: .trailing, spacing: 0) {
@@ -244,7 +246,7 @@ struct ContentView: View {
     }
 
     private var windowTitle: String {
-        guard store.dataset != nil else { return "Recount" }
+        guard onboarding.step == .finished, store.dataset != nil else { return "Recount" }
         if store.section == .people, let person = store.selectedPerson { return person.name }
         if store.section == .groups, let group = store.selectedGroup { return group.name }
         return store.section.rawValue

@@ -2,14 +2,20 @@ import SwiftUI
 
 @main
 struct RecountApp: App {
-    @State private var store = AppStore()
+    @State private var store: AppStore
+    @State private var onboarding: OnboardingModel
+
+    init() {
+        let store = AppStore()
+        _store = State(initialValue: store)
+        _onboarding = State(initialValue: OnboardingModel(store: store))
+    }
+
     var body: some Scene {
         Window("Recount", id: "main") {
-            ContentView(store: store)
+            ContentView(store: store, onboarding: onboarding)
                 .frame(minWidth: 720, minHeight: 540)
-                .task {
-                    if CommandLine.arguments.contains("--demo"), store.dataset == nil { store.loadDemo() }
-                }
+                .task { onboarding.start() }
         }
         .defaultSize(width: 1120, height: 780)
         .windowToolbarStyle(.unified(showsTitle: false))

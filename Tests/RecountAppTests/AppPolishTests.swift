@@ -45,10 +45,10 @@ struct AppPolishTests {
         var newer = original
         newer.messages.append(MessageRecord(id: "new", date: .now, conversationID: "group", senderID: nil, isFromMe: true))
         await gate.finish("new.db", with: newer)
-        await newImport.value
+        _ = await newImport.value
         // Deliberately return despite cancellation, like a non-cooperative read.
         await gate.finish("old.db", with: .empty)
-        await oldImport.value
+        _ = await oldImport.value
         try await waitForStatistics(store)
         #expect(store.dataset?.messages.count == 3)
         #expect(store.overviewReport?.total == 3)
