@@ -1,5 +1,4 @@
 import Foundation
-import Synchronization
 import Testing
 import RecountCore
 @testable import RecountApp
@@ -11,7 +10,7 @@ struct AppPolishTests {
         MessageDataset(messages: [
             MessageRecord(id: "direct", date: .now, conversationID: "direct", senderID: "a", isFromMe: false),
             MessageRecord(id: "group", date: .now, conversationID: "group", senderID: "a", isFromMe: false)
-        ], people: [Person(id: "a", address: "alex@example.com")], conversations: [
+        ], people: [Person(id: "a", addresses: ["alex@example.com"])], conversations: [
             Conversation(id: "direct", title: "Alex", participantIDs: ["a"], isGroup: false),
             Conversation(id: "group", title: "Friends", participantIDs: ["a"], isGroup: true),
             Conversation(id: "generated", participantIDs: ["a"], isGroup: true)
@@ -134,15 +133,6 @@ struct AppPolishTests {
         #expect(store.contactAccess == .authorized)
         try await waitUntil(timeout: .seconds(5)) { store.contactsLookup == .matched(names: 1, addresses: 1) }
         #expect(store.person("a")?.name == "Alex")
-    }
-}
-
-/// Contacts access that a test can change, the way System Settings can.
-private final class ContactAccessSwitch: Sendable {
-    private let state = Mutex(ContactAccessState.denied)
-    var value: ContactAccessState {
-        get { state.withLock { $0 } }
-        set { state.withLock { $0 = newValue } }
     }
 }
 

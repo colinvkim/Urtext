@@ -25,12 +25,13 @@ public struct MessageRecord: Codable, Identifiable, Sendable, Hashable {
 
 public struct Person: Codable, Identifiable, Sendable, Hashable {
     public var id: String
-    /// The phone number or email address. Nil when the database has no handle for this person.
-    public var address: String?
+    /// Phone numbers and email addresses, primary first. The importer gives each person one, or none
+    /// when the database has no handle. A person combined from several addresses has them all.
+    public var addresses: [String]
     /// The name to show. The importer leaves it nil; the app fills it from Contacts and labels.
     public var displayName: String?
-    public init(id: String, address: String?, displayName: String? = nil) {
-        self.id = id; self.address = address; self.displayName = displayName
+    public init(id: String, addresses: [String], displayName: String? = nil) {
+        self.id = id; self.addresses = addresses; self.displayName = displayName
     }
 }
 

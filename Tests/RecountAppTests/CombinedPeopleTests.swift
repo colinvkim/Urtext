@@ -1,0 +1,247 @@
+import Foundation
+import Testing
+import RecountCore
+@testable import RecountApp
+
+@Suite("Combined people in the store", .serialized)
+@MainActor
+struct CombinedPeopleTests {
+    private let phone = "address:+14155550101"
+    private let email = "address:sam@example.com"
+    private let bob = "address:bob@example.com"
+    private let source = DataSource.database(URL(fileURLWithPath: "/tmp/recount-combined.db"))
+
+    /// Sam texts from a phone and an email, and Bob from an email. All three are in one group.
+    private var data: MessageDataset {
+        func message(_ id: String, in chat: String, from sender: String?) -> MessageRecord {
+            MessageRecord(id: id, date: .now, conversationID: chat, senderID: sender, isFromMe: sender == nil)
+        }
+        return MessageDataset(messages: [
+            message("sam-email-1", in: "direct:\(email)", from: email),
+            message("sam-email-2", in: "direct:\(email)", from: nil),
+            message("sam-phone", in: "direct:\(phone)", from: phone),
+            message("bob", in: "direct:\(bob)", from: bob),
+            message("group", in: "group:friends", from: email)
+        ], people: [
+            Person(id: phone, addresses: ["+1 (415) 555-0101"]),
+            Person(id: bob, addresses: ["bob@example.com"]),
+            Person(id: email, addresses: ["sam@example.com"])
+        ], conversations: [
+            Conversation(id: "direct:\(phone)", participantIDs: [phone], isGroup: false),
+            Conversation(id: "direct:\(bob)", participantIDs: [bob], isGroup: false),
+            Conversation(id: "direct:\(email)", participantIDs: [email], isGroup: false),
+            Conversation(id: "group:friends", participantIDs: [phone, bob, email], isGroup: true)
+        ])
+    }
+
+    /// Sam's phone and email are on one card, and Bob's email is on another.
+    private static let cards: [ContactLookupQuery: [ContactCandidate]] = [
+        .phone("+1 (415) 555-0101"): [ContactCandidate(identifier: "sam-card", name: "Sam")],
+        .email("sam@example.com"): [ContactCandidate(identifier: "sam-card", name: "Sam")],
+        .email("bob@example.com"): [ContactCandidate(identifier: "bob-card", name: "Bob")]
+    ]
+
+    /// Looks addresses up the way Contacts does: only with access, and through the app's matching rules.
+    private func makeStore(_ defaults: UserDefaults, access: ContactAccessSwitch = ContactAccessSwitch(.authorized),
+                           cards: [ContactLookupQuery: [ContactCandidate]] = cards) -> AppStore {
+        AppStore(defaults: defaults, contactAccess: { access.value }, contactLookup: { addresses, _ in
+            guard access.value == .authorized else { throw CocoaError(.userCancelled) }
+            return try ContactResolver.matching(addresses: addresses) { cards[$0] ?? [] }
+        })
+    }
+
+    private func makeDefaults() -> (UserDefaults, String) {
+        let suite = "dev.recount.combined-tests.\(UUID().uuidString)"
+        return (UserDefaults(suiteName: suite)!, suite)
+    }
+
+    private func load(_ store: AppStore) async throws {
+        store.install(data, from: source)
+        await store.resolveContacts(requestAccess: false)
+        try await waitForStatistics(store)
+    }
+
+    @Test("Addresses on one contact card are one person with every message")
+    func addressesOnOneCardCombine() async throws {
+        let (defaults, suite) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = makeStore(defaults)
+        try await load(store)
+
+        #expect(Set(store.people.map(\.id)) == [phone, bob])
+        #expect(store.people.first { $0.id == phone }?.total == 3)
+        #expect(store.person(phone)?.addresses == ["+1 (415) 555-0101", "sam@example.com"])
+        #expect(store.person(phone)?.name == "Sam")
+        #expect(store.person(email) == nil)
+        #expect(store.group("group:friends")?.name == "Sam, Bob")
+        #expect(store.showsAddressesSeparately(phone) == false)
+        #expect(store.showsAddressesSeparately(bob) == nil)
+        #expect(store.overviewReport?.total == 5)
+    }
+
+    @Test("Under a name, a person shows their first address and a count of the rest")
+    func addressSummary() {
+        let both = ["+1 555 0100", "sam@example.com"]
+        #expect(Person(id: "sam", addresses: both, displayName: "Sam").addressSummary == "+1 555 0100 and 1 more")
+        #expect(Person(id: "sam", addresses: both).addressSummary == "sam@example.com")
+        #expect(Person(id: "sam", addresses: ["sam@example.com"], displayName: "Sam").addressSummary == "sam@example.com")
+        #expect(Person(id: "sam", addresses: ["sam@example.com"]).addressSummary == nil)
+    }
+
+    @Test("Show Addresses Separately splits a person, is saved, and Undo combines them again")
+    func separationRoundTrip() async throws {
+        let (defaults, suite) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = makeStore(defaults)
+        try await load(store)
+        let undoManager = UndoManager()
+        store.section = .people
+        store.open(.person(phone))
+
+        store.setAddressesSeparate(true, for: phone, undoManager: undoManager)
+        try await waitForStatistics(store)
+        #expect(Set(store.people.map(\.id)) == [phone, email, bob])
+        #expect(store.people.first { $0.id == phone }?.total == 1)
+        #expect(store.person(email)?.name == "Sam")
+        #expect(store.showsAddressesSeparately(email) == true)
+        #expect(store.path == [.person(phone)])
+        #expect(undoManager.undoActionName == "Show Addresses Separately")
+        #expect(defaults.stringArray(forKey: "separatedContacts") == ["sam-card"])
+
+        let nextLaunch = makeStore(defaults)
+        try await load(nextLaunch)
+        #expect(Set(nextLaunch.people.map(\.id)) == [phone, email, bob])
+
+        undoManager.undo()
+        try await waitForStatistics(store)
+        #expect(Set(store.people.map(\.id)) == [phone, bob])
+        #expect(store.people.first { $0.id == phone }?.total == 3)
+        #expect(defaults.stringArray(forKey: "separatedContacts") == [])
+
+        undoManager.redo()
+        #expect(store.person(email) != nil)
+        #expect(defaults.stringArray(forKey: "separatedContacts") == ["sam-card"])
+
+        // Combining from the email's page follows it to the combined person.
+        store.path = [.person(email)]
+        store.peopleSelection = email
+        store.setAddressesSeparate(false, for: email, undoManager: undoManager)
+        #expect(store.path == [.person(phone)])
+        #expect(store.peopleSelection == phone)
+        #expect(undoManager.undoActionName == "Combine Addresses")
+    }
+
+    @Test("A hidden address hides the combined person, and hiding a combined person hides every address")
+    func hidingAcrossCombining() async throws {
+        let (defaults, suite) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = makeStore(defaults)
+        store.install(data, from: source)
+        store.setHidden(true, .person(email))
+        try await waitForStatistics(store)
+        #expect(store.overviewReport?.directCount == 2)
+
+        await store.resolveContacts(requestAccess: false)
+        try await waitForStatistics(store)
+        #expect(store.isHidden(.person(phone)))
+        #expect(store.hiddenPersonIDs == [phone])
+        #expect(store.overviewReport?.directCount == 1)
+
+        store.setHidden(false, .person(phone))
+        #expect(store.hiddenPeople.isEmpty)
+        store.setHidden(true, .person(phone))
+        #expect(store.hiddenPeople == [phone, email])
+        #expect(Set(defaults.stringArray(forKey: "excludedPeople") ?? []) == [phone, email])
+
+        store.setAddressesSeparate(true, for: phone)
+        try await waitForStatistics(store)
+        #expect(store.isHidden(.person(phone)))
+        #expect(store.isHidden(.person(email)))
+        #expect(store.hiddenPersonIDs == [phone, email])
+        #expect(store.overviewReport?.directCount == 1)
+    }
+
+    @Test("A name set on any address names the combined person, and renaming it names every address")
+    func renamingAcrossCombining() async throws {
+        let (defaults, suite) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = makeStore(defaults)
+        store.install(data, from: source)
+        store.setLabel("Sammy", for: .person(email))
+        await store.resolveContacts(requestAccess: false)
+        #expect(store.person(phone)?.name == "Sammy")
+        #expect(store.label(for: .person(phone)) == "Sammy")
+
+        // With two names, the one on the smallest ID wins, so the phone's name shows.
+        store.setAddressesSeparate(true, for: phone)
+        store.setLabel("Samuel", for: .person(phone))
+        store.setAddressesSeparate(false, for: phone)
+        #expect(store.person(phone)?.name == "Samuel")
+
+        store.setLabel("Sam R", for: .person(phone))
+        #expect(store.personLabels == [phone: "Sam R", email: "Sam R"])
+        store.setAddressesSeparate(true, for: phone)
+        #expect(store.person(phone)?.name == "Sam R")
+        #expect(store.person(email)?.name == "Sam R")
+
+        store.setAddressesSeparate(false, for: phone)
+        store.setLabel("", for: .person(phone))
+        #expect(store.personLabels.isEmpty)
+        #expect(store.person(phone)?.name == "Sam")
+    }
+
+    @Test("Without Contacts access nothing combines, and losing access shows addresses apart again")
+    func contactsAccessGatesCombining() async throws {
+        let (defaults, suite) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let access = ContactAccessSwitch(.denied)
+        let store = makeStore(defaults, access: access)
+        try await load(store)
+        #expect(Set(store.people.map(\.id)) == [phone, email, bob])
+        #expect(store.showsAddressesSeparately(phone) == nil)
+
+        access.value = .authorized
+        store.refreshContactAccess()
+        try await waitUntil(timeout: .seconds(5)) { store.person(email) == nil }
+        #expect(store.person(phone)?.name == "Sam")
+
+        access.value = .denied
+        store.refreshContactAccess()
+        try await waitForStatistics(store)
+        #expect(Set(store.people.map(\.id)) == [phone, email, bob])
+        #expect(store.person(phone)?.name == "+1 (415) 555-0101")
+        #expect(store.contactsLookup == .idle)
+    }
+
+    @Test("Sample data combines its own contact card and saves nothing")
+    func sampleDataCombines() async throws {
+        let (defaults, suite) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = makeStore(defaults, access: ContactAccessSwitch(.denied))
+        await store.load(.sample)
+        try await waitForStatistics(store)
+        let maya = try #require(store.person("demo-person-0"))
+        #expect(maya.addresses == ["maya.chen@example.com", "+1 (555) 010-0123"])
+        #expect(store.person("demo-phone-0") == nil)
+        #expect(store.people.filter { $0.person.name == "Maya Chen" }.count == 1)
+
+        store.setAddressesSeparate(true, for: maya.id)
+        try await waitForStatistics(store)
+        #expect(store.people.filter { $0.person.name == "Maya Chen" }.count == 2)
+        #expect(defaults.object(forKey: "separatedContacts") == nil)
+    }
+
+    @Test("An address that matches more than one card stays its own person")
+    func ambiguousMatchesDoNotCombine() async throws {
+        let (defaults, suite) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var cards = Self.cards
+        cards[.email("sam@example.com")]?.append(ContactCandidate(identifier: "kim-card", name: "Kim"))
+        let store = makeStore(defaults, cards: cards)
+        try await load(store)
+        #expect(Set(store.people.map(\.id)) == [phone, email, bob])
+        #expect(store.person(phone)?.name == "Sam")
+        #expect(store.person(email)?.name == "sam@example.com")
+        #expect(store.showsAddressesSeparately(phone) == nil)
+    }
+}

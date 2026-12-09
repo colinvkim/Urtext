@@ -15,8 +15,8 @@ struct ExtraStatisticsTests {
     }
 
     private var people: [Person] {
-        [Person(id: "alice", address: "alice@example.com", displayName: "Alice"),
-         Person(id: "bob", address: "bob@example.com", displayName: "Bob")]
+        [Person(id: "alice", addresses: ["alice@example.com"], displayName: "Alice"),
+         Person(id: "bob", addresses: ["bob@example.com"], displayName: "Bob")]
     }
 
     private var conversations: [Conversation] {
@@ -123,7 +123,7 @@ struct ExtraStatisticsTests {
                             message("malformed", date(1), chat: "bad"),
                             message("unknown", date(1), chat: "unknown"),
                             message("missing-chat", date(1), chat: "missing")])
-        data.people = people.map { Person(id: $0.id, address: $0.address, displayName: "Same Name") }
+        data.people = people.map { Person(id: $0.id, addresses: $0.addresses, displayName: "Same Name") }
         data.conversations += [Conversation(id: "bad", title: "Bad direct", participantIDs: ["alice", "bob"], isGroup: false),
                                Conversation(id: "unknown", title: "Unknown", participantIDs: ["unknown"], isGroup: false)]
         data.conversations.append(data.conversations[0])
@@ -242,7 +242,7 @@ struct ExtraStatisticsTests {
         }
         records += (0..<40).map { message("group-\($0)", date(2, 3), chat: "g") }
         var data = dataset(records)
-        data.people += counts.keys.map { Person(id: $0, address: "\($0)@example.com") }
+        data.people += counts.keys.map { Person(id: $0, addresses: ["\($0)@example.com"]) }
         data.conversations += counts.keys.map { Conversation(id: $0, title: $0, participantIDs: [$0], isGroup: false) }
         let february = DateRange(start: date(2), end: date(3), previousInterval: DateInterval(start: date(1), end: date(2)))
         let engine = StatisticsEngine(dataset: data, calendar: calendar)

@@ -10,7 +10,7 @@ struct PeopleList: View {
         let query = store.peopleSearch.trimmingCharacters(in: .whitespacesAndNewlines)
         return store.people.filter {
             query.isEmpty || $0.person.name.localizedCaseInsensitiveContains(query)
-                || $0.person.address?.localizedCaseInsensitiveContains(query) == true
+                || $0.person.addresses.contains { $0.localizedCaseInsensitiveContains(query) }
         }
         .sorted(using: sortOrder + [KeyPathComparator(\PersonStatistics.person.name), KeyPathComparator(\PersonStatistics.id)])
     }
@@ -23,8 +23,8 @@ struct PeopleList: View {
                     Avatar(name: row.person.name, size: 28, photo: store.contactPhoto(for: row.id))
                     VStack(alignment: .leading, spacing: 1) {
                         Text(row.person.name).lineLimit(1)
-                        if let address = row.person.address, address != row.person.name {
-                            Text(address).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        if let addresses = row.person.addressSummary {
+                            Text(addresses).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
                     }
                 }

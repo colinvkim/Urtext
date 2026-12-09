@@ -56,7 +56,7 @@ struct GroupNameTests {
         defer { try? FileManager.default.removeItem(at: url) }
         await store.load(.database(url))
         #expect(conversation("generated", in: store)?.name == "Alex, Blair, \(unknown)")
-        let personID = try #require(store.dataset?.people.first { $0.address == phone }?.id)
+        let personID = try #require(store.dataset?.people.first { $0.addresses == [phone] }?.id)
 
         store.setLabel("My label", for: .person(personID))
         #expect(conversation("generated", in: store)?.name == "My label, Blair, \(unknown)")

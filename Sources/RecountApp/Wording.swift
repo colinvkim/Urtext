@@ -4,7 +4,17 @@ import RecountCore
 // Words for the typed values RecountCore returns. Core holds no user-facing text.
 
 extension Person {
-    var name: String { displayName ?? address ?? "Unknown sender" }
+    var name: String { displayName ?? addresses.first ?? "Unknown sender" }
+
+    /// The addresses to show under the name, leaving out one that already is the name.
+    var shownAddresses: [String] { addresses.filter { $0 != name } }
+
+    /// "+1 555 0100", or "+1 555 0100 and 1 more" when the person has several addresses.
+    var addressSummary: String? {
+        guard let first = shownAddresses.first else { return nil }
+        let more = shownAddresses.count - 1
+        return more == 0 ? first : "\(first) and \(more.formatted()) more"
+    }
 }
 
 extension Conversation {

@@ -54,7 +54,7 @@ private actor EmojiImportLoader {
         return MessageDataset(messages: [
             MessageRecord(id: "message", date: .now, conversationID: "direct", senderID: nil,
                           isFromMe: true, emojiCounts: enabled ? ["🎉": 2] : nil)
-        ], people: [Person(id: "person", address: "sample@example.com")], conversations: [
+        ], people: [Person(id: "person", addresses: ["sample@example.com"])], conversations: [
             Conversation(id: "direct", title: "Sample", participantIDs: ["person"], isGroup: false)
         ], emojiAnalysisEnabled: enabled)
     }
