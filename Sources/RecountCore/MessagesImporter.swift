@@ -149,16 +149,21 @@ public struct MessagesImporter: Sendable {
                 unsent += 1
                 return
             }
-            let mapped = Set(chats.compactMap { chatToConversation[$0] })
+            // When the chats disagree, prefer a group, then the lowest conversation ID.
+            var linked: String?
+            var isAmbiguous = false
+            for chat in chats {
+                guard let candidate = chatToConversation[chat], candidate != linked else { continue }
+                guard let current = linked else { linked = candidate; continue }
+                isAmbiguous = true
+                let candidateIsGroup = conversations[candidate]?.isGroup == true
+                let currentIsGroup = conversations[current]?.isGroup == true
+                if candidateIsGroup != currentIsGroup ? candidateIsGroup : candidate < current { linked = candidate }
+            }
             // Orphan rows can be deleted/recoverable history. Do not guess a direct chat
             // using their sender, which would incorrectly pull group messages into People.
-            guard !mapped.isEmpty else { orphans += 1; return }
-            if mapped.count > 1 { ambiguous += 1 }
-            let conversationID = mapped.sorted {
-                let leftGroup = conversations[$0]?.isGroup == true
-                let rightGroup = conversations[$1]?.isGroup == true
-                return leftGroup != rightGroup ? leftGroup : $0 < $1
-            }[0]
+            guard let conversationID = linked else { orphans += 1; return }
+            if isAmbiguous { ambiguous += 1 }
             let id = message.guid?.lowercased() ?? "row:\(message.rowID)"
             let classification = Self.classify(message)
 
@@ -189,7 +194,8 @@ public struct MessagesImporter: Sendable {
                     ? try text.map { try EmojiExtractor.count(in: $0) } : nil
                 messageIndexes[id] = records.count
                 records.append(MessageRecord(id: id, date: date, conversationID: conversationID, senderID: sender,
-                                             isFromMe: message.isFromMe, kind: classification.kind, emojiCounts: emojiCounts, sourceRowID: message.rowID))
+                                             isFromMe: message.isFromMe, kind: classification.kind,
+                                             emojiCounts: emojiCounts, sourceRowID: message.rowID))
             } else { duplicates += 1 }
 
             // date_edited belongs to the original message, not another sent message.
@@ -243,7 +249,7 @@ public struct MessagesImporter: Sendable {
     }
 
     /// Conservative normalization merges the same address across services without guessing a country code.
-    public static func normalizedAddress(_ address: String) -> String {
+    private static func normalizedAddress(_ address: String) -> String {
         let trimmed = address.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if trimmed.contains("@") { return trimmed }
         let allowed = CharacterSet(charactersIn: "+0123456789 ()-.")

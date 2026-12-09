@@ -60,7 +60,6 @@ public struct DateRange: Sendable, Hashable {
     public var previousRange: DateRange? {
         previousInterval.map { DateRange(start: $0.start, end: $0.end) }
     }
-    public func contains(_ date: Date) -> Bool { date >= start && date < end }
 }
 
 /// A pure, local statistics engine. Only canonical message records contribute to message totals.
@@ -84,7 +83,7 @@ public struct StatisticsEngine: Sendable {
         self.conversationsByID = conversations
         let included = Set(conversations.values.lazy.filter { conversation in
             !excludedConversationIDs.contains(conversation.id) &&
-            (conversation.isGroup || Set(conversation.participantIDs).isDisjoint(with: excludedPersonIDs))
+            (conversation.isGroup || excludedPersonIDs.isDisjoint(with: conversation.participantIDs))
         }.map(\.id))
         // A message can appear through multiple chat joins. Count its stable identifier once.
         var seen = Set<String>(minimumCapacity: dataset.messages.count)
@@ -101,12 +100,12 @@ public struct StatisticsEngine: Sendable {
 
     /// Uses the same canonical records, exclusions, scope, and dates as the statistics.
     public func searchableMessages(for scope: StatisticsScope, in range: DateRange) -> [MessageRecord] {
-        let scopeIDs = conversationIDs(in: scope)
-        return messages[indices(of: range)].filter { $0.kind == .message && (scopeIDs?.contains($0.conversationID) ?? true) }
+        let covers = coverage(of: scope)
+        return messages[indices(of: range)].filter { $0.kind == .message && covers($0.conversationID) }
     }
 
     public func report(for scope: StatisticsScope = .all, in range: DateRange) -> StatisticsReport {
-        let scopeIDs = conversationIDs(in: scope)
+        let covers = coverage(of: scope)
         let isOverview = scope == .all
         var days = DayGrid(range: range, calendar: calendar)
         let months = periods(of: days.starts, by: .month)
@@ -124,7 +123,7 @@ public struct StatisticsEngine: Sendable {
         for message in messages[indices(of: range)] {
             guard let conversation = conversationsByID[message.conversationID] else { continue }
             if message.kind == .message && !conversation.isGroup { allDirectCount += 1 }
-            guard scopeIDs?.contains(conversation.id) ?? true else { continue }
+            guard covers(conversation.id) else { continue }
             switch message.kind {
             case .reaction: reactions += 1; continue
             case .system: systemEvents += 1; continue
@@ -162,11 +161,9 @@ public struct StatisticsEngine: Sendable {
         case .all: total > 0 ? Double(directCount) / Double(total) : nil
         case .group: nil
         }
-        let isAvailable = { (message: MessageRecord) in
-            message.kind == .message && (scopeIDs?.contains(message.conversationID) ?? true)
-        }
+        let isAvailable = { (message: MessageRecord) in message.kind == .message && covers(message.conversationID) }
         let knownPeople = people.filter { peopleByID[$0.key] != nil }
-        let comparison = comparison(scopeIDs: scopeIDs, range: range)
+        let comparison = comparison(covers: covers, range: range)
         var streak = StreakTracker()
         for (index, day) in daily.enumerated() where day.count > 0 { streak.add(day: index) }
         let dynamics = ConversationDynamics(
@@ -211,12 +208,17 @@ public struct StatisticsEngine: Sendable {
     private static let meID = "__recount_me__"
     private static let unknownID = "__recount_unknown__"
 
-    /// The conversations a scope covers, or nil for every included conversation.
-    private func conversationIDs(in scope: StatisticsScope) -> [String]? {
+    /// Whether a conversation ID belongs to the scope.
+    private func coverage(of scope: StatisticsScope) -> (String) -> Bool {
         switch scope {
-        case .all: nil
-        case .person(let id): conversationsByID.values.filter { $0.personID == id }.map(\.id)
-        case .group(let id): conversationsByID[id]?.isGroup == true ? [id] : []
+        case .all:
+            return { _ in true }
+        case .person(let id):
+            let ids = conversationsByID.values.filter { $0.personID == id }.map(\.id)
+            return { ids.contains($0) }
+        case .group(let id):
+            let isGroup = conversationsByID[id]?.isGroup == true
+            return { isGroup && $0 == id }
         }
     }
 
@@ -259,15 +261,13 @@ public struct StatisticsEngine: Sendable {
         return result
     }
 
-    private func comparison(scopeIDs: [String]?, range: DateRange) -> PeriodComparison {
+    private func comparison(covers: (String) -> Bool, range: DateRange) -> PeriodComparison {
         guard let previous = range.previousRange else { return .noPreviousPeriod }
         guard range.end <= importedThrough else { return .extendsPastImport }
         guard let earliest = firstDatasetMessage, calendar.startOfDay(for: earliest) <= previous.start else {
             return .notEnoughHistory
         }
-        let count = messages[indices(of: previous)].count {
-            $0.kind == .message && (scopeIDs?.contains($0.conversationID) ?? true)
-        }
+        let count = messages[indices(of: previous)].count { $0.kind == .message && covers($0.conversationID) }
         return .available(previousTotal: count, previousRange: previous)
     }
 
@@ -437,7 +437,7 @@ private struct HourCursor {
     }
 }
 
-/// Sent, received, and active-day counts for one person, group, or month.
+/// Sent, received, and active-day counts for one person or group, overall or in one month.
 private struct ContactTally {
     var sent = 0
     var received = 0
