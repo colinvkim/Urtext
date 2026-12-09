@@ -22,6 +22,7 @@ Import errors are fixed messages. They never include database contents or SQL va
 - An included message has a valid date and a conversation. It stands for one original message you sent or received. Attachment-only, app, poll-creation, and multipart messages each count once. Attachments and body parts do not multiply the total.
 - A message row joined to several chats counts once. Rows that repeat a GUID count once. A row without a GUID uses its row ID. If the `guid` column is missing, an import note says repeated rows can't be merged.
 - Tapbacks, sticker reactions, custom emoji reactions, and their removals are reaction events. They never count as messages. `associated_message_type` 2000–2005 add the six classic tapbacks and 3000–3005 remove them. 2006 and 3006 add and remove an emoji reaction, whose emoji is in `associated_message_emoji`. 1000, 2007, and 3007 are stickers. `associated_message_guid` names the message reacted to. Recount drops its `p:<part>/` or `bp:` prefix to get that message's GUID.
+- A reaction counts while it stands. A removal cancels the earlier reaction with the same sender, target, and tapback, even when the removal comes after the selected dates. A removal with no earlier match counts nothing, and the same tapback added again while it stands counts once. Whoever sent the target message is the person reacted to. On one real database, all but one of 6,942 reaction targets matched an imported message.
 - Group membership and title changes, location-sharing notices, kept-audio notices, SharePlay, stopped transcript sharing, emergency location notices, poll votes and updates, and rows flagged as system or service messages are system events. An unrecognized event code also becomes a system event, with an import note.
 - An edited message stays one message at its original date. A separate edit event records its latest edit date. Recount counts edited messages, not edit revisions.
 - An outgoing row marked as neither sent nor delivered is skipped. Incoming rows, and older databases without send-status columns, are unaffected.
@@ -75,6 +76,7 @@ The query must be one word, and it never enters SQL. Text is discarded after cou
 - **Changes** lists up to three people each way whose direct-message count rose or fell by at least 10 from the previous period.
 - **Highlights** are sentences filled from computed numbers, with no network or AI. A person or group highlight appears only when no one ties. The streak highlight needs at least two days, and the quickest replier needs at least 20 replies.
 - **Top person by month** counts direct messages, shows ties, and counts only the selected days of a partial month.
+- **Reactions** counts standing reactions dated in the period. In the Overview, your tapbacks, who reacts to you, and whom you react to cover every chat, groups included. The two lists name only people you have direct messages with. A person's page covers your direct messages with them. A group's page ranks everyone who reacted in it, you included.
 - **Hiding** a person removes your direct messages with them from every number. Their messages in groups stay. Hiding a group removes it.
 
 ## Limits

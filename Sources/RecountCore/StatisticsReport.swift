@@ -31,6 +31,7 @@ public struct StatisticsReport: Sendable {
     public var emojis: [EmojiStatistics]
     /// Actual messages with readable, analyzed text, including messages that contain no emojis.
     public var emojiAnalyzedMessages: Int
+    public var reactionSummary: ReactionSummary
 
     public var received: Int { total - sent }
     public var groupCount: Int { total - directCount }
@@ -146,6 +147,36 @@ public struct EmojiStatistics: Identifiable, Sendable, Hashable {
     public var received: Int
     public var total: Int { sent + received }
     public var id: String { emoji }
+}
+
+/// Reactions dated inside the range that still stand. A reaction removed later never counts.
+public struct ReactionSummary: Sendable {
+    /// The tapbacks I used, most used first.
+    public var mine: [TapbackCount]
+    /// The tapbacks everyone else used, most used first.
+    public var theirs: [TapbackCount]
+    /// Overview only: people who reacted to my messages in any conversation, most first.
+    /// Only people with direct messages in the statistics appear.
+    public var reactingToMe: [PersonCount]
+    /// Overview only: people whose messages I reacted to in any conversation, most first.
+    /// Only people with direct messages in the statistics appear.
+    public var reactedToByMe: [PersonCount]
+    /// Group only: everyone who reacted in the group, me included, most first.
+    public var reactors: [ParticipantStatistics]
+
+    public var isEmpty: Bool { mine.isEmpty && theirs.isEmpty }
+}
+
+public struct TapbackCount: Identifiable, Sendable, Hashable {
+    public var tapback: Tapback
+    public var count: Int
+    public var id: Tapback { tapback }
+}
+
+public struct PersonCount: Identifiable, Sendable, Hashable {
+    public var personID: String
+    public var count: Int
+    public var id: String { personID }
 }
 
 public struct MonthlyTopContact: Identifiable, Sendable {
