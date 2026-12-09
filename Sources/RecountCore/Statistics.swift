@@ -190,8 +190,42 @@ public struct StatisticsEngine: Sendable {
             highlights: highlights(daily: daily, monthly: monthly, days: days, people: knownPeople, groupTotals: groupTotals),
             topContactsByMonth: isOverview ? monthlyLeaders(months: months.starts, contacts: monthlyContacts) : [],
             emojiAnalysisEnabled: emojiAnalysisEnabled, emojis: emojis.ranked, emojiAnalyzedMessages: emojis.analyzedMessages,
-            reactionSummary: tapbacks.summary(for: scope, directPeople: directPeople)
+            reactionSummary: tapbacks.summary(for: scope, directPeople: directPeople),
+            history: { if case .person(let id) = scope { history(for: id) } else { nil } }()
         )
+    }
+
+    /// Every direct message with a person, whatever dates are selected. Nil without any.
+    /// Each year starts fresh sessions, so its numbers match a report for that year's dates.
+    public func history(for personID: String) -> PersonHistory? {
+        let covers = coverage(of: .person(personID))
+        let direct = messages.filter { $0.kind == .message && covers($0.conversationID) }
+        guard let first = direct.first, let last = direct.last else { return nil }
+        var months: [DateBucket] = []
+        var monthStart = calendar.dateInterval(of: .month, for: first.date)!.start
+        while monthStart <= last.date || monthStart < importedThrough {
+            months.append(DateBucket(date: monthStart))
+            monthStart = calendar.dateInterval(of: .month, for: monthStart)!.end
+        }
+        var month = 0
+        var years: [YearTrend] = []
+        var year = calendar.dateInterval(of: .year, for: first.date)!
+        var sessions = SessionTracker()
+        func endYear() {
+            if let trend = YearTrend(year: year.start, sessions: sessions) { years.append(trend) }
+        }
+        for message in direct {
+            while month + 1 < months.count && message.date >= months[month + 1].date { month += 1 }
+            if message.isFromMe { months[month].sent += 1 } else { months[month].received += 1 }
+            if message.date >= year.end {
+                endYear()
+                year = calendar.dateInterval(of: .year, for: message.date)!
+                sessions = SessionTracker()
+            }
+            _ = sessions.add(message, isDirect: true)
+        }
+        endYear()
+        return PersonHistory(firstMessage: first.date, months: months, years: years)
     }
 
     public func people(in range: DateRange) -> [PersonStatistics] {
@@ -561,6 +595,16 @@ private struct ReactionTally {
         }
         return ReactionSummary(mine: tapbacks(mine), theirs: tapbacks(theirs),
                                reactingToMe: people(toMe), reactedToByMe: people(fromMe), reactors: reactors)
+    }
+}
+
+private extension YearTrend {
+    /// Nil when either side replied fewer than `minimumReplies` times.
+    init?(year: Date, sessions: SessionTracker) {
+        guard let mine = ReplyTime(sessions.myReplyTimes), let theirs = ReplyTime(sessions.theirReplyTimes),
+              min(mine.samples, theirs.samples) >= Self.minimumReplies else { return nil }
+        self.init(year: year, startedByMe: sessions.startedByMe, startedByThem: sessions.startedByOthers,
+                  myReplies: mine, theirReplies: theirs)
     }
 }
 

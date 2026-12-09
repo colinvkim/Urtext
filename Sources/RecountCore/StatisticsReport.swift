@@ -32,6 +32,8 @@ public struct StatisticsReport: Sendable {
     /// Actual messages with readable, analyzed text, including messages that contain no emojis.
     public var emojiAnalyzedMessages: Int
     public var reactionSummary: ReactionSummary
+    /// A person's whole history, whatever the range. Person scope only, and nil without direct messages.
+    public var history: PersonHistory?
 
     public var received: Int { total - sent }
     public var groupCount: Int { total - directCount }
@@ -177,6 +179,32 @@ public struct PersonCount: Identifiable, Sendable, Hashable {
     public var personID: String
     public var count: Int
     public var id: String { personID }
+}
+
+/// Every direct message with one person, whatever dates are selected.
+public struct PersonHistory: Sendable, Hashable {
+    public var firstMessage: Date
+    /// One bucket per calendar month from the first message through the import, empty months included.
+    public var months: [DateBucket]
+    /// Calendar years in which each side replied at least `YearTrend.minimumReplies` times, oldest first.
+    public var years: [YearTrend]
+}
+
+/// Who started conversations in one calendar year, and how fast each side replied. These are the
+/// same numbers `ConversationDynamics` gives for that year's dates.
+public struct YearTrend: Identifiable, Sendable, Hashable {
+    /// A year appears only when each side replied at least this many times in it.
+    public static let minimumReplies = 10
+
+    /// The start of the year.
+    public var year: Date
+    public var startedByMe: Int
+    public var startedByThem: Int
+    public var myReplies: ReplyTime
+    public var theirReplies: ReplyTime
+    public var id: Date { year }
+    /// The fraction of conversations I started.
+    public var startShare: Double { Double(startedByMe) / Double(max(startedByMe + startedByThem, 1)) }
 }
 
 public struct MonthlyTopContact: Identifiable, Sendable {
