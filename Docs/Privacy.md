@@ -1,29 +1,43 @@
-# Privacy in Recount
+# Privacy
 
-Recount runs entirely on your Mac. There is no server, account, telemetry, advertising SDK, upload, or network client in the app.
+Recount runs only on your Mac. It has no server, account, analytics, advertising code, or network client.
 
-## Messages
+## What Recount reads
 
-Importing reads the database you select, or your local `~/Library/Messages/chat.db`, through a read-only SQLite connection. Recount reads message identifiers, timestamps, direction, conversation membership, participant addresses, service types, and event flags to compute statistics. By default, it does not read message bodies. It never decodes attachments, sends messages, or edits the source database.
+**Messages.** Recount reads `~/Library/Messages/chat.db`, or a database file you open, through a read-only SQLite connection. It reads message dates, identifiers, direction, senders, conversation membership, participant phone numbers and email addresses, group titles, and event and status flags. [Parsing](Parsing.md) lists every field. Recount never edits the database, makes a copy of it, sends messages, or opens attachments.
 
-The optional **Analyze emojis in message text** import setting allows reading the plain `message.text` field for emoji counting. Text is processed locally and discarded after each record; only per-message emoji counts are retained in the dataset. Formatted bodies, subjects, payloads, attachment content, and edit-history blobs remain unread. The setting is off by default, and coverage is displayed because formatted-body-only messages cannot be analyzed. Refresh uses the choice from the last successful import. Cancelling or failing an import does not change that choice; sample emoji data does not enable text analysis for real imports. Reimport with the setting off or choose **Forget All Data** to release the emoji counts.
+**Message text.** Recount reads the plain `message.text` field for two features and nothing else:
 
-**Word count** reads available plain `message.text` only after you submit a word in a conversation. It reopens the imported source read-only and searches the included original messages for that person or group during the selected dates. Only the query and aggregate counts stay in memory; text is discarded after each message. No search history is written to preferences or disk. This action does not enable emoji analysis. Formatted bodies, subjects, payloads, attachments, and edit history remain unread. Each result reports text coverage; unavailable or removed records are not treated as searched messages. Cancellation, clearing data, and changing the source abandon pending searches. Sample data does not read or search a real database.
+- **Count emoji**, which is on by default, reads the text of each message during an import. Recount keeps only the emoji counts for each message and discards the text. You can turn it off in Settings › General. Changing it reads the database again.
+- **Word count** reads the text of one person's or group's messages in the selected dates, and only after you submit a word. Recount keeps only the word and the counts in memory, and saves no search history.
 
-The imported records and calculated statistics stay in memory for the current session. Recount does not create a copy of your Messages database or save a statistics archive. Quit the app to release the imported dataset. Reimporting is explicit; Recount does not watch Messages in the background.
+An SQLite authorizer blocks reads of `subject`, `attributedBody`, `payload_data`, `message_summary_info`, and attachment `filename`. It also blocks every write.
 
-macOS protects the local Messages database through Full Disk Access. On launch Recount tries to open the database for reading. If macOS refuses, onboarding explains the permission and opens the relevant System Settings page. While that step is on screen, Recount retries the open once a second so it can continue when access appears. Granting permission allows Recount to read the database; it does not change its read-only importer. You can instead select a database copy you already have access to. Once access exists, Recount reads Messages each time it launches. Emoji analysis stays off for that read.
+**Full Disk Access.** macOS protects the Messages database, so Recount needs Full Disk Access. At launch, Recount tests access with one read-only query. If macOS refuses, Recount shows the welcome screen. **Get Started** leads to a page that explains the permission and opens System Settings. While that step is on screen, Recount checks again once a second and continues when access appears. Once Recount has access, it reads Messages at each launch. Instead of granting access, you can open a database copy you can already read.
 
-## Names and preferences
+**Contacts.** Contacts is optional. Recount asks once during onboarding, and you can turn it on later in Settings › General. With access, Recount looks up each imported phone number and email address on your Mac. It fetches contact identifiers, the fields needed to format a name, phone numbers, email addresses, and thumbnail photos. An address that matches more than one contact card gets no name or photo. Names and photos refresh on each import and when you return to Recount after granting access in System Settings. Without Contacts, Recount shows phone numbers, email addresses, and names you set.
 
-Contacts access is optional and requested only when you choose **Enable Contacts**. Once authorized, Recount refreshes names and photos automatically on import and when you return after granting access in System Settings, without prompting again. It queries Contacts locally using imported phone numbers and email addresses, fetching contact identifiers, name-formatting fields, phone numbers, email addresses, and thumbnail images. Fetched contact records are released after the lookup; resolved names and thumbnails remain in memory for the session. Photos are not written to disk. Declining permission leaves the app usable with addresses and locally assigned labels. Ambiguous matches receive neither an arbitrary contact name nor a photo. Missing or unreadable photos use initials or a person icon instead.
+Sample data is made up. It never reads Messages or Contacts.
 
-Local person and group labels and exclusion choices are saved in the app's local preferences so they survive relaunch. These preferences may contain participant identifiers, contact labels, group labels, and conversation identifiers. **Forget All Data** clears the imported dataset, resolved names and photos, saved labels, and exclusions from Recount. It does not change Messages or Contacts.
+## What Recount keeps in memory
 
-## Statistics and available history
+The imported records, the statistics, and contact names and photos stay in memory until you quit or forget all data. Recount writes none of them to disk. It does not watch Messages for changes. It reads the database only at launch and when you import, refresh, change **Count emoji**, or run a word count.
 
-Message content is unnecessary for message totals, automatic highlights, and monthly leaders. Highlights use local templates and computed statistics, without AI. The importer distinguishes actual messages from reactions, edit events, and system events using available database metadata. Attachment-only messages are included without opening attachments. Multipart content does not create multiple messages merely because it has several parts. Optional emoji counts are separate from message totals and exclude reactions, system events, and separate edit events.
+## What Recount saves
 
-Only locally available records are included. Messages stored only in iCloud may be missing, so **First available message** describes the imported history. Messages databases are an Apple implementation detail and can change between macOS versions; import warnings call out unsupported or incomplete data when detected.
+Recount saves these choices in its preferences on your Mac, so they survive a relaunch:
 
-Generated demo data contains fictional people and conversations. It can be explored without accessing Messages or Contacts.
+- People and groups you hid, stored as participant addresses and conversation identifiers.
+- Names you set with **Rename…**, stored with the same addresses and identifiers.
+- The **Count emoji** setting.
+- Whether you answered the Contacts question, and which Settings tab was open last.
+
+People you hide and names you set while viewing sample data are not saved.
+
+## How to forget
+
+Quit Recount to release the imported data. To clear everything else, choose **Forget All Data…** in Settings › Privacy. It clears the imported data, contact names and photos, hidden people and groups, and names you set, and it turns **Count emoji** back on. It keeps the Contacts answer and the last Settings tab. It does not change Messages or Contacts.
+
+To stop Recount from reading either one, turn it off under Full Disk Access and Contacts in System Settings › Privacy & Security.
+
+Recount has no App Sandbox entitlement, because reading the Messages database requires Full Disk Access. It runs with the hardened runtime, and its only entitlement is Contacts access.
