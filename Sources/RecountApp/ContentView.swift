@@ -225,7 +225,7 @@ private struct DateRangeMenu: View {
 
 #if DEBUG
 /// Launch arguments that set up a screen for screenshots:
-/// `-RecountSection people`, `-RecountOpen person:<id>` or `group:<id>`, `-RecountHide person:<id>`,
+/// `-RecountSection people`, `-RecountOpen person:<id>` or `group:<id>`, `-RecountHide person:<id>`, `-RecountSeparate <person id>`,
 /// `-RecountAppearance dark`, `-RecountSettings YES`, `-RecountCustomRange YES`, `-RecountWindowWidth 820`.
 private struct ScreenshotArguments: ViewModifier {
     let store: AppStore
@@ -262,6 +262,7 @@ private struct ScreenshotArguments: ViewModifier {
                     store.section = section
                 }
                 if let scope = defaults.string(forKey: "RecountHide").flatMap(Self.scope) { store.setHidden(true, scope) }
+                if let id = defaults.string(forKey: "RecountSeparate") { store.setAddressesSeparate(true, for: id) }
                 if let scope = defaults.string(forKey: "RecountOpen").flatMap(Self.scope) { store.open(scope) }
             }
     }
