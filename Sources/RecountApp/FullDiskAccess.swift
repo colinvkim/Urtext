@@ -110,11 +110,9 @@ final class FullDiskAccessHelper {
     private var panel: NSPanel?
     private var followedFrame: CGRect?
 
-    var isVisible: Bool { panel != nil }
-
     func show(access: FullDiskAccess) {
         guard panel == nil else { return }
-        let content = FirstMouseHostingView(rootView: HelperContent(access: access))
+        let content = FirstMouseHostingView(rootView: HelperContent(access: access) { [weak self] in self?.close() })
         let panel = NSPanel(contentRect: CGRect(origin: .zero, size: content.fittingSize),
                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.contentView = content
@@ -191,6 +189,7 @@ enum SystemSettings {
 
 private struct HelperContent: View {
     let access: FullDiskAccess
+    let close: () -> Void
 
     var body: some View {
         HStack(spacing: 14) {
@@ -198,9 +197,14 @@ private struct HelperContent: View {
             Text("Drag Recount into the list, then turn it on.")
                 .font(.headline)
                 .fixedSize()
+            Button("Close", systemImage: "xmark", action: close)
+                .labelStyle(.iconOnly)
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+                .controlSize(.small)
         }
         .padding(.leading, 14)
-        .padding(.trailing, 24)
+        .padding(.trailing, 14)
         .padding(.vertical, 12)
         .glassEffect(.regular, in: .rect(cornerRadius: 30, style: .continuous))
         .padding(HelperContent.shadowRoom)

@@ -147,6 +147,7 @@ final class OnboardingModel {
         if let pinned = OnboardingStep.pinned(by: defaults) {
             isPinned = true
             flow = OnboardingFlow(pinnedAt: pinned)
+            if pinned == .fullDiskAccess(settingsOpened: true) { helper.show(access: access) }
             return
         }
         #endif
@@ -155,9 +156,11 @@ final class OnboardingModel {
 
     func checkAccess() { send(.access(access.check())) }
 
+    /// Also brings back a helper the user closed.
     func openSettings() {
         access.openSettings()
         send(.settingsOpened)
+        helper.show(access: access)
     }
 
     func back() { send(.back) }
@@ -210,8 +213,7 @@ final class OnboardingModel {
     }
 
     private func stepChanged() {
-        if case .fullDiskAccess(let settingsOpened) = step {
-            if settingsOpened { helper.show(access: access) }
+        if case .fullDiskAccess = step {
             startPolling()
         } else {
             polling?.cancel()
@@ -247,6 +249,7 @@ extension OnboardingStep {
         switch defaults.string(forKey: "RecountOnboardingStep") {
         case "welcome": .welcome
         case "fullDiskAccess": .fullDiskAccess(settingsOpened: false)
+        case "fullDiskAccessHelper": .fullDiskAccess(settingsOpened: true)
         case "missingDatabase": .missingDatabase
         case "accessGranted": .accessGranted
         case "contacts": .contacts
