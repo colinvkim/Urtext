@@ -99,7 +99,6 @@ struct ConversationPage: View {
         if let group {
             Text("\(group.participantIDs.count + 1) people, including you")
         } else if let person, let summary = person.addressSummary {
-            // Every address when they fit on one line, otherwise the first and a count.
             ViewThatFits(in: .horizontal) {
                 Text(person.shownAddresses.joined(separator: " · "))
                 Text(summary).help(person.shownAddresses.joined(separator: "\n"))
