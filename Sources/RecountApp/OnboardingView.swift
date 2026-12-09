@@ -29,9 +29,13 @@ struct OnboardingView: View {
         .animation(.smooth(duration: 0.4), value: model.step)
         .tint(RecountStyle.forest)
         .toolbar {
-            if canGoBack {
+            if model.flow.exit == .back {
                 ToolbarItem(placement: .navigation) {
                     Button("Back", systemImage: "chevron.left", action: model.back)
+                }
+            } else if model.flow.exit == .cancel {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", action: model.back).keyboardShortcut(.cancelAction)
                 }
             }
         }
@@ -42,13 +46,6 @@ struct OnboardingView: View {
             case .failure(let error):
                 if (error as? CocoaError)?.code != .userCancelled { model.store.errorMessage = error.localizedDescription }
             }
-        }
-    }
-
-    private var canGoBack: Bool {
-        switch model.step {
-        case .fullDiskAccess, .missingDatabase: true
-        default: false
         }
     }
 
@@ -87,12 +84,15 @@ struct OnboardingView: View {
     }
 
     private var missingDatabase: some View {
-        OnboardingPage(title: "No Messages history here",
-                       message: "This Mac has no Messages database. Open a copy from another Mac, or look around with sample data.") {
-            HeroSymbol(name: "tray").foregroundStyle(.secondary)
+        ContentUnavailableView {
+            Label("No Messages history on this Mac", systemImage: "bubble.left.and.bubble.right")
+        } description: {
+            Text("Open a copy from another Mac, or try sample data.")
         } actions: {
-            ActionButton(title: "Open a Database File…", isPrimary: true) { isChoosingDatabase = true }
-            ActionButton(title: "Try with Sample Data", action: model.loadSample)
+            ActionStack {
+                ActionButton(title: "Open a Database File…", isPrimary: true) { isChoosingDatabase = true }
+                ActionButton(title: "Try with Sample Data", action: model.loadSample)
+            }
         }
     }
 
@@ -135,12 +135,8 @@ private struct OnboardingPage<Hero: View, Actions: View, Footnote: View>: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 8)
-            GlassEffectContainer(spacing: 10) {
-                VStack(spacing: 10) { actions }
-            }
-            .buttonBorderShape(.capsule)
-            .controlSize(.extraLarge)
-            .padding(.top, 30)
+            ActionStack { actions }
+                .padding(.top, 30)
             footnote
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -162,6 +158,18 @@ extension OnboardingPage where Footnote == EmptyView {
 extension OnboardingPage where Actions == EmptyView, Footnote == EmptyView {
     init(title: String, message: String, @ViewBuilder hero: () -> Hero) {
         self.init(title: title, message: message, hero: hero, actions: { EmptyView() })
+    }
+}
+
+private struct ActionStack<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        GlassEffectContainer(spacing: 10) {
+            VStack(spacing: 10) { content }
+        }
+        .buttonBorderShape(.capsule)
+        .controlSize(.extraLarge)
     }
 }
 

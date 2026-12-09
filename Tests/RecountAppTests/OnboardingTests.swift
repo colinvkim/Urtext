@@ -26,18 +26,25 @@ struct OnboardingFlowTests {
         #expect(flow.step == .finished)
     }
 
-    @Test("A launch without a readable database shows the welcome screen and imports nothing",
-          arguments: [MessagesAccess.denied, .missing])
-    func launchWithoutAccess(access: MessagesAccess) {
+    @Test("A launch without Full Disk Access shows the welcome screen and imports nothing")
+    func launchWithoutAccess() {
         var flow = OnboardingFlow(asksContacts: false)
-        #expect(flow.send(.access(access)) == nil)
+        #expect(flow.send(.access(.denied)) == nil)
         #expect(flow.step == .welcome)
+    }
+
+    @Test("A launch with no Messages database skips the welcome screen and imports nothing")
+    func launchWithoutDatabase() {
+        var flow = OnboardingFlow(asksContacts: false)
+        #expect(flow.send(.access(.missing)) == nil)
+        #expect(flow.step == .missingDatabase)
     }
 
     @Test("Getting started without Full Disk Access leads through Settings to the success moment")
     func fullDiskAccessJourney() {
         var flow = flow(.access(.denied), .access(.denied))
         #expect(flow.step == .fullDiskAccess(settingsOpened: false))
+        #expect(flow.exit == .back)
         flow.send(.settingsOpened)
         #expect(flow.step == .fullDiskAccess(settingsOpened: true))
         #expect(flow.send(.access(.denied)) == nil)
@@ -58,13 +65,19 @@ struct OnboardingFlowTests {
         #expect(flow.step == .finished)
     }
 
-    @Test("A Mac with no Messages database gets its own step, with a way back and a file to open")
-    func missingDatabase() {
-        var flow = flow(.access(.missing), .access(.missing))
-        #expect(flow.step == .missingDatabase)
+    @Test("Full Disk Access goes back to the welcome screen")
+    func backToWelcome() {
+        var flow = flow(.access(.denied), .access(.denied))
         flow.send(.back)
         #expect(flow.step == .welcome)
-        flow.send(.access(.missing))
+    }
+
+    @Test("A Mac with no Messages database stays on its step until a file opens")
+    func missingDatabase() {
+        var flow = flow(.access(.missing))
+        #expect(flow.exit == nil)
+        flow.send(.back)
+        #expect(flow.step == .missingDatabase)
         flow.send(.loadStarted)
         #expect(flow.step == .importing)
         flow.send(.loadFinished(succeeded: true))
@@ -125,6 +138,7 @@ struct OnboardingFlowTests {
     func detourFromTheApp() {
         var flow = flow(.access(.denied), .loadStarted, .loadFinished(succeeded: true), .access(.denied))
         #expect(flow.step == .fullDiskAccess(settingsOpened: false))
+        #expect(flow.exit == .cancel)
         flow.send(.back)
         #expect(flow.step == .finished)
 
@@ -133,6 +147,15 @@ struct OnboardingFlowTests {
         flow.send(.celebrationEnded)
         #expect(flow.step == .importing)
         flow.send(.loadFinished(succeeded: false))
+        #expect(flow.step == .finished)
+    }
+
+    @Test("Asking for Messages from inside the app on a Mac without them can cancel back to the app")
+    func missingDatabaseOverData() {
+        var flow = flow(.access(.missing), .loadStarted, .loadFinished(succeeded: true), .access(.missing))
+        #expect(flow.step == .missingDatabase)
+        #expect(flow.exit == .cancel)
+        flow.send(.back)
         #expect(flow.step == .finished)
     }
 
@@ -325,11 +348,10 @@ final class OnboardingModelTests {
         #expect(imports.withLock { $0 } == 1)
     }
 
-    @Test("A Mac with no Messages database lands on its own step")
+    @Test("A Mac with no Messages database opens on its own step")
     func missingDatabase() {
         let model = makeModel()
         model.start(arguments: [])
-        model.checkAccess()
         #expect(model.step == .missingDatabase)
     }
 

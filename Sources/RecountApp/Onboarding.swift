@@ -32,6 +32,8 @@ enum OnboardingEvent: Equatable, Sendable {
 /// The onboarding state machine. Every transition lives in `send`.
 struct OnboardingFlow: Equatable, Sendable {
     enum Effect: Equatable, Sendable { case importMessages }
+    /// Back returns to the welcome screen, Cancel to the data onboarding covers.
+    enum Exit: Equatable, Sendable { case back, cancel }
 
     private(set) var step: OnboardingStep = .launching
     /// The Contacts question is still due. It is asked once, ever.
@@ -60,15 +62,15 @@ struct OnboardingFlow: Equatable, Sendable {
             isLoading = true
             step = afterAccess
             return .importMessages
-        case (.launching, .access):
+        case (.launching, .access(.denied)):
             step = .welcome
         case (.welcome, .access(.denied)), (.finished, .access(.denied)):
             step = .fullDiskAccess(settingsOpened: false)
-        case (.welcome, .access(.missing)), (.finished, .access(.missing)):
+        case (.launching, .access(.missing)), (.welcome, .access(.missing)), (.finished, .access(.missing)):
             step = .missingDatabase
         case (.fullDiskAccess, .settingsOpened):
             step = .fullDiskAccess(settingsOpened: true)
-        case (.fullDiskAccess, .back), (.missingDatabase, .back):
+        case (_, .back) where exit != nil:
             step = home
         case (.accessGranted, .celebrationEnded):
             step = afterAccess
@@ -94,6 +96,15 @@ struct OnboardingFlow: Equatable, Sendable {
             break
         }
         return nil
+    }
+
+    /// How the user leaves the current step. With no data behind it, the missing-database step has nowhere to go back to.
+    var exit: Exit? {
+        switch step {
+        case .fullDiskAccess: hasData ? .cancel : .back
+        case .missingDatabase: hasData ? .cancel : nil
+        default: nil
+        }
     }
 
     private var afterAccess: OnboardingStep { asksContacts ? .contacts : isLoading ? .importing : home }
