@@ -79,6 +79,15 @@ struct CombinedPeopleTests {
         #expect(store.overviewReport?.total == 5)
     }
 
+    @Test("Under a name, a person shows their first address and a count of the rest")
+    func addressSummary() {
+        let both = ["+1 555 0100", "sam@example.com"]
+        #expect(Person(id: "sam", addresses: both, displayName: "Sam").addressSummary == "+1 555 0100 and 1 more")
+        #expect(Person(id: "sam", addresses: both).addressSummary == "sam@example.com")
+        #expect(Person(id: "sam", addresses: ["sam@example.com"], displayName: "Sam").addressSummary == "sam@example.com")
+        #expect(Person(id: "sam", addresses: ["sam@example.com"]).addressSummary == nil)
+    }
+
     @Test("Show Addresses Separately splits a person, is saved, and Undo combines them again")
     func separationRoundTrip() async throws {
         let (defaults, suite) = makeDefaults()

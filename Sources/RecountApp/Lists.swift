@@ -23,8 +23,8 @@ struct PeopleList: View {
                     Avatar(name: row.person.name, size: 28, photo: store.contactPhoto(for: row.id))
                     VStack(alignment: .leading, spacing: 1) {
                         Text(row.person.name).lineLimit(1)
-                        if let address = row.person.addresses.first, address != row.person.name {
-                            Text(address).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        if let addresses = row.person.addressSummary {
+                            Text(addresses).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
                     }
                 }

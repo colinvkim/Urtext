@@ -59,6 +59,11 @@ struct ConversationPage: View {
                         newName = store.label(for: scope) ?? ""
                         isRenaming = true
                     }
+                    if case .person(let id) = scope, let separate = store.showsAddressesSeparately(id) {
+                        Button(separate ? "Combine Addresses" : "Show Addresses Separately") {
+                            store.setAddressesSeparate(!separate, for: id, undoManager: undoManager)
+                        }
+                    }
                     Divider()
                     Button(store.isHidden(scope) ? "Show in Statistics" : "Hide from Statistics") {
                         store.setHidden(!store.isHidden(scope), scope, undoManager: undoManager)
@@ -85,15 +90,23 @@ struct ConversationPage: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(name).font(.title.weight(.semibold)).textSelection(.enabled)
-                Text(subtitle).foregroundStyle(.secondary).textSelection(.enabled)
+                subtitle.foregroundStyle(.secondary).textSelection(.enabled)
             }
         }
     }
 
-    private var subtitle: String {
-        if let group { return "\(group.participantIDs.count + 1) people, including you" }
-        if let address = person?.addresses.first, address != name { return address }
-        return "Direct messages"
+    @ViewBuilder private var subtitle: some View {
+        if let group {
+            Text("\(group.participantIDs.count + 1) people, including you")
+        } else if let person, let summary = person.addressSummary {
+            // Every address when they fit on one line, otherwise the first and a count.
+            ViewThatFits(in: .horizontal) {
+                Text(person.shownAddresses.joined(separator: " · "))
+                Text(summary).help(person.shownAddresses.joined(separator: "\n"))
+            }
+        } else {
+            Text("Direct messages")
+        }
     }
 
     private var hiddenNotice: some View {
