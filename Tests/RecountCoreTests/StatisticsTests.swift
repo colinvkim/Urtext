@@ -84,6 +84,26 @@ struct StatisticsTests {
         #expect(report.punchcard.filter { $0.hour == 23 }.map(\.count).reduce(0, +) == 2)
     }
 
+    @Test("The punchcard starts at the calendar's first weekday and counts each hour of each weekday")
+    func testPunchcardFollowsFirstWeekday() {
+        let records = [message("saturday-midnight", date(2025, 3, 8, 0)),
+                       message("sunday-morning", date(2025, 3, 9, 8, 15)),
+                       message("monday-late", date(2025, 3, 10, 23, 1), me: true),
+                       message("monday-later", date(2025, 3, 10, 23, 59)),
+                       message("next-monday", date(2025, 3, 17, 23, 30)),
+                       message("reaction", date(2025, 3, 10, 23, 2), kind: .reaction)]
+        let punchcard = StatisticsEngine(dataset: dataset(records), calendar: calendar)
+            .report(in: range(date(2025, 3, 1, 0), date(2025, 4, 1, 0))).punchcard
+        #expect(punchcard.count == 7 * 24)
+        #expect(stride(from: 0, to: punchcard.count, by: 24).map { punchcard[$0].weekday } == [2, 3, 4, 5, 6, 7, 1])
+        #expect(punchcard.prefix(24).map(\.hour) == Array(0..<24))
+        #expect(punchcard.first { $0.weekday == 2 && $0.hour == 23 }?.count == 3)
+        #expect(punchcard.first { $0.weekday == 1 && $0.hour == 8 }?.count == 1)
+        #expect(punchcard.first { $0.weekday == 7 && $0.hour == 0 }?.count == 1)
+        #expect(punchcard.map(\.count).reduce(0, +) == 5)
+        #expect(Set(punchcard.map(\.id)).count == punchcard.count)
+    }
+
     @Test("People rankings combine services and exclude group conversations")
     func testPeopleUseDirectConversationsOnlyAndCombineServices() throws {
         let records = [message("a1", date(2025, 1, 1)), message("a2", date(2025, 1, 2), chat: "a2", me: true),
