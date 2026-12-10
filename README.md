@@ -49,13 +49,9 @@ Settings has four tabs: **General**, **Hidden**, **About the Numbers**, and **Pr
 - `Sources/RecountCore` has the importer, statistics, models, and sample data.
 - `Sources/RecountApp` has the SwiftUI app, onboarding, settings, and the Contacts lookup.
 - `Tests/RecountCoreTests` and `Tests/RecountAppTests` hold the tests.
-- `Resources` has the xcconfig, the `Info.plist` template, the entitlements, and the icon.
-- `Scripts` has the bundle script and the icon generator.
+- `Resources` has the xcconfig, the `Info.plist` template, the entitlements, and `AppIcon.icon`.
+- `Scripts` has the bundle script.
+- `Design/Icon Options` holds the other icon designs.
 - `gpui` is a separate Rust version of Recount with its own README.
 
-To regenerate the icon:
-
-```sh
-swift Scripts/generate-icon.swift
-iconutil -c icns Resources/AppIcon.iconset -o Resources/AppIcon.icns
-```
+The icon is an Icon Composer file. Open `Resources/AppIcon.icon` in Icon Composer to edit it; the build compiles it with `actool`, so it gets the Liquid Glass, dark, clear, and tinted looks. To use another design, replace `Resources/AppIcon.icon` with one from `Design/Icon Options`.

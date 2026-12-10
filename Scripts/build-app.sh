@@ -57,7 +57,10 @@ chmod 755 "$staged_executable"
 # Replace the inode instead of overwriting pages used by a running app.
 mv -f "$staged_executable" "$app_path/Contents/MacOS/$executable_name"
 cp "$info_plist" "$app_path/Contents/Info.plist"
-cp "$recount_root/Resources/AppIcon.icns" "$app_path/Contents/Resources/AppIcon.icns"
+# Compile the Icon Composer icon the way Xcode does: Assets.car for Liquid Glass, plus AppIcon.icns.
+/usr/bin/xcrun actool "$recount_root/Resources/AppIcon.icon" --compile "$app_path/Contents/Resources" \
+    --platform macosx --minimum-deployment-target 26.0 --app-icon AppIcon \
+    --output-partial-info-plist "$(mktemp -d)/AppIcon.plist" >/dev/null
 /usr/bin/codesign --force --sign - --options runtime --entitlements "$recount_root/Resources/Recount.entitlements" --identifier "$bundle_identifier" "$app_path"
 /usr/bin/codesign --verify --deep --strict "$app_path"
 print "Built $app_path"
