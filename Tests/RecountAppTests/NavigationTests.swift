@@ -94,49 +94,43 @@ struct NavigationTests {
         #expect(store.topPeople.map(\.id) == ["p7", "p5", "p4", "p3", "p2"])
     }
 
-    @Test("A top person opens on People with their row selected, and Back or People returns to the list")
+    @Test("A top person opens on People with their row selected, and Back returns to the list")
     func sidebarOpensTopPeopleOnPeople() async throws {
         let (store, defaults, suite) = makeStore(using: LocalStatisticsCalculator())
         defer { defaults.removePersistentDomain(forName: suite) }
         store.install(sevenPeople, from: source)
         try await waitForStatistics(store)
-        #expect(store.sidebarSelection == .section(.overview))
+        #expect(store.section == .overview)
 
-        store.sidebarSelection = .page(.person("p2"))
+        store.show(.person("p2"))
         #expect(store.section == .people)
         #expect(store.path == [.person("p2")])
         #expect(store.peopleSelection == "p2")
-        #expect(store.sidebarSelection == .page(.person("p2")))
         #expect(store.paths[.overview, default: []].isEmpty)
 
         store.path.removeLast()
-        #expect(store.sidebarSelection == .section(.people))
+        #expect(store.section == .people)
         #expect(store.peopleSelection == "p2")
 
-        store.sidebarSelection = .page(.person("p3"))
-        store.sidebarSelection = .section(.groups)
+        store.show(.person("p3"))
+        store.section = .groups
         #expect(store.path.isEmpty)
-        store.sidebarSelection = .section(.people)
+        store.section = .people
         #expect(store.path == [.person("p3")])
-        #expect(store.sidebarSelection == .page(.person("p3")))
-        store.sidebarSelection = .section(.people)
-        #expect(store.path.isEmpty)
-        #expect(store.sidebarSelection == .section(.people))
     }
 
-    @Test("A person outside the top five leaves People selected in the sidebar")
-    func sidebarSelectsPeopleForOtherPeople() async throws {
+    @Test("Opening a person from the People table keeps People as the section")
+    func tableOpenKeepsSection() async throws {
         let (store, defaults, suite) = makeStore(using: LocalStatisticsCalculator())
         defer { defaults.removePersistentDomain(forName: suite) }
         store.install(sevenPeople, from: source)
         try await waitForStatistics(store)
         store.section = .people
         store.open(.person("p7"))
-        #expect(store.sidebarSelection == .section(.people))
-
-        store.section = .overview
-        store.open(.person("p1"))
-        #expect(store.sidebarSelection == .section(.overview))
+        #expect(store.section == .people)
+        #expect(store.path == [.person("p7")])
+        store.open(.person("p7"))
+        #expect(store.path == [.person("p7")])
     }
 
     @Test("Searching from the Overview finds people and groups, and Return opens a person on People")
@@ -154,7 +148,6 @@ struct NavigationTests {
         #expect(store.section == .people)
         #expect(store.path == [.person("a")])
         #expect(store.peopleSelection == "a")
-        #expect(store.sidebarSelection == .page(.person("a")))
         #expect(store.paths[.overview, default: []].isEmpty)
         #expect(store.search.isEmpty)
         #expect(store.searchResults == nil)
@@ -166,11 +159,11 @@ struct NavigationTests {
         defer { defaults.removePersistentDomain(forName: suite) }
         store.install(fixture, from: source)
         try await waitForStatistics(store)
-        store.sidebarSelection = .page(.person("b"))
+        store.show(.person("b"))
 
         store.search = " FRIENDS "
         #expect(store.searchResults?.people.isEmpty == true)
-        store.sidebarSelection = .page(.group("group"))
+        store.show(.group("group"))
         #expect(store.section == .groups)
         #expect(store.path == [.group("group")])
         #expect(store.groupSelection == "group")

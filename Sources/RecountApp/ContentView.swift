@@ -122,7 +122,9 @@ private struct Sidebar: View {
 
     var body: some View {
         let results = store.searchResults
-        List(selection: Binding { store.sidebarSelection } set: { if let item = $0 { store.sidebarSelection = item } }) {
+        // Only sections are selectable. NavigationSplitView resets the detail stack whenever the sidebar
+        // selection changes, so a person or group row that became selected would close the page it opened.
+        List(selection: Binding<AppSection?> { store.section } set: { if let section = $0 { store.section = section } }) {
             if let results {
                 if !results.people.isEmpty {
                     Section("People") {
@@ -132,18 +134,20 @@ private struct Sidebar: View {
                 if !results.groups.isEmpty {
                     Section("Groups") {
                         ForEach(results.groups) { group in
-                            Label {
-                                Text(group.conversation.name)
-                            } icon: {
-                                Avatar(name: group.conversation.name, size: 20, isGroup: true)
+                            Button { store.show(.group(group.id)) } label: {
+                                Label {
+                                    Text(group.conversation.name)
+                                } icon: {
+                                    Avatar(name: group.conversation.name, size: 20, isGroup: true)
+                                }
                             }
-                            .tag(SidebarItem.page(.group(group.id)))
+                            .buttonStyle(.plain)
                         }
                     }
                 }
             } else {
                 ForEach(AppSection.allCases) { section in
-                    Label(section.title, systemImage: section.symbol).tag(SidebarItem.section(section))
+                    Label(section.title, systemImage: section.symbol).tag(section)
                 }
                 if !store.topPeople.isEmpty {
                     Section("Top People") {
@@ -159,12 +163,14 @@ private struct Sidebar: View {
     }
 
     private func row(_ person: Person) -> some View {
-        Label {
-            Text(person.name)
-        } icon: {
-            Avatar(name: person.name, size: 20, photo: store.contactPhoto(for: person.id))
+        Button { store.show(.person(person.id)) } label: {
+            Label {
+                Text(person.name)
+            } icon: {
+                Avatar(name: person.name, size: 20, photo: store.contactPhoto(for: person.id))
+            }
         }
-        .tag(SidebarItem.page(.person(person.id)))
+        .buttonStyle(.plain)
     }
 
     private var footer: some View {
