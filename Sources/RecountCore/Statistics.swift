@@ -169,7 +169,6 @@ public struct StatisticsEngine: Sendable {
         case .all: total > 0 ? Double(directCount) / Double(total) : nil
         case .group: nil
         }
-        let isAvailable = { (message: MessageRecord) in message.kind == .message && covers(message.conversationID) }
         let knownPeople = people.filter { peopleByID[$0.key] != nil }
         let comparison = comparison(covers: covers, range: range)
         var streak = StreakTracker()
@@ -182,9 +181,7 @@ public struct StatisticsEngine: Sendable {
             total: total, sent: sent, reactions: reactions, systemEvents: systemEvents, edits: edits,
             directCount: directCount, directShare: directShare,
             comparison: comparison, movers: isOverview ? movers(since: comparison, current: knownPeople) : nil,
-            firstAvailable: messages.first(where: isAvailable)?.date,
-            latestAvailable: messages.last(where: isAvailable)?.date,
-            dailyActivity: daily, monthlyActivity: monthly, activity: activity, activityGranularity: granularity,
+            dailyActivity: daily, activity: activity, activityGranularity: granularity,
             punchcard: punchcardCells(punchcard),
             participants: participants(scope: scope, senders: senders), dynamics: dynamics,
             highlights: highlights(daily: daily, monthly: monthly, days: days, people: knownPeople, groupTotals: groupTotals),
@@ -422,10 +419,10 @@ public struct StatisticsEngine: Sendable {
     private func highlights(daily: [DateBucket], monthly: [DateBucket], days: DayGrid,
                             people: [String: PersonTally], groupTotals: [String: Int]) -> [StatisticsHighlight] {
         var result: [StatisticsHighlight] = []
-        if let month = StatisticsReport.busiest(monthly) {
+        if let month = Self.busiest(monthly) {
             result.append(.busiestMonth(month.date, messages: month.count, isTie: monthly.count { $0.count == month.count } > 1))
         }
-        if let day = StatisticsReport.busiest(daily) {
+        if let day = Self.busiest(daily) {
             result.append(.busiestDay(day.date, messages: day.count, isTie: daily.count { $0.count == day.count } > 1))
         }
         if let top = Self.soleBest(people.mapValues(\.total), by: >) {
@@ -445,6 +442,13 @@ public struct StatisticsEngine: Sendable {
             result.append(.quickestReplier(personID: top.key, replies: top.value))
         }
         return result
+    }
+
+    /// The earliest bucket with the most messages, or nil when every bucket is empty.
+    private static func busiest(_ buckets: [DateBucket]) -> DateBucket? {
+        buckets.filter { $0.count > 0 }.max { lhs, rhs in
+            lhs.count == rhs.count ? lhs.date > rhs.date : lhs.count < rhs.count
+        }
     }
 
     /// The entry that beats every other entry, or nil when another entry ties it.

@@ -50,15 +50,8 @@ struct ContactCandidate: Sendable {
 }
 
 enum ContactResolver {
-    static var isAuthorized: Bool {
-        switch CNContactStore.authorizationStatus(for: .contacts) {
-        case .authorized, .limited: true
-        default: false
-        }
-    }
-
     static func names(for addresses: [String], requestAccess: Bool) async throws -> ContactResolution {
-        if !isAuthorized {
+        if ContactAccessState.current != .authorized {
             guard requestAccess else { throw CocoaError(.userCancelled) }
             let store = CNContactStore()
             guard try await store.requestAccess(for: .contacts) else { throw CocoaError(.userCancelled) }

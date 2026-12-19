@@ -36,7 +36,7 @@ struct AppStoreTests {
         store.setHidden(true, .person("a"))
         try await waitForStatistics(store)
         #expect(store.overviewReport?.total == 2)
-        #expect(store.overviewReport?.groupCount == 1)
+        #expect(store.overviewReport?.directCount == 1)
         await store.loadReport(for: .person("b"))
         #expect(store.report(for: .person("b"))?.directShare == 1)
 

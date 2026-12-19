@@ -59,7 +59,6 @@ struct StatisticsTests {
         let selected = DatePreset.custom.resolve(customStart: date(2025, 2, 1), customEnd: date(2025, 2, 10), calendar: calendar)
         let report = StatisticsEngine(dataset: data, calendar: calendar).report(in: selected)
         #expect(report.comparison == .extendsPastImport)
-        #expect(report.percentChange == nil)
         #expect(report.total == 1)
     }
 
@@ -80,7 +79,7 @@ struct StatisticsTests {
         #expect(report.bothSentDays == 1)
         #expect(report.dailyActivity.count == 3)
         #expect(report.dailyActivity.map(\.count) == [2, 1, 1])
-        #expect(report.busiestDay?.date == start)
+        #expect(report.highlights.contains(.busiestDay(start, messages: 2, isTie: false)))
         #expect(report.punchcard.filter { $0.hour == 23 }.map(\.count).reduce(0, +) == 2)
     }
 
@@ -137,27 +136,12 @@ struct StatisticsTests {
         let report = engine.report(in: selected)
         #expect(report.total == 2)
         #expect(report.directCount == 1)
-        #expect(report.groupCount == 1)
         #expect(engine.people(in: selected).map(\.id) == ["bob"])
         #expect(engine.report(for: .person("bob"), in: selected).directShare == 1)
         #expect(engine.report(for: .group("g"), in: selected).total == 1)
         let withoutGroup = StatisticsEngine(dataset: dataset(records), excludedPersonIDs: ["alice"], excludedConversationIDs: ["g"], calendar: calendar)
         #expect(withoutGroup.report(in: selected).total == 1)
         #expect(withoutGroup.groups(in: selected).isEmpty)
-    }
-
-    @Test("Available history dates ignore the selected period and events")
-    func testAvailableDatesIgnoreSelectedPeriodAndEvents() {
-        let records = [message("old-event", date(2022, 1, 1), kind: .reaction),
-                       message("first", date(2023, 2, 4)),
-                       message("current", date(2025, 1, 1)),
-                       message("last", date(2025, 9, 4))]
-        let report = StatisticsEngine(dataset: dataset(records), calendar: calendar)
-            .report(for: .person("alice"), in: range(date(2025, 1, 1, 0), date(2025, 2, 1, 0)))
-        #expect(report.total == 1)
-        #expect(report.firstAvailable == date(2023, 2, 4))
-        #expect(report.latestAvailable == date(2025, 9, 4))
-        #expect(report.mostActiveMonth?.date == date(2025, 1, 1, 0))
     }
 
     @Test("Comparisons require earlier history and handle a zero baseline")
@@ -167,16 +151,13 @@ struct StatisticsTests {
         let current = [message("now1", date(2025, 1, 1)), message("now2", date(2025, 1, 2))]
         let incomplete = StatisticsEngine(dataset: dataset(current), calendar: calendar).report(in: selection)
         #expect(incomplete.comparison == .notEnoughHistory)
-        #expect(incomplete.percentChange == nil)
         let full = current + [message("history", date(2023, 1, 1), chat: "b", sender: "bob"), message("previous", date(2024, 12, 2))]
         let engine = StatisticsEngine(dataset: dataset(full), calendar: calendar)
         let report = engine.report(for: .person("alice"), in: selection)
         let previous = try #require(selection.previousRange)
         #expect(report.comparison == .available(previousTotal: 1, previousRange: previous))
-        #expect(report.percentChange == 100)
         let zero = engine.report(for: .person("bob"), in: selection)
         #expect(zero.comparison == .available(previousTotal: 0, previousRange: previous))
-        #expect(zero.percentChange == nil)
         let allTime = engine.report(in: DateRange(start: selection.start, end: selection.end))
         #expect(allTime.comparison == .noPreviousPeriod)
     }
@@ -233,7 +214,12 @@ struct StatisticsTests {
         let engine = StatisticsEngine(dataset: first, calendar: calendar)
         #expect(Set(engine.people(in: allTime).map(\.id)) == Set(first.people.map(\.id)))
         #expect(Set(engine.groups(in: selected).map(\.id)) == Set(first.conversations.filter(\.isGroup).map(\.id)))
-        #expect(engine.report(in: selected).percentChange != nil)
+        let comparison = engine.report(in: selected).comparison
+        guard case .available(let previous, _) = comparison else {
+            Issue.record("The sample needs a previous period, not \(comparison)")
+            return
+        }
+        #expect(previous > 0)
     }
 
     @Test("Demo data shows reactions both ways, long histories, and someone who drifted")

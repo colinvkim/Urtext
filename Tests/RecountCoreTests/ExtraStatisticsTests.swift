@@ -53,7 +53,6 @@ struct ExtraStatisticsTests {
 
         #expect(report.total == 4)
         #expect(report.emojiAnalyzedMessages == 3)
-        #expect(report.emojiUnavailableMessages == 1)
         #expect(report.emojiAnalysisEnabled)
         #expect(report.emojis.map(\.emoji) == ["👍🏽", "❤️"].sorted())
         #expect(report.emojis.map(\.total) == [4, 4])
@@ -78,13 +77,11 @@ struct ExtraStatisticsTests {
                                         excludedConversationIDs: ["g"], calendar: calendar).report(in: range)
         #expect(excluded.emojis.map(\.emoji) == ["❤️"])
         #expect(excluded.emojiAnalyzedMessages == 1)
-        #expect(excluded.emojiUnavailableMessages == 0)
 
         let disabled = StatisticsEngine(dataset: dataset(records, enabled: false), calendar: calendar).report(in: range)
         #expect(!disabled.emojiAnalysisEnabled)
         #expect(disabled.emojis.isEmpty)
         #expect(disabled.emojiAnalyzedMessages == 0)
-        #expect(disabled.emojiUnavailableMessages == 3)
     }
 
     @Test("Monthly leaders use local dates, combine services, and retain ties and empty months")

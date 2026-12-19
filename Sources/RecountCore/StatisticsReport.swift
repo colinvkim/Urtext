@@ -13,11 +13,8 @@ public struct StatisticsReport: Sendable {
     public var comparison: PeriodComparison
     /// People whose direct messages rose or fell most. Overview only, and only with an available comparison.
     public var movers: Movers?
-    public var firstAvailable: Date?
-    public var latestAvailable: Date?
     /// One bucket per calendar day that overlaps the range, including empty days.
     public var dailyActivity: [DateBucket]
-    public var monthlyActivity: [DateBucket]
     public var activity: [DateBucket]
     public var activityGranularity: ActivityGranularity
     /// Seven weekdays of 24 hours, starting at the calendar's first weekday.
@@ -38,28 +35,9 @@ public struct StatisticsReport: Sendable {
     public var drifted: [DriftedPerson]
 
     public var received: Int { total - sent }
-    public var groupCount: Int { total - directCount }
     public var periodDays: Int { dailyActivity.count }
     public var activeDays: Int { dailyActivity.count { $0.count > 0 } }
     public var bothSentDays: Int { dailyActivity.count { $0.sent > 0 && $0.received > 0 } }
-    /// The earliest day with the most messages.
-    public var busiestDay: DateBucket? { Self.busiest(dailyActivity) }
-    /// The earliest month with the most messages.
-    public var mostActiveMonth: DateBucket? { Self.busiest(monthlyActivity) }
-    /// Actual messages without emoji analysis. Reactions and other events are never included.
-    public var emojiUnavailableMessages: Int { total - emojiAnalyzedMessages }
-
-    /// Percentage points: 25 means a 25% increase. Nil without a comparison or with an empty previous period.
-    public var percentChange: Double? {
-        guard case .available(let previous, _) = comparison, previous > 0 else { return nil }
-        return Double(total - previous) / Double(previous) * 100
-    }
-
-    static func busiest(_ buckets: [DateBucket]) -> DateBucket? {
-        buckets.filter { $0.count > 0 }.max { lhs, rhs in
-            lhs.count == rhs.count ? lhs.date > rhs.date : lhs.count < rhs.count
-        }
-    }
 }
 
 /// How the selected period compares with the one before it.

@@ -323,7 +323,7 @@ struct NavigationTests {
         await Task.yield()
         #expect(store.overviewReport?.total == 3)
         #expect(store.people.map(\.id) == ["b"])
-        #expect(store.overviewReport?.groupCount == 2)
+        #expect(store.overviewReport?.directCount == 1)
         #expect(!store.isCalculating)
     }
 
