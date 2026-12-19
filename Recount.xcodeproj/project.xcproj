@@ -24,7 +24,6 @@
       "children": [
         { "path": "App.xcconfig" },
         { "path": "AppIcon.icon", "target-membership": [ "Recount/resources" ] },
-        { "path": "Info.plist" },
         { "path": "Recount.entitlements" },
       ],
     }, {
@@ -65,7 +64,6 @@
         "ENABLE_APP_SANDBOX": "NO",
         "ENABLE_HARDENED_RUNTIME": "YES",
         "GENERATE_INFOPLIST_FILE": "YES",
-        "INFOPLIST_FILE": "Resources/Info.plist",
         "LD_RUNPATH_SEARCH_PATHS": [
           "$(inherited)",
           "@executable_path/../Frameworks",

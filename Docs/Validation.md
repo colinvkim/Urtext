@@ -10,11 +10,9 @@
 
 No test reads your Messages database, your Contacts, or your preferences. Contacts results come from injected fakes.
 
-`Scripts/build-app.sh` checks the signed bundle with `codesign --verify --deep --strict`.
-
 ## Manual checks
 
-Tests can't cover these, so check them by hand on a build from `Scripts/build-app.sh`:
+Tests can't cover these, so check them by hand on a signed build from Xcode or `xcodebuild`:
 
 - With a build that can’t read Messages, use **Get Started › Continue…**. Check that the picker opens in Messages with **Allow Access** enabled. Cancel, retry and click **Allow Access** without selecting anything inside. Verify that **Messages on this Mac** loads and quit and relaunch to check access again.
 - On macOS 27.3 or later, confirm the fallback opens **Files & Folders**, including the helper’s app and folder paths. On earlier systems check the Full Disk Access link and draggable icon. In a debug build, `-RecountOnboardingStep messagesAccessSettings` previews the fallback without polling or importing.

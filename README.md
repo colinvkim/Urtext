@@ -7,20 +7,20 @@ Recount is a Mac app that shows who you text, when, and how that changes over ti
 You need macOS 26 and Xcode 27 or later.
 
 ```sh
-Scripts/build-app.sh
-open build/Recount.app
+xcodebuild -project Recount.xcodeproj -scheme Recount -configuration Release -derivedDataPath build/DerivedData build
+open build/DerivedData/Build/Products/Release/Recount.app
 ```
 
-The script builds a release executable and packages it as `build/Recount.app`. Pass `debug` for a debug build. It signs the app with the project's development team's Apple Development certificate, as Xcode does, so macOS can recognize Recount across builds. Without that certificate it signs ad hoc, and you may need to choose the folder and grant Contacts access again.
+Release builds run on Apple silicon and Intel. Debug builds are only for the Mac that builds them. Both are signed with the development team's Apple Development certificate, so macOS can recognize Recount across builds. Without that certificate, add `CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=` to the command to sign ad hoc. You may then need to choose the folder and grant Contacts access again after each build.
 
-To run from Xcode, open `Recount.xcodeproj`, choose the **Recount** scheme and **My Mac**, and run. To sign with your own team, change **Team** under Signing & Capabilities. The scheme's Arguments tab has `--demo` and `-RecountOnboardingStep welcome`, turned off, for sample data and the welcome screen. The app name, display name, category, copyright, bundle identifier, and version numbers live in `Resources/App.xcconfig`, which Xcode and the script both read. Run the tests with `swift test`, or open `Package.swift` in Xcode and press ⌘U.
+To run from Xcode, open `Recount.xcodeproj`, choose the **Recount** scheme and **My Mac**, and run. To sign with your own team, change **Team** under Signing & Capabilities. The scheme's Arguments tab has `--demo` and `-RecountOnboardingStep welcome`, turned off, for sample data and the welcome screen. The app name, display name, category, copyright, Contacts message, bundle identifier, and version numbers live in `Resources/App.xcconfig`. Run the tests with `swift test`, or open `Package.swift` in Xcode and press ⌘U.
 
 ```sh
 swift build
 swift test
 ```
 
-To look around without your own data, choose **Try with Sample Data** on the welcome screen, or run `open build/Recount.app --args --demo`.
+To look around without your own data, choose **Try with Sample Data** on the welcome screen, or run `open build/DerivedData/Build/Products/Release/Recount.app --args --demo`.
 
 ## Using Recount
 
@@ -53,8 +53,7 @@ Settings has four tabs: **General**, **Hidden**, **About the Numbers**, and **Pr
 - `Sources/RecountCore` has the importer, statistics, models, and sample data.
 - `Sources/RecountApp` has the SwiftUI app, onboarding, settings, and the Contacts lookup.
 - `Tests/RecountCoreTests` and `Tests/RecountAppTests` hold the tests.
-- `Resources` has the xcconfig, the `Info.plist` template, the entitlements, and `AppIcon.icon`.
-- `Scripts` has the bundle script.
+- `Resources` has the xcconfig, the entitlements, and `AppIcon.icon`.
 - `Design/Icon Options` holds the other icon designs.
 
 The icon is an Icon Composer file. Open `Resources/AppIcon.icon` in Icon Composer to edit it; the build compiles it with `actool`, so it gets the Liquid Glass, dark, clear, and tinted looks. To use another design, replace `Resources/AppIcon.icon` with one from `Design/Icon Options`.
