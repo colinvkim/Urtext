@@ -234,7 +234,7 @@ private struct DateRangeMenu: View {
             Divider()
             Button("Custom Range…") { isEditingCustom = true }
         } label: {
-            Label(store.preset == .custom ? "Custom" : store.preset.title, systemImage: "calendar")
+            Label(store.preset == .custom ? store.periodDescription ?? "Custom" : store.preset.title, systemImage: "calendar")
                 .labelStyle(.titleAndIcon)
         }
         .help("Choose the period")

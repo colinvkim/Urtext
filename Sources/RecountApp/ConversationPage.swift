@@ -14,10 +14,10 @@ struct ConversationPage: View {
     private var group: Conversation? { if case .group(let id) = scope { store.group(id) } else { nil } }
     private var name: String { person?.name ?? group?.name ?? "" }
     /// What the page calls the other side: the person's first name, or "Others" in a group.
-    private var them: String {
-        guard let person else { return "Others" }
-        return person.displayName?.split(separator: " ").first.map(String.init) ?? "Them"
-    }
+    private var them: String { person == nil ? "Others" : firstName ?? "Them" }
+    private var firstName: String? { person?.displayName?.split(separator: " ").first.map(String.init) }
+    private var names: DirectionNames { DirectionNames(sent: "You", received: them) }
+    private var theirReplyTitle: String { "\(firstName.map { "\($0)’s" } ?? "Their") median reply time" }
 
     var body: some View {
         let report = store.report(for: scope)
@@ -25,8 +25,8 @@ struct ConversationPage: View {
             header
             if store.isHidden(scope) { hiddenNotice }
             if let report {
-                Summary(report: report, sentTitle: "You", receivedTitle: them, stats: stats(report))
-                ActivityChart(report: report, calendar: store.calendar)
+                Summary(report: report, calendar: store.calendar, names: names, stats: stats(report))
+                ActivityChart(report: report, calendar: store.calendar, names: names)
                 if group != nil {
                     Columns {
                         Participants(store: store, report: report)
@@ -39,16 +39,14 @@ struct ConversationPage: View {
                 } else {
                     dynamics(report)
                 }
-                ConversationReactions(store: store, summary: report.reactionSummary, them: them).id("reactions")
+                reactions(report)
                 Columns {
                     WordCount(store: store, scope: scope, them: them)
                 } trailing: {
                     EmojiSection(report: report, limit: 18)
                 }
                 .id("words")
-                if let history = report.history {
-                    AllTimeSection { PersonHistorySection(history: history, calendar: store.calendar).id("history") }
-                }
+                history(report)
             } else {
                 ProgressView().frame(maxWidth: .infinity, minHeight: 300)
             }
@@ -123,6 +121,19 @@ struct ConversationPage: View {
         .background(.fill.quinary, in: .rect(cornerRadius: 12, style: .continuous))
     }
 
+    private func reactions(_ report: StatisticsReport) -> some View {
+        ConversationReactions(store: store, summary: report.reactionSummary, them: them).id("reactions")
+    }
+
+    @ViewBuilder private func history(_ report: StatisticsReport) -> some View {
+        if let history = report.history {
+            AllTimeSection {
+                PersonHistorySection(history: history, calendar: store.calendar, names: names, theirReplyTitle: theirReplyTitle)
+                    .id("history")
+            }
+        }
+    }
+
     private func stats(_ report: StatisticsReport) -> [StatView] {
         let activeDays = StatView(title: "Active days", value: report.activeDays.formatted(),
                                   detail: "of \(report.periodDays.formatted()) days")
@@ -152,7 +163,7 @@ struct ConversationPage: View {
                         GridRow {
                             StatView(title: "Your median reply time", value: dynamics.myReplies?.text ?? "No replies",
                                      detail: sampleNote(dynamics.myReplies))
-                            StatView(title: "Their median reply time", value: dynamics.theirReplies?.text ?? "No replies",
+                            StatView(title: theirReplyTitle, value: dynamics.theirReplies?.text ?? "No replies",
                                      detail: sampleNote(dynamics.theirReplies))
                         }
                     }

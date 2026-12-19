@@ -8,7 +8,7 @@ struct OverviewPage: View {
         ReportScroll(anchor: store.isCalculating ? nil : "overview") {
             if let report = store.overviewReport {
                 PageSection(title: "Summary") {
-                    Summary(report: report, stats: [
+                    Summary(report: report, calendar: store.calendar, stats: [
                         StatView(title: "Active days", value: report.activeDays.formatted(),
                                  detail: "of \(report.periodDays.formatted()) days"),
                         StatView(title: "Per active day", value: report.perActiveDay, detail: "messages on average"),
@@ -24,14 +24,14 @@ struct OverviewPage: View {
                         TopPeople(store: store)
                     } trailing: {
                         if let movers = report.movers, !movers.rising.isEmpty || !movers.falling.isEmpty {
-                            MoversSection(store: store, movers: movers)
+                            MoversSection(store: store, movers: movers, comparison: report.comparison)
                         }
                     }
                     MonthlyLeaders(store: store, months: report.topContactsByMonth)
                 }
                 .id("people")
                 PageSection(title: "Habits") {
-                    ReportSection(title: "When you text") {
+                    ReportSection(title: "When you’re messaging") {
                         Punchcard(cells: report.punchcard, calendar: store.calendar)
                     }
                     .id("punchcard")
@@ -174,9 +174,15 @@ private struct TopPeople: View {
 private struct MoversSection: View {
     let store: AppStore
     let movers: Movers
+    let comparison: PeriodComparison
+
+    private var subtitle: String? {
+        guard case .available(_, let range) = comparison else { return nil }
+        return "Compared with \(DateLabels.range(range, calendar: store.calendar))"
+    }
 
     var body: some View {
-        ReportSection(title: "Changes", subtitle: "Compared with the previous period") {
+        ReportSection(title: "Changes", subtitle: subtitle) {
             VStack(alignment: .leading, spacing: 14) {
                 if !movers.rising.isEmpty { group("Talking more", movers.rising) }
                 if !movers.falling.isEmpty { group("Talking less", movers.falling) }

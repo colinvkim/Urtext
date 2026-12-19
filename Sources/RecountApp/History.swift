@@ -5,11 +5,14 @@ import SwiftUI
 struct PersonHistorySection: View {
     let history: PersonHistory
     let calendar: Calendar
+    let names: DirectionNames
+    /// "Maya’s median reply time"
+    let theirReplyTitle: String
 
     var body: some View {
         ReportSection(title: "History", subtitle: "Texting since \(monthName(history.firstMessage))") {
             VStack(alignment: .leading, spacing: 20) {
-                SentReceivedBars(buckets: history.months, unit: .month, calendar: calendar, label: monthName)
+                SentReceivedBars(buckets: history.months, unit: .month, calendar: calendar, names: names, label: monthName)
                     .frame(height: 170)
                     .accessibilityLabel("Messages by month, all time")
                 if !history.years.isEmpty { years }
@@ -26,7 +29,7 @@ struct PersonHistorySection: View {
                 Text("Year")
                 Text("Conversations you started")
                 Text("Your median reply time")
-                Text("Their median reply time")
+                Text(theirReplyTitle)
             }
             .font(.subheadline).foregroundStyle(.secondary)
             ForEach(history.years) { year in

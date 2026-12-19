@@ -48,7 +48,8 @@ struct ChartPresentationTests {
         let start = try #require(calendar.date(from: DateComponents(year: 2024, month: 2, day: 1)))
         let end = try #require(calendar.date(from: DateComponents(year: 2024, month: 3, day: 1)))
         let range = DateRange(start: start, end: end)
-        #expect(DateLabels.range(range, calendar: calendar, locale: locale) == "February 1, 2024 – February 29, 2024")
+        let label = DateLabels.range(range, calendar: calendar, locale: Locale(identifier: "en_US"))
+        #expect(label.replacing("\u{2009}", with: " ") == "Feb 1 – 29, 2024")
     }
 
     @Test("Hour labels honor the locale's clock convention")

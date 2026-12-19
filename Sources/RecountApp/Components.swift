@@ -82,8 +82,8 @@ struct StatView: View {
 /// The top of every report: the total in large numerals, the change, the split, and a row of stats.
 struct Summary: View {
     let report: StatisticsReport
-    var sentTitle = "Sent"
-    var receivedTitle = "Received"
+    let calendar: Calendar
+    var names = DirectionNames()
     let stats: [StatView]
 
     var body: some View {
@@ -117,7 +117,7 @@ struct Summary: View {
             }
             .lineLimit(1)
             .fixedSize()
-            if let change = report.change {
+            if let change = report.change(calendar: calendar) {
                 Label(change.text, systemImage: change.symbol).foregroundStyle(.secondary)
             }
         }
@@ -125,7 +125,7 @@ struct Summary: View {
     }
 
     private var split: some View {
-        DirectionSplit(leading: report.sent, trailing: report.received, leadingTitle: sentTitle, trailingTitle: receivedTitle)
+        DirectionSplit(leading: report.sent, trailing: report.received, leadingTitle: names.sent, trailingTitle: names.received)
     }
 }
 
@@ -300,6 +300,7 @@ struct YearPicker: View {
 struct ActivityChart: View {
     let report: StatisticsReport
     let calendar: Calendar
+    var names = DirectionNames()
     @State private var showsCalendar = false
     @State private var calendarYear: Int?
 
@@ -333,10 +334,10 @@ struct ActivityChart: View {
                                 shownYear: YearPicker.shown(calendarYear, in: years), year: $calendarYear)
             } else {
                 SentReceivedBars(buckets: report.activity, unit: unit, calendar: calendar,
-                                 labelsEveryMonth: labelsEveryMonth, label: bucketLabel)
+                                 names: names, labelsEveryMonth: labelsEveryMonth, label: bucketLabel)
                     .frame(height: 200)
                     .accessibilityLabel(title)
-                    .accessibilityValue("\(report.sent.formatted()) sent, \(report.received.formatted()) received")
+                    .accessibilityValue(names.counts(sent: report.sent, received: report.received))
             }
         }
     }
@@ -360,6 +361,7 @@ struct SentReceivedBars: View {
     let buckets: [DateBucket]
     let unit: Calendar.Component
     let calendar: Calendar
+    var names = DirectionNames()
     var labelsEveryMonth = false
     /// Names the hovered bar's period.
     let label: (Date) -> String
@@ -372,9 +374,9 @@ struct SentReceivedBars: View {
         Chart {
             ForEach(buckets) { bucket in
                 BarMark(x: .value("Date", bucket.date, unit: unit), y: .value("Messages", bucket.sent))
-                    .foregroundStyle(by: .value("Direction", "Sent"))
+                    .foregroundStyle(by: .value("Direction", names.sent))
                 BarMark(x: .value("Date", bucket.date, unit: unit), y: .value("Messages", bucket.received))
-                    .foregroundStyle(by: .value("Direction", "Received"))
+                    .foregroundStyle(by: .value("Direction", names.received))
             }
             if let selected {
                 RuleMark(x: .value("Date", selected.date, unit: unit))
@@ -382,18 +384,21 @@ struct SentReceivedBars: View {
                     .annotation(position: .top, overflowResolution: .init(x: .fit, y: .disabled)) {
                         ChartCallout(title: label(selected.date),
                                      lines: ["\(selected.count.formatted()) messages",
-                                             "\(selected.sent.formatted()) sent, \(selected.received.formatted()) received"])
+                                             names.counts(sent: selected.sent, received: selected.received)])
                     }
             }
         }
-        .chartForegroundStyleScale(["Sent": Color.accentColor, "Received": Color.accentColor.opacity(0.35)])
+        .chartForegroundStyleScale([names.sent: Color.accentColor, names.received: Color.accentColor.opacity(0.35)])
         .chartLegend(position: .bottom, alignment: .leading)
         .chartXAxis {
-            AxisMarks(values: labelsEveryMonth ? .stride(by: .month) : .automatic) { _ in
+            AxisMarks(values: labelsEveryMonth ? .stride(by: .month) : .automatic) { value in
                 AxisGridLine()
                 AxisTick()
                 if labelsEveryMonth {
-                    AxisValueLabel(format: .dateTime.month(.abbreviated))
+                    // At its full width, so the last month isn't cut short at the edge of the plot.
+                    AxisValueLabel {
+                        if let date = value.as(Date.self) { Text(DateLabels.month(date, calendar: calendar)).fixedSize() }
+                    }
                 } else {
                     AxisValueLabel()
                 }
@@ -674,10 +679,15 @@ enum DateLabels {
         }
     }
 
+    /// "Jan 1 – Dec 19, 2025", naming the last day the range includes.
     static func range(_ range: DateRange, calendar: Calendar, locale: Locale = .autoupdatingCurrent) -> String {
-        let last = calendar.date(byAdding: .day, value: -1, to: range.end) ?? range.start
-        let start = day(range.start, calendar: calendar, includeYear: true, locale: locale)
-        return "\(start) – \(day(max(range.start, last), calendar: calendar, includeYear: true, locale: locale))"
+        let formatter = DateIntervalFormatter()
+        formatter.locale = locale
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .none
+        return formatter.string(from: range.start, to: max(range.start, range.end.addingTimeInterval(-1)))
     }
 
     /// "7 PM" where the locale uses a 12-hour clock, "19:00" where it doesn't.

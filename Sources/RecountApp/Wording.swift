@@ -65,18 +65,31 @@ extension DatePreset {
     }
 }
 
+/// What a chart or split calls the two directions.
+struct DirectionNames: Equatable {
+    var sent = "Sent"
+    var received = "Received"
+
+    /// "61 sent, 102 received", or "You 61, Maya 102" when the sides have names.
+    func counts(sent sentCount: Int, received receivedCount: Int) -> String {
+        self == DirectionNames() ? "\(sentCount.formatted()) sent, \(receivedCount.formatted()) received"
+            : "\(sent) \(sentCount.formatted()), \(received) \(receivedCount.formatted())"
+    }
+}
+
 extension StatisticsReport {
     /// How this period compares with the one before, or nil when there is nothing to compare.
-    var change: (text: String, symbol: String)? {
+    func change(calendar: Calendar, locale: Locale = .autoupdatingCurrent) -> (text: String, symbol: String)? {
         switch comparison {
-        case .available(let previous, _) where previous == 0:
-            return ("None in the previous period", total == 0 ? "equal" : "arrow.up.right")
-        case .available(let previous, _):
+        case .available(let previous, let range) where previous == 0:
+            return ("None in \(DateLabels.range(range, calendar: calendar, locale: locale))", total == 0 ? "equal" : "arrow.up.right")
+        case .available(let previous, let range):
+            let dates = DateLabels.range(range, calendar: calendar, locale: locale)
             let change = (Double(total - previous) / Double(previous) * 100).rounded()
             let percent = (abs(change) / 100).wholePercent
-            if change == 0 { return ("Same as the previous period", "equal") }
-            return change > 0 ? ("Up \(percent) from the previous period", "arrow.up.right")
-                : ("Down \(percent) from the previous period", "arrow.down.right")
+            if change == 0 { return ("Same as \(dates)", "equal") }
+            return change > 0 ? ("Up \(percent) from \(dates)", "arrow.up.right")
+                : ("Down \(percent) from \(dates)", "arrow.down.right")
         case .extendsPastImport:
             return ("Refresh to compare with the previous period", "arrow.clockwise")
         case .notEnoughHistory:

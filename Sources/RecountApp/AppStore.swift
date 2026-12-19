@@ -148,13 +148,7 @@ final class AppStore {
     }
 
     var periodDescription: String? {
-        guard let range else { return nil }
-        let formatter = DateIntervalFormatter()
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .none
-        return formatter.string(from: range.start, to: range.end.addingTimeInterval(-1))
+        range.map { DateLabels.range($0, calendar: calendar) }
     }
 
     // MARK: Navigation

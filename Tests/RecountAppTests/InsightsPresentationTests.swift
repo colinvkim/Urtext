@@ -42,4 +42,32 @@ struct InsightsPresentationTests {
         #expect(fastest.sentence(calendar: calendar, locale: locale, name: { _ in "Alex" })
                 == "Alex replies fastest, usually within \(replies.text).")
     }
+
+    @Test("The change names the dates it compares with")
+    func changeNamesDates() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(secondsFromGMT: 0))
+        func date(_ year: Int, _ month: Int) -> Date { calendar.date(from: DateComponents(year: year, month: month))! }
+        let january = DateRange(start: date(2025, 1), end: date(2025, 2))
+        var report = StatisticsEngine(dataset: MessageDataset(messages: [], people: [], conversations: []), calendar: calendar)
+            .report(in: DateRange(start: date(2025, 2), end: date(2025, 3)))
+        func change(from previous: Int, to total: Int) -> String? {
+            report.total = total
+            report.comparison = .available(previousTotal: previous, previousRange: january)
+            return report.change(calendar: calendar, locale: Locale(identifier: "en_US"))?.text.replacing("\u{2009}", with: " ")
+        }
+        #expect(change(from: 100, to: 106)?.hasSuffix(" from Jan 1 – 31, 2025") == true)
+        #expect(change(from: 100, to: 106)?.hasPrefix("Up ") == true)
+        #expect(change(from: 100, to: 50)?.hasPrefix("Down ") == true)
+        #expect(change(from: 100, to: 100) == "Same as Jan 1 – 31, 2025")
+        #expect(change(from: 0, to: 5) == "None in Jan 1 – 31, 2025")
+        report.comparison = .noPreviousPeriod
+        #expect(report.change(calendar: calendar) == nil)
+    }
+
+    @Test("Counts name the two sides on a conversation page, and say sent and received elsewhere")
+    func directionCounts() {
+        #expect(DirectionNames().counts(sent: 61, received: 102) == "61 sent, 102 received")
+        #expect(DirectionNames(sent: "You", received: "Maya").counts(sent: 61, received: 102) == "You 61, Maya 102")
+    }
 }
