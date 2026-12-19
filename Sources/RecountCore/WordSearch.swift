@@ -28,15 +28,17 @@ public enum MessageWordSearch {
     public static func count(_ word: String, in messages: [MessageRecord], from url: URL) throws -> WordSearchResult {
         let counter = try WordCounter(word)
         try Task.checkCancellation()
-        guard url.isFileURL else { throw MessagesImportError.notLocalFile }
         var seen = Set<String>()
         let messages = messages.filter { $0.kind == .message && seen.insert($0.id).inserted }
-        var result = WordSearchResult(word: counter.word, totalMessages: messages.count)
+        let result = WordSearchResult(word: counter.word, totalMessages: messages.count)
         guard !messages.isEmpty else { return result }
-        let db = try MetadataDatabase(url: url, allowsPlainText: true)
-        try db.execute("PRAGMA query_only = ON")
-        try db.execute("BEGIN DEFERRED TRANSACTION")
-        defer { try? db.execute("ROLLBACK") }
+        let database = try MetadataDatabase(url: url, allowsPlainText: true)
+        return try database.snapshot { try count(counter, in: messages, from: database, into: result) }
+    }
+
+    private static func count(_ counter: WordCounter, in messages: [MessageRecord], from db: MetadataDatabase,
+                              into empty: WordSearchResult) throws -> WordSearchResult {
+        var result = empty
         let columns = try db.columns(in: "message")
         guard columns.contains("date"), columns.contains("is_from_me") else {
             throw MessagesImportError.unsupportedSchema
@@ -46,22 +48,18 @@ public enum MessageWordSearch {
             message.sourceRowID.map { ($0, message) }
         }, uniquingKeysWith: { first, _ in first })
         let rows = byRow.keys.sorted()
-        let guid = columns.contains("guid") ? "guid" : "NULL"
-        let text = columns.contains("text") ? "text" : "NULL"
-        let body = columns.contains("attributedbody") ? "attributedBody" : "NULL"
+        let fields = ["guid", "text", "date", "is_from_me", "attributedBody"].map { columns.column($0) }.joined(separator: ", ")
         // Bounded primary-key lookups read text only for the selected imported records.
         // The query contains numeric row IDs; the user's word never enters SQL.
         for start in stride(from: 0, to: rows.count, by: 500) {
             try Task.checkCancellation()
             let ids = rows[start..<min(start + 500, rows.count)].map(String.init).joined(separator: ",")
-            try db.query("SELECT ROWID, \(guid), \(text), date, is_from_me, \(body) FROM message WHERE ROWID IN (\(ids))") { row in
+            try db.query("SELECT ROWID, \(fields) FROM message WHERE ROWID IN (\(ids))") { row in
                 try Task.checkCancellation()
                 guard let message = byRow[row.integer(0)] else { return }
                 let id = row.nonemptyString(1)?.lowercased() ?? "row:\(row.integer(0))"
                 // A database can change after import. Do not search a replacement row.
-                let rawDate = row.integer(3)
-                let seconds = rawDate >= 1_000_000_000_000 ? Double(rawDate) / 1_000_000_000 : Double(rawDate)
-                guard message.id == id, message.date == Date(timeIntervalSinceReferenceDate: seconds),
+                guard message.id == id, message.date == Date(messagesTimestamp: row.integer(3)),
                       message.isFromMe == (row.integer(4) != 0),
                       let text = AttributedBody.text(plain: row.string(2), body: row.blob(5)) else { return }
                 try result.include(text, fromMe: message.isFromMe, counter: counter)
