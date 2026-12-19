@@ -19,7 +19,7 @@ struct AppPolishTests {
 
     @Test("Cancelling an import preserves the current data and rejects a late result after a new import")
     func cancelledImportCannotReplaceNewData() async throws {
-        let suite = "dev.recount.polish.\(UUID().uuidString)"
+        let suite = "com.colinkim.Recount.polish.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let original = fixture
@@ -60,7 +60,7 @@ struct AppPolishTests {
 
     @Test("A failed import keeps the data on screen and reports why")
     func failedImportKeepsData() async throws {
-        let suite = "dev.recount.polish.\(UUID().uuidString)"
+        let suite = "com.colinkim.Recount.polish.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let original = fixture
@@ -78,7 +78,7 @@ struct AppPolishTests {
 
     @Test("Group labels survive reimport and clear back to explicit or current participant names")
     func groupLabelsPreserveOriginalTitles() async throws {
-        let suite = "dev.recount.polish.\(UUID().uuidString)"
+        let suite = "com.colinkim.Recount.polish.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let original = fixture
@@ -114,11 +114,13 @@ struct AppPolishTests {
     func importNotesAreWorded() {
         #expect(ImportNote.invalidDates(3).text == "Skipped 3 records with no valid date.")
         #expect(ImportNote.duplicateMessages(1).text == "Counted 1 repeated message once.")
+        #expect(ImportNote.multipleConversations(1).text == "1 message appears in multiple conversations. Each message counts once.")
+        #expect(ImportNote.multipleConversations(2).text == "2 messages appear in multiple conversations. Each message counts once.")
     }
 
     @Test("Granting Contacts in Settings refreshes names when returning to the app")
     func newlyAuthorizedContactsRefresh() async throws {
-        let suite = "dev.recount.polish.\(UUID().uuidString)"
+        let suite = "com.colinkim.Recount.polish.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let access = ContactAccessSwitch()

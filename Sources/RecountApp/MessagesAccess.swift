@@ -5,7 +5,7 @@ import SwiftUI
 /// What opening the Messages database for reading told us.
 enum MessagesAccess: Equatable, Sendable {
     case granted
-    /// macOS refused the read, so Recount lacks Full Disk Access.
+    /// Recount couldn't read the database and its SQLite companion files.
     case denied
     /// No file at the path, so this Mac has no Messages history.
     case missing
@@ -14,15 +14,43 @@ enum MessagesAccess: Equatable, Sendable {
 extension URL {
     static let messagesDatabase = FileManager.default.homeDirectoryForCurrentUser
         .appending(path: "Library/Messages/chat.db")
-    static let fullDiskAccessSettings =
-        URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!
 }
 
-/// Everything onboarding asks of macOS to get Full Disk Access. The stored properties are the seams tests replace.
+/// Starting in 27.3, Files & Folders lets the user grant access to just Messages.
+/// The old AllFiles link now stops at Privacy & Security.
+enum MessagesAccessSettings: Sendable {
+    case messagesFolder, fullDiskAccess
+
+    static var current: Self {
+        if #available(macOS 27.3, *) { return .messagesFolder }
+        return .fullDiskAccess
+    }
+
+    var settingsURL: URL {
+        let pane = self == .messagesFolder ? "Privacy_FilesAndFolders" : "Privacy_AllFiles"
+        return URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)")!
+    }
+}
+
+/// The same database read decides whether to import, regardless of how access was granted.
 @MainActor
-struct FullDiskAccess {
+struct MessagesAccessController {
+    var settings = MessagesAccessSettings.current
     var databaseURL = URL.messagesDatabase
     var appURL = Bundle.main.bundleURL
+    var chooseFolder: @MainActor (URL) async -> URL? = { folder in
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = false
+        panel.directoryURL = folder
+        panel.message = "Click Allow Access to let Recount read your Messages folder. You don’t need to select any files."
+        panel.prompt = "Allow Access"
+        if let window = NSApp.mainWindow ?? NSApp.windows.first(where: \.canBecomeMain) {
+            return await panel.beginSheetModal(for: window) == .OK ? panel.url : nil
+        }
+        return await panel.begin() == .OK ? panel.url : nil
+    }
     var open: (URL) -> Void = { NSWorkspace.shared.open($0) }
     var launchNewInstance: (URL) -> Void = { appURL in
         let configuration = NSWorkspace.OpenConfiguration()
@@ -62,7 +90,7 @@ struct FullDiskAccess {
         return result == SQLITE_ROW || result == SQLITE_DONE
     }
 
-    func openSettings() { open(.fullDiskAccessSettings) }
+    func openSettings() { open(settings.settingsURL) }
 
     /// A permission granted while Recount runs can need a fresh process before it applies.
     func relaunch() { launchNewInstance(appURL) }
@@ -86,7 +114,7 @@ struct FullDiskAccess {
 
 /// The app icon as something to pick up. It drags the real app bundle.
 struct DraggableAppIcon: View {
-    let access: FullDiskAccess
+    let access: MessagesAccessController
     let size: CGFloat
     @State private var isHovering = false
 
@@ -106,11 +134,11 @@ struct DraggableAppIcon: View {
 
 /// The floating helper that stays above System Settings while it covers Recount's window.
 @MainActor
-final class FullDiskAccessHelper {
+final class MessagesAccessHelper {
     private var panel: NSPanel?
     private var followedFrame: CGRect?
 
-    func show(access: FullDiskAccess) {
+    func show(access: MessagesAccessController) {
         guard panel == nil else { return }
         let content = FirstMouseHostingView(rootView: HelperContent(access: access) { [weak self] in self?.close() })
         let panel = NSPanel(contentRect: CGRect(origin: .zero, size: content.fittingSize),
@@ -156,14 +184,13 @@ final class FullDiskAccessHelper {
 
 enum HelperPlacement {
     /// Beside the System Settings window, right side first because that is where its list sits.
-    /// Bottom center of the screen when the window is unknown or leaves no room on either side.
+    /// Overlap the sidebar instead of covering the Add button on a narrow screen.
     static func origin(for size: CGSize, beside settings: CGRect?, in visible: CGRect) -> CGPoint {
-        let bottomCenter = CGPoint(x: visible.midX - size.width / 2, y: visible.minY + 48)
-        guard let settings else { return bottomCenter }
+        guard let settings else { return CGPoint(x: visible.midX - size.width / 2, y: visible.minY + 48) }
         let y = min(max(settings.midY - size.height / 2, visible.minY), visible.maxY - size.height)
         if settings.maxX + size.width <= visible.maxX { return CGPoint(x: settings.maxX, y: y) }
         if settings.minX - size.width >= visible.minX { return CGPoint(x: settings.minX - size.width, y: y) }
-        return bottomCenter
+        return CGPoint(x: visible.minX, y: visible.maxY - size.height)
     }
 }
 
@@ -188,15 +215,25 @@ enum SystemSettings {
 }
 
 private struct HelperContent: View {
-    let access: FullDiskAccess
+    let access: MessagesAccessController
     let close: () -> Void
 
     var body: some View {
-        HStack(spacing: 14) {
-            DraggableAppIcon(access: access, size: 72)
-            Text("Drag Recount into the list, then turn it on.")
-                .font(.headline)
-                .fixedSize()
+        HStack(alignment: .top, spacing: 12) {
+            switch access.settings {
+            case .messagesFolder:
+                FolderInstructions(access: access)
+                    .frame(width: 260, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(6)
+            case .fullDiskAccess:
+                HStack(spacing: 14) {
+                    DraggableAppIcon(access: access, size: 72)
+                    Text("Drag Recount into the list, then turn it on.")
+                        .font(.headline)
+                        .fixedSize()
+                }
+            }
             Button("Close", systemImage: "xmark", action: close)
                 .labelStyle(.iconOnly)
                 .buttonStyle(.glass)
@@ -215,7 +252,51 @@ private struct HelperContent: View {
     private static let shadowRoom: CGFloat = 20
 }
 
-/// Lets a drag start on the first click, while System Settings is still the active app.
+/// Accepts a click or drag while System Settings is still the active app.
 private final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
+/// Both Settings pickers support Go to Folder, even for a build outside Applications.
+private struct FolderInstructions: View {
+    let access: MessagesAccessController
+    @State private var copied: URL?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label("Files & Folders", systemImage: "folder.fill")
+                .font(.headline)
+                .foregroundStyle(.tint)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Click ⓘ next to Recount. If Recount isn’t listed, click + to add it.")
+                copyButton("Copy App Path", url: access.appURL)
+            }
+            Divider()
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Under **Access to Protected Folders**, turn on Messages. If it’s missing, click +, choose **~/Library/Messages** and click Continue.")
+                copyButton("Copy Folder Path", url: access.databaseURL.deletingLastPathComponent())
+            }
+            Text("In either picker, press ⇧⌘G, paste the path and press Return.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func copyButton(_ title: String, url: URL) -> some View {
+        Button {
+            let board = NSPasteboard.general
+            board.clearContents()
+            copied = board.setString(url.path, forType: .string) ? url : nil
+        } label: {
+            Label(copied == url ? "Copied" : title, systemImage: copied == url ? "checkmark" : "doc.on.doc")
+        }
+        .buttonStyle(.glass)
+        .controlSize(.small)
+        .help(url.path)
+        .task(id: copied) {
+            guard copied == url else { return }
+            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            copied = nil
+        }
+    }
 }

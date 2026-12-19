@@ -51,7 +51,7 @@ struct CombinedPeopleTests {
     }
 
     private func makeDefaults() -> (UserDefaults, String) {
-        let suite = "dev.recount.combined-tests.\(UUID().uuidString)"
+        let suite = "com.colinkim.Recount.combined-tests.\(UUID().uuidString)"
         return (UserDefaults(suiteName: suite)!, suite)
     }
 

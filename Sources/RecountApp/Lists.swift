@@ -52,7 +52,7 @@ struct PeopleList: View {
         .overlay {
             if rows.isEmpty {
                 if store.isCalculating { ProgressView() }
-                else { ContentUnavailableView("No People", systemImage: "person", description: Text("No direct messages in this period.")) }
+                else { ContentUnavailableView("No direct messages", systemImage: "person", description: Text("Try a different date range.")) }
             }
         }
         .navigationTitle("People")
@@ -110,7 +110,7 @@ struct GroupsList: View {
         .overlay {
             if rows.isEmpty {
                 if store.isCalculating { ProgressView() }
-                else { ContentUnavailableView("No Groups", systemImage: "person.2", description: Text("No group messages in this period.")) }
+                else { ContentUnavailableView("No group messages", systemImage: "person.2", description: Text("Try a different date range.")) }
             }
         }
         .navigationTitle("Groups")

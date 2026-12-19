@@ -13,8 +13,8 @@ struct OnboardingView: View {
                 Color.clear
             case .welcome:
                 welcome.transition(.blurReplace)
-            case .fullDiskAccess(let settingsOpened):
-                fullDiskAccess(settingsOpened: settingsOpened).transition(.blurReplace)
+            case .messagesAccess(let step):
+                messagesAccess(step).transition(.blurReplace)
             case .missingDatabase:
                 missingDatabase.transition(.blurReplace)
             case .accessGranted:
@@ -52,29 +52,74 @@ struct OnboardingView: View {
         OnboardingPage(title: "Welcome to Recount") {
             model.access.icon(size: 128)
         } message: {
-            Text("Who you text most, when, and how it changes over time.")
+            Text("See who you text most and how your conversations change over time.")
         } actions: {
             ActionButton(title: "Get Started", isPrimary: true, action: model.checkAccess)
             ActionButton(title: "Try with Sample Data", action: model.loadSample)
         } footnote: {
-            Label("Recount reads your Messages database on this Mac. Nothing leaves it.", systemImage: "lock.fill")
+            Label("Your messages stay on your Mac.", systemImage: "lock.fill")
         }
     }
 
-    private func fullDiskAccess(settingsOpened: Bool) -> some View {
-        OnboardingPage(title: "Allow Full Disk Access") {
-            DragIllustration(access: model.access)
+    @ViewBuilder private func messagesAccess(_ step: MessagesAccessStep) -> some View {
+        if step == .chooseFolder || step == .wrongFolder {
+            OnboardingPage(title: "Allow access to Messages") {
+                messagesFolderIcon
+            } message: {
+                Text("The **Messages** folder will already be open in the next window. Just click **Allow Access**.")
+            } actions: {
+                ActionButton(title: "Continue…", isPrimary: true) {
+                    Task { await model.chooseFolder() }
+                }
+            } footnote: {
+                if step == .wrongFolder {
+                    Text("That’s a different folder. Click Continue to reopen ~/Library/Messages.")
+                        .foregroundStyle(.orange)
+                } else {
+                    Label("Each time you open Recount, it reads your message history on this Mac. It never changes your messages.", systemImage: "lock.fill")
+                }
+            }
+        } else {
+            settingsGuide(settingsOpened: step == .waiting)
+        }
+    }
+
+    private var messagesFolderIcon: some View {
+        HeroSymbol(name: "folder.fill")
+            .foregroundStyle(.tint)
+            .overlay {
+                Image(systemName: "message.fill")
+                    .font(.system(size: 30))
+                    .foregroundStyle(.white)
+                    .offset(y: 5)
+                    .accessibilityHidden(true)
+            }
+    }
+
+    private func settingsGuide(settingsOpened: Bool) -> some View {
+        let folder = model.access.settings == .messagesFolder
+        return OnboardingPage(title: folder ? "Check folder access" : "Allow Full Disk Access") {
+            if folder {
+                messagesFolderIcon
+            } else {
+                DragIllustration(access: model.access)
+            }
         } message: {
-            FullDiskAccessSteps(settingsOpened: settingsOpened)
+            if folder {
+                Text("Recount still can’t read your history. In Files & Folders, add the Messages folder to Recount’s protected folders.")
+            } else {
+                FullDiskAccessSteps(settingsOpened: settingsOpened)
+            }
         } actions: {
-            ActionButton(title: "Open System Settings", isPrimary: true, action: model.openSettings)
+            ActionButton(title: folder ? "Open Files & Folders" : "Open System Settings",
+                         isPrimary: true, action: model.openSettings)
             if settingsOpened {
                 ActionButton(title: "Reopen Recount", action: model.access.relaunch)
             }
         } footnote: {
             if settingsOpened {
                 Label {
-                    Text("Waiting for access. If it’s already on, reopen Recount.")
+                    Text("Waiting for access. If you’ve already allowed it, reopen Recount.")
                 } icon: {
                     ProgressView().controlSize(.small)
                 }
@@ -99,7 +144,7 @@ struct OnboardingView: View {
         OnboardingPage(title: "Show names and photos?") {
             HeroSymbol(name: "person.crop.circle").foregroundStyle(.tint)
         } message: {
-            Text("Recount can match phone numbers to people in Contacts. They stay on this Mac.")
+            Text("Use Contacts to show names and photos instead of phone numbers and email addresses.")
         } actions: {
             Group {
                 ActionButton(title: "Use Contacts", isPrimary: true) { Task { await model.answerContacts(use: true) } }
@@ -244,7 +289,7 @@ private struct FullDiskAccessSteps: View {
 
 /// Shows the one move the step asks for: the real, draggable icon going into the Full Disk Access list.
 private struct DragIllustration: View {
-    let access: FullDiskAccess
+    let access: MessagesAccessController
 
     var body: some View {
         HStack(spacing: 16) {

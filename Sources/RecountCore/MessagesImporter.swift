@@ -317,7 +317,7 @@ public struct MessagesImporter: Sendable {
 public enum MessagesImportError: Error, Sendable {
     /// The URL is not a file on this Mac.
     case notLocalFile
-    /// SQLite could not open the file, usually for lack of Full Disk Access.
+    /// SQLite could not open the file, for example if access to its folder was denied.
     case cannotOpen
     /// The file is not a Messages database.
     case unsupportedSchema

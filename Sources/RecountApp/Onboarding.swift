@@ -2,11 +2,15 @@ import Contacts
 import Foundation
 import Observation
 
+enum MessagesAccessStep: Equatable, Sendable {
+    case chooseFolder, wrongFolder, settings, waiting
+}
+
 enum OnboardingStep: Equatable, Sendable {
     /// The first access check has not come back yet.
     case launching
     case welcome
-    case fullDiskAccess(settingsOpened: Bool)
+    case messagesAccess(MessagesAccessStep)
     case missingDatabase
     /// The short success moment after access appears.
     case accessGranted
@@ -19,12 +23,14 @@ enum OnboardingStep: Equatable, Sendable {
 enum OnboardingEvent: Equatable, Sendable {
     /// The result of opening the Messages database.
     case access(MessagesAccess)
+    case wrongFolder
+    case folderDenied
     case settingsOpened
     case back
     case celebrationEnded
     case contactsAnswered
-    /// Sample data or a database file the user chose started loading.
-    case loadStarted
+    /// Sample data, a database file, or Messages started loading.
+    case loadStarted(DataSource)
     case loadFinished(succeeded: Bool)
     case dataCleared
 }
@@ -54,7 +60,7 @@ struct OnboardingFlow: Equatable, Sendable {
     @discardableResult
     mutating func send(_ event: OnboardingEvent) -> Effect? {
         switch (step, event) {
-        case (.fullDiskAccess, .access(.granted)):
+        case (.messagesAccess, .access(.granted)):
             step = .accessGranted
             isLoading = true
             return .importMessages
@@ -65,11 +71,16 @@ struct OnboardingFlow: Equatable, Sendable {
         case (.launching, .access(.denied)):
             step = .welcome
         case (.welcome, .access(.denied)), (.finished, .access(.denied)):
-            step = .fullDiskAccess(settingsOpened: false)
-        case (.launching, .access(.missing)), (.welcome, .access(.missing)), (.finished, .access(.missing)):
+            step = .messagesAccess(.chooseFolder)
+        case (.messagesAccess, .folderDenied):
+            step = .messagesAccess(.settings)
+        case (.messagesAccess, .wrongFolder):
+            step = .messagesAccess(.wrongFolder)
+        case (.launching, .access(.missing)), (.welcome, .access(.missing)), (.finished, .access(.missing)),
+             (.messagesAccess, .access(.missing)):
             step = .missingDatabase
-        case (.fullDiskAccess, .settingsOpened):
-            step = .fullDiskAccess(settingsOpened: true)
+        case (.messagesAccess, .settingsOpened):
+            step = .messagesAccess(.waiting)
         case (_, .back) where exit != nil:
             step = home
         case (.accessGranted, .celebrationEnded):
@@ -77,9 +88,10 @@ struct OnboardingFlow: Equatable, Sendable {
         case (.contacts, .contactsAnswered):
             asksContacts = false
             step = afterAccess
-        case (_, .loadStarted):
+        case (_, .loadStarted(let source)):
             isLoading = true
-            step = .importing
+            // Real messages bring the Contacts question first while it is due. Sample people aren't in Contacts.
+            step = source == .sample ? .importing : afterAccess
         case (_, .loadFinished(succeeded: true)):
             isLoading = false
             hasData = true
@@ -101,7 +113,7 @@ struct OnboardingFlow: Equatable, Sendable {
     /// How the user leaves the current step. With no data behind it, the missing-database step has nowhere to go back to.
     var exit: Exit? {
         switch step {
-        case .fullDiskAccess: hasData ? .cancel : .back
+        case .messagesAccess: hasData ? .cancel : .back
         case .missingDatabase: hasData ? .cancel : nil
         default: nil
         }
@@ -120,20 +132,22 @@ final class OnboardingModel {
     private(set) var isAnsweringContacts = false
 
     let store: AppStore
-    let access: FullDiskAccess
+    let access: MessagesAccessController
     private let defaults: UserDefaults
     private let requestContacts: @Sendable () async -> Void
-    private let helper = FullDiskAccessHelper()
+    private let helper: MessagesAccessHelper?
     private var polling: Task<Void, Never>?
     /// A step forced for screenshots stays put: nothing polls or imports behind it.
     private var isPinned = false
 
     private static let contactsAnsweredKey = "onboardingContactsAnswered"
 
-    init(store: AppStore, access: FullDiskAccess = FullDiskAccess(), defaults: UserDefaults = .standard,
+    init(store: AppStore, access: MessagesAccessController = MessagesAccessController(),
+         helper: MessagesAccessHelper? = MessagesAccessHelper(), defaults: UserDefaults = .standard,
          requestContacts: @escaping @Sendable () async -> Void = { _ = try? await CNContactStore().requestAccess(for: .contacts) }) {
         self.store = store
         self.access = access
+        self.helper = helper
         self.defaults = defaults
         self.requestContacts = requestContacts
         flow = OnboardingFlow(asksContacts: store.contactAccess == .notDetermined
@@ -147,7 +161,7 @@ final class OnboardingModel {
         if let pinned = OnboardingStep.pinned(by: defaults) {
             isPinned = true
             flow = OnboardingFlow(pinnedAt: pinned)
-            if pinned == .fullDiskAccess(settingsOpened: true) { helper.show(access: access) }
+            if pinned == .messagesAccess(.waiting) { helper?.show(access: access) }
             return
         }
         #endif
@@ -156,11 +170,22 @@ final class OnboardingModel {
 
     func checkAccess() { send(.access(access.check())) }
 
+    func chooseFolder() async {
+        let folder = access.databaseURL.deletingLastPathComponent()
+        guard let selection = await access.chooseFolder(folder), case .messagesAccess = step else { return }
+        guard selection.standardizedFileURL.path == folder.standardizedFileURL.path else {
+            send(.wrongFolder)
+            return
+        }
+        let result = access.check()
+        send(result == .denied ? .folderDenied : .access(result))
+    }
+
     /// Also brings back a helper the user closed.
     func openSettings() {
         access.openSettings()
         send(.settingsOpened)
-        helper.show(access: access)
+        helper?.show(access: access)
     }
 
     func back() { send(.back) }
@@ -178,23 +203,28 @@ final class OnboardingModel {
     }
 
     func loadSample() {
-        send(.loadStarted)
+        send(.loadStarted(.sample))
         Task { await store.load(.sample) }
     }
 
     func openDatabase(_ url: URL) async {
-        send(.loadStarted)
-        send(.loadFinished(succeeded: await store.load(.database(url))))
+        await load(.database(url))
     }
 
-    /// The app's route to Messages on this Mac. Without access it leads into the Full Disk Access step.
+    /// The app's route to Messages on this Mac. Without access it leads into the access step.
     func importMessages() async {
         let result = access.check()
         if result == .granted {
-            await store.load(.database(.messagesDatabase))
+            await load(.database(access.databaseURL))
         } else {
             send(.access(result))
         }
+    }
+
+    /// Inside the app the current data stays on screen while real messages load, unless the Contacts question is due.
+    private func load(_ source: DataSource) async {
+        if step != .finished || flow.asksContacts { send(.loadStarted(source)) }
+        send(.loadFinished(succeeded: await store.load(source)))
     }
 
     /// The store gained or lost its dataset, whoever caused it.
@@ -207,17 +237,17 @@ final class OnboardingModel {
         let effect = flow.send(event)
         if step != previous { stepChanged() }
         if effect == .importMessages {
-            Task { send(.loadFinished(succeeded: await store.load(.database(.messagesDatabase)))) }
+            Task { send(.loadFinished(succeeded: await store.load(.database(access.databaseURL)))) }
         }
     }
 
     private func stepChanged() {
-        if case .fullDiskAccess = step {
+        if step == .messagesAccess(.waiting) {
             startPolling()
         } else {
             polling?.cancel()
             polling = nil
-            helper.close()
+            helper?.close()
         }
         if step == .accessGranted {
             access.bringToFront()
@@ -230,11 +260,11 @@ final class OnboardingModel {
 
     private func startPolling() {
         guard polling == nil, !isPinned else { return }
-        polling = Task {
+        polling = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
-                guard !Task.isCancelled else { return }
-                helper.follow()
+                guard let self, !Task.isCancelled else { return }
+                helper?.follow()
                 checkAccess()
             }
         }
@@ -247,8 +277,9 @@ extension OnboardingStep {
     static func pinned(by defaults: UserDefaults) -> OnboardingStep? {
         switch defaults.string(forKey: "RecountOnboardingStep") {
         case "welcome": .welcome
-        case "fullDiskAccess": .fullDiskAccess(settingsOpened: false)
-        case "fullDiskAccessHelper": .fullDiskAccess(settingsOpened: true)
+        case "messagesAccess": .messagesAccess(.chooseFolder)
+        case "messagesAccessSettings": .messagesAccess(.settings)
+        case "messagesAccessHelper": .messagesAccess(.waiting)
         case "missingDatabase": .missingDatabase
         case "accessGranted": .accessGranted
         case "contacts": .contacts

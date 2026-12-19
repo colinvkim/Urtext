@@ -12,7 +12,9 @@ struct OverviewPage: View {
                         StatView(title: "Active days", value: report.activeDays.formatted(),
                                  detail: "of \(report.periodDays.formatted()) days"),
                         StatView(title: "Per active day", value: report.perActiveDay, detail: "messages on average"),
-                        StatView(title: "You start", value: report.dynamics.startShare, detail: "of conversations")
+                        StatView(title: "Conversations you started", value: report.dynamics.startShare,
+                                 detail: report.dynamics.sessions > 0
+                                    ? "\(report.dynamics.startedByMe.formatted()) of \(report.dynamics.sessions.formatted())" : nil)
                     ])
                     ActivityChart(report: report, calendar: store.calendar)
                     Highlights(store: store, report: report)
@@ -237,7 +239,7 @@ private struct DriftedSection: View {
                         .font(.callout).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Text("Used to be \(drifted.earlierMonthlyAverage.formatted(.number.precision(.fractionLength(0)))) a month")
+                Text("Previously \(drifted.earlierMonthlyAverage.formatted(.number.precision(.fractionLength(0)))) messages per month")
                     .monospacedDigit().foregroundStyle(.secondary)
             }
             .padding(.vertical, 4)

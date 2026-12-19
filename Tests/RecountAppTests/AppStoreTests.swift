@@ -9,7 +9,7 @@ struct AppStoreTests {
     private let database = DataSource.database(URL(fileURLWithPath: "/tmp/recount-store.db"))
 
     private func makeStore() -> (AppStore, UserDefaults, String) {
-        let suite = "dev.recount.tests.\(UUID().uuidString)"
+        let suite = "com.colinkim.Recount.tests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         let store = AppStore(defaults: defaults, contactAccess: { .denied }, messageLoader: { _, _ in .empty })
         return (store, defaults, suite)

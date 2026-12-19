@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-import RecountCore
+@testable import RecountCore
 @testable import RecountApp
 
 @Suite("Insights presentation")
@@ -26,6 +26,20 @@ struct InsightsPresentationTests {
         let sentence = highlight.sentence(calendar: Calendar(identifier: .gregorian), locale: locale) { id in
             id == "a" ? "Alex" : "Someone else"
         }
-        #expect(sentence == "You texted Alex most, 1 message in all.")
+        #expect(sentence == "Your busiest direct chat was with Alex (1 message).")
+    }
+
+    @Test("Streak and fastest reply highlights keep their conversational wording")
+    func conversationalHighlights() throws {
+        let start = try #require(ISO8601DateFormatter().date(from: "2026-06-03T12:00:00Z"))
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(secondsFromGMT: 0))
+        let streak = StatisticsHighlight.longestStreak(personID: "a", streak: DayStreak(start: start, days: 14))
+        #expect(streak.sentence(calendar: calendar, locale: locale, name: { _ in "Alex" })
+                == "You and Alex talked 14 days in a row, starting June 3.")
+        let replies = ReplyTime(median: 240, samples: 20)
+        let fastest = StatisticsHighlight.quickestReplier(personID: "a", replies: replies)
+        #expect(fastest.sentence(calendar: calendar, locale: locale, name: { _ in "Alex" })
+                == "Alex replies fastest, usually within \(replies.text).")
     }
 }

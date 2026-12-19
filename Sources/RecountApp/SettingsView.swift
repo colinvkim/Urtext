@@ -93,7 +93,7 @@ private struct GeneralSettings: View {
         switch (store.contactAccess, store.contactsLookup) {
         case (.authorized, .matched(let names, let addresses)):
             return "Matched \(names.formatted()) of \(plural(addresses, "address", "addresses"))."
-        case (.authorized, .failed): return "Contacts didn’t answer. Try again."
+        case (.authorized, .failed): return "Couldn’t load your contacts. Try again."
         case (.denied, _): return "Turn on Recount under Contacts in Privacy & Security."
         case (.restricted, _): return "This Mac doesn’t allow access to Contacts."
         default: return "Recount matches phone numbers and email addresses to your contacts. Names stay on this Mac."
@@ -145,19 +145,19 @@ private struct NumbersSettings: View {
     var body: some View {
         Form {
             Section {
-                definition("Messages", "Each message you sent or received counts once, attachments included. Reactions, edits, and group events don’t count.")
-                definition("People and groups", "People covers direct messages. Group messages count only under Groups. Hiding a person hides your direct messages with them.")
-                definition("Several addresses", "Phone numbers and email addresses on one contact card count as one person. Show Addresses Separately on their page counts each on its own.")
-                definition("Active days", "Days with at least one message.")
-                definition("Conversations", "A conversation starts after six hours of quiet. Whoever writes first started it.")
-                definition("Reply time", "The typical wait before one side answers the other, in direct messages only.")
+                definition("Messages", "Each message you send or receive counts once, even if it contains only an attachment. Reactions, edits, and group events don’t add to the total.")
+                definition("People and groups", "The People tab includes only direct messages. The Groups tab shows group chats. Hiding a person excludes your direct messages with them from statistics.")
+                definition("Multiple addresses", "Recount groups phone numbers and email addresses on the same contact card. To count them individually, choose Show Addresses Separately on that person’s page.")
+                definition("Active days and streaks", "A day counts as active if anyone in the chat sent a message. A streak is a run of consecutive active days, even if only one person wrote.")
+                definition("Conversations", "After six hours without a message, the next message starts a new conversation.")
+                definition("Reply time", "Recount shows the median time between a direct message and its reply. If someone sends several messages in a row, the clock starts with the first one. Only people with at least \(StatisticsHighlight.quickestReplierMinimumReplies) replies qualify for the fastest reply highlight.")
                 definition("Comparisons", "Each period is compared with the one before it. This Year is compared with the same dates last year.")
                 definition("Emoji", "Every emoji in message text counts, repeats included. Reactions don’t count.")
-                definition("Reactions", "Tapbacks, emoji reactions, and stickers count while they stand, so a removed reaction never counts. In the Overview, reactions in groups count too.")
-                definition("All-time history", "Each person’s page ends with your whole history together, whatever period is selected. A year appears when each of you replied at least \(YearTrend.minimumReplies) times.")
-                definition("Drifted apart", "People with at least \(DriftedPerson.minimumEarlierMessages) direct messages in the 12 months before the last \(DriftedPerson.recentDays) days, whose last \(DriftedPerson.recentDays) days fell below a tenth of that pace. Measured at the import, whatever period is selected.")
+                definition("Reactions", "Reactions include Tapbacks, emoji, and stickers. Removed reactions don’t count. The Overview includes reactions in group chats.")
+                definition("All-time history", "Each person’s history chart covers all your direct messages with them, regardless of the selected period. The yearly table excludes years with fewer than \(YearTrend.minimumReplies) replies from either person.")
+                definition("Drifted apart", "You exchanged at least \(DriftedPerson.minimumEarlierMessages) direct messages with each person listed over \(DriftedPerson.earlierMonths) months. In the following \(DriftedPerson.recentDays) days, your daily average fell below \((1.0 / Double(DriftedPerson.paceDivisor)).formatted(.percent)) of that rate. This comparison always ends on the import date, regardless of the selected period.")
                 definition("Dates", "Days follow this Mac’s time zone, \(store.calendar.timeZone.identifier.replacingOccurrences(of: "_", with: " ")).")
-                definition("History", "Recount sees the history stored on this Mac. Messages kept only in iCloud are missing.")
+                definition("Messages on this Mac", "Recount can only read messages stored on this Mac. Messages stored only in iCloud won’t appear.")
             }
             if let notes = store.dataset?.notes, !notes.isEmpty, !store.isSample {
                 Section("Notes on this import") {
@@ -182,18 +182,18 @@ private struct PrivacySettings: View {
     var body: some View {
         Form {
             Section {
-                Text("Recount reads your Messages database on this Mac and never changes it. Nothing leaves your Mac. Imported messages stay in memory until you quit. Names you give, hidden people and groups, and settings are saved on this Mac.")
+                Text("Recount reads your message history on this Mac without changing it. Imported data stays in memory until you quit or clear it. Recount saves your custom names, hidden people and groups, and preferences on this Mac.")
             }
             Section {
                 Button("Forget All Data…", role: .destructive) { isConfirming = true }
             } footer: {
-                Text("Clears imported messages, names you gave, and hidden people and groups. Your Messages and Contacts stay as they are.")
+                Text("Clearing data leaves macOS permissions and your previous answer about Contacts unchanged.")
             }
         }
         .confirmationDialog("Forget all data?", isPresented: $isConfirming) {
             Button("Forget All Data", role: .destructive, action: store.forgetData)
         } message: {
-            Text("Your Messages and Contacts stay as they are.")
+            Text("This clears imported statistics, custom names, and the list of hidden people and groups. Your original messages and contacts are unaffected. If Recount still has access, it will import your messages again the next time you open it.")
         }
     }
 }

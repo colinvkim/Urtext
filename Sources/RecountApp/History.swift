@@ -4,8 +4,6 @@ import SwiftUI
 /// Every direct message with a person since the first, whatever period is selected.
 struct PersonHistorySection: View {
     let history: PersonHistory
-    /// The person's first name.
-    let them: String
     let calendar: Calendar
 
     var body: some View {
@@ -26,9 +24,9 @@ struct PersonHistorySection: View {
         Grid(alignment: .leading, horizontalSpacing: 28, verticalSpacing: 10) {
             GridRow {
                 Text("Year")
-                Text("You started")
-                Text("You reply in")
-                Text("\(them) replies in")
+                Text("Conversations you started")
+                Text("Your median reply time")
+                Text("Their median reply time")
             }
             .font(.subheadline).foregroundStyle(.secondary)
             ForEach(history.years) { year in
@@ -55,7 +53,7 @@ struct PersonHistorySection: View {
         let leftOut = active.subtracting(shown).sorted()
         guard !leftOut.isEmpty else { return nil }
         let names = leftOut.map(String.init).formatted(.list(type: .and))
-        return "\(names) \(leftOut.count == 1 ? "isn’t" : "aren’t") shown. A year needs \(YearTrend.minimumReplies) replies from each of you."
+        return "\(names) \(leftOut.count == 1 ? "is" : "are") missing from the table because at least one of you replied fewer than \(YearTrend.minimumReplies) times."
     }
 
     private func monthName(_ date: Date) -> String {

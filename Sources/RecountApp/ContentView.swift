@@ -30,10 +30,10 @@ struct ContentView: View {
                     }
                     .id(store.section)
                 }
-                .focusedSceneValue(\.find) {
+                .focusedSceneValue(\.find, FindAction {
                     columnVisibility = .all
                     isSearchFocused = true
-                }
+                })
             } else {
                 OnboardingView(model: onboarding)
             }
@@ -46,7 +46,7 @@ struct ContentView: View {
         }
         .fileImporter(isPresented: $store.isChoosingDatabase, allowedContentTypes: [.data]) { result in
             guard case .success(let url) = result else { return }
-            Task { await store.load(.database(url)) }
+            Task { await onboarding.openDatabase(url) }
         }
         .environment(\.calendar, store.calendar)
         .environment(\.timeZone, store.calendar.timeZone)
@@ -93,9 +93,18 @@ struct ContentView: View {
     }
 }
 
+/// Shows the sidebar and focuses its search field.
+struct FindAction: Equatable {
+    let action: () -> Void
+
+    func callAsFunction() { action() }
+
+    /// Every action a window publishes does the same thing, so a new one never needs to update the Find command.
+    static func == (lhs: Self, rhs: Self) -> Bool { true }
+}
+
 extension FocusedValues {
-    /// Shows the sidebar and focuses its search field.
-    @Entry var find: (() -> Void)?
+    @Entry var find: FindAction?
 }
 
 extension AppSection {

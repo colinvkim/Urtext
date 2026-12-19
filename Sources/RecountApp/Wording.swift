@@ -70,16 +70,16 @@ extension ImportNote {
         switch self {
         case .missingEventMetadata: "This older database doesn’t mark reactions, so some may count as messages."
         case .missingMessageIdentifiers: "This database has no message IDs, so repeated rows can’t be merged."
-        case .orphanedRecords(let count): "Skipped \(plural(count, "record")) that belong to no conversation."
-        case .multipleConversations(let count): "\(plural(count, "message")) appear in more than one conversation. Each counts once."
+        case .orphanedRecords(let count): "Skipped \(plural(count, "record")) with no associated conversation."
+        case .multipleConversations(let count): "\(plural(count, "message")) \(count == 1 ? "appears" : "appear") in multiple conversations. Each message counts once."
         case .invalidDates(let count): "Skipped \(plural(count, "record")) with no valid date."
-        case .unsentMessages(let count): "Skipped \(plural(count, "message")) that were never sent."
+        case .unsentMessages(let count): "Skipped \(plural(count, "unsent message"))."
         case .duplicateMessages(let count): "Counted \(plural(count, "repeated message")) once."
-        case .unknownSenders(let count): "\(plural(count, "sender")) have no phone number or email address."
-        case .uncertainConversations(let count): "\(plural(count, "conversation")) have unclear participants."
-        case .unrecognizedEvents(let count): "Counted \(plural(count, "unrecognized record")) as events, not messages."
-        case .editedMessages(let count): "\(plural(count, "edited message")) count once, on the day they were sent."
-        case .messagesWithoutText(let count): "\(plural(count, "message")) have no text, so their emoji aren’t counted."
+        case .unknownSenders(let count): "No phone number or email address was available for \(plural(count, "sender"))."
+        case .uncertainConversations(let count): "Recount couldn’t identify all participants in \(plural(count, "conversation"))."
+        case .unrecognizedEvents(let count): "Treated \(plural(count, "unrecognized record")) as \(count == 1 ? "an event" : "events")."
+        case .editedMessages(let count): "Counted \(plural(count, "edited message")) once using the original send date."
+        case .messagesWithoutText(let count): "Skipped \(plural(count, "message")) with no readable text when counting emoji."
         }
     }
 }
@@ -88,7 +88,7 @@ extension MessagesImportError {
     var message: String {
         switch self {
         case .notLocalFile: "Choose a database file on this Mac."
-        case .cannotOpen: "Recount can’t open this database. Check Full Disk Access in System Settings, then reopen Recount."
+        case .cannotOpen: "Recount can’t open this database. Choose Import Messages to check folder access, or open a readable database copy."
         case .unsupportedSchema: "This file isn’t a Messages database."
         case .busy: "Messages is updating its database. Try again in a moment."
         case .unreadable: "This database couldn’t be read. It may be damaged."
@@ -155,7 +155,7 @@ extension StatisticsHighlight {
             let day = DateLabels.day(date, calendar: calendar, includeYear: true, locale: locale)
             return "\(day) \(isTie ? "tied for" : "was") your busiest day, with \(plural(messages, "message"))."
         case .topPerson(let id, let messages):
-            return "You texted \(name(id)) most, \(plural(messages, "message")) in all."
+            return "Your busiest direct chat was with \(name(id)) (\(plural(messages, "message")))."
         case .topGroup(let id, let messages):
             return "\(name(id)) was your busiest group, with \(plural(messages, "message"))."
         case .longestStreak(let id, let streak):

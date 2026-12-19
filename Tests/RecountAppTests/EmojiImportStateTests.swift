@@ -8,7 +8,7 @@ import RecountCore
 struct EmojiImportStateTests {
     @Test("Emoji counting is on by default, persists, reloads the database when changed, and resets on Forget")
     func countsEmojiPersistsAndReloads() async throws {
-        let suite = "dev.recount.emoji-state.\(UUID().uuidString)"
+        let suite = "com.colinkim.Recount.emoji-state.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let loader = EmojiImportLoader()

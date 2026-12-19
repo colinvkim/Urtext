@@ -61,6 +61,25 @@ cp "$info_plist" "$app_path/Contents/Info.plist"
 /usr/bin/xcrun actool "$recount_root/Resources/AppIcon.icon" --compile "$app_path/Contents/Resources" \
     --platform macosx --minimum-deployment-target 26.0 --app-icon AppIcon \
     --output-partial-info-plist "$(mktemp -d)/AppIcon.plist" >/dev/null
-/usr/bin/codesign --force --sign - --options runtime --entitlements "$recount_root/Resources/Recount.entitlements" --identifier "$bundle_identifier" "$app_path"
+# Sign as Xcode does, with the team's Apple Development certificate, so macOS can recognize Recount across builds.
+# Without that certificate in the keychain, sign ad hoc.
+signing_identity="-"
+development_team="$(build_setting DEVELOPMENT_TEAM 2>/dev/null || true)"
+if [[ -n "$development_team" ]]; then
+    while read -r _ identity_hash identity_name; do
+        identity_name="${identity_name#\"}"
+        identity_name="${identity_name%\"}"
+        if /usr/bin/security find-certificate -c "$identity_name" -p | /usr/bin/openssl x509 -noout -subject \
+            | /usr/bin/grep -q "OU *= *$development_team"; then
+            signing_identity="$identity_hash"
+            break
+        fi
+    done < <(/usr/bin/security find-identity -v -p codesigning | /usr/bin/grep '"Apple Development: ')
+fi
+[[ "$signing_identity" != "-" ]] || print -u2 "note: No Apple Development certificate for team ${development_team:-(none)}. Signing ad hoc."
+/usr/bin/codesign --force --sign "$signing_identity" --options runtime --entitlements "$recount_root/Resources/Recount.entitlements" --identifier "$bundle_identifier" "$app_path"
 /usr/bin/codesign --verify --deep --strict "$app_path"
+# As Xcode does: without a newer bundle date and a fresh registration, Finder and the Dock keep the last icon they cached.
+touch "$app_path"
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$app_path"
 print "Built $app_path"

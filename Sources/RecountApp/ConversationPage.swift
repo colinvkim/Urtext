@@ -47,7 +47,7 @@ struct ConversationPage: View {
                 }
                 .id("words")
                 if let history = report.history {
-                    AllTimeSection { PersonHistorySection(history: history, them: them, calendar: store.calendar).id("history") }
+                    AllTimeSection { PersonHistorySection(history: history, calendar: store.calendar).id("history") }
                 }
             } else {
                 ProgressView().frame(maxWidth: .infinity, minHeight: 300)
@@ -132,10 +132,10 @@ struct ConversationPage: View {
                     StatView(title: "Your share", value: share(report.sent, of: report.total), detail: "of the messages")]
         }
         return [activeDays,
-                StatView(title: "Both wrote", value: report.bothSentDays.formatted(),
+                StatView(title: "Days you both texted", value: report.bothSentDays.formatted(),
                          detail: "of \(report.activeDays.formatted()) active days"),
-                StatView(title: "Share", value: report.directShare.map { $0.formatted(.percent.precision(.fractionLength(0))) } ?? "None",
-                         detail: "of your direct messages")]
+                StatView(title: "Share of direct messages",
+                         value: report.directShare.map { $0.formatted(.percent.precision(.fractionLength(0))) } ?? "None")]
     }
 
     private func dynamics(_ report: StatisticsReport) -> some View {
@@ -150,9 +150,9 @@ struct ConversationPage: View {
                 Grid(alignment: .topLeading, horizontalSpacing: 24, verticalSpacing: 16) {
                     if group == nil {
                         GridRow {
-                            StatView(title: "You usually reply in", value: dynamics.myReplies?.text ?? "None",
+                            StatView(title: "Your median reply time", value: dynamics.myReplies?.text ?? "No replies",
                                      detail: sampleNote(dynamics.myReplies))
-                            StatView(title: "\(them) usually replies in", value: dynamics.theirReplies?.text ?? "None",
+                            StatView(title: "Their median reply time", value: dynamics.theirReplies?.text ?? "No replies",
                                      detail: sampleNote(dynamics.theirReplies))
                         }
                     }

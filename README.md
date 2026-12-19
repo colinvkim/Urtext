@@ -11,9 +11,9 @@ Scripts/build-app.sh
 open build/Recount.app
 ```
 
-The script builds a release executable, packages it as `build/Recount.app`, and signs it ad hoc. Pass `debug` for a debug build. Use this bundle with your own data, because macOS grants Full Disk Access and Contacts to the app bundle. Keep it in one place, such as `/Applications`. A rebuilt or moved build can lose its permissions.
+The script builds a release executable and packages it as `build/Recount.app`. Pass `debug` for a debug build. It signs the app with the project's development team's Apple Development certificate, as Xcode does, so macOS can recognize Recount across builds. Without that certificate it signs ad hoc, and you may need to choose the folder and grant Contacts access again.
 
-To run from Xcode, open `Recount.xcodeproj`, choose the **Recount** scheme and **My Mac**, and run. The app name, bundle identifier, and version numbers live in `Resources/App.xcconfig`, which Xcode and the script both read.
+To run from Xcode, open `Recount.xcodeproj`, choose the **Recount** scheme and **My Mac**, and run. To sign with your own team, change **Team** under Signing & Capabilities. The scheme's Arguments tab has `--demo` and `-RecountOnboardingStep welcome`, turned off, for sample data and the welcome screen. The app name, bundle identifier, and version numbers live in `Resources/App.xcconfig`, which Xcode and the script both read. Run the tests with `swift test`, or open `Package.swift` in Xcode and press ⌘U.
 
 ```sh
 swift build
@@ -24,7 +24,11 @@ To look around without your own data, choose **Try with Sample Data** on the wel
 
 ## Using Recount
 
-On first launch, **Get Started** asks for Full Disk Access. Recount opens System Settings and floats its icon beside the window for you to drag into the list. It continues by itself once it can read the database. Then it asks once whether to use Contacts for names and photos. A Mac with no Messages history offers to open a database file instead. If you copy `chat.db` from another Mac, copy its `chat.db-wal` and `chat.db-shm` files with it.
+If Recount can’t already read your history, click **Get Started** and **Continue…**. The picker opens in `~/Library/Messages`. Click **Allow Access** without selecting anything inside. Recount needs the folder because SQLite may also read `chat.db-wal` and `chat.db-shm` beside `chat.db`.
+
+If the read still fails, Recount offers a System Settings guide. On macOS 27.3 or later, open **Privacy & Security › Files & Folders**, click ⓘ next to Recount (or add it with **+**), then enable Messages under **Access to Protected Folders**. If Messages is missing, click **+**, press ⇧⌘G, enter `~/Library/Messages`, press Return and click **Continue**. On older versions, the fallback is **Full Disk Access**. Recount continues when it can read the database.
+
+A Mac with no Messages history offers to open a database file instead. Before it shows real messages for the first time, from Messages or a database file, onboarding asks once whether to use Contacts for names and photos. Sample data skips the question until you import real messages. If you copy `chat.db` from another Mac, copy its `chat.db-wal` and `chat.db-shm` files with it.
 
 The sidebar has three sections, **Overview**, **People**, and **Groups**, on ⌘1 to ⌘3. Each keeps its own pages, and the back button or ⌘[ returns from one. Below them, **Top People** lists your five busiest people for the period. The search field at the top of the sidebar finds people and groups from any page. Press ⌘F, type a name, and press Return to open the top result. The sidebar footer names the data source and when it was read. The period menu in the toolbar sets the dates for every number. It offers This Year, Last Year, Past 12 Months, All Time, and a custom range.
 

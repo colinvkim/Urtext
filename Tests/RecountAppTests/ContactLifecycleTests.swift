@@ -21,7 +21,7 @@ struct ContactLifecycleTests {
 
     @Test("Authorized imports refresh names without requesting permission again")
     func authorizedImportsRefreshNames() async throws {
-        let suite = "dev.recount.contacts-tests.\(UUID().uuidString)"
+        let suite = "com.colinkim.Recount.contacts-tests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let firstPhoto = Data([1, 2, 3])
@@ -50,7 +50,7 @@ struct ContactLifecycleTests {
 
     @Test("Importing without Contacts authorization never starts a Contacts lookup")
     func unauthorizedImportDoesNotPrompt() async throws {
-        let suite = "dev.recount.contacts-tests.\(UUID().uuidString)"
+        let suite = "com.colinkim.Recount.contacts-tests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let photo = Data([1, 2, 3])
@@ -85,7 +85,7 @@ struct ContactLifecycleTests {
 
     @Test("Forgetting data prevents a delayed Contacts result from restoring names")
     func lateNamesAreDiscarded() async throws {
-        let suite = "dev.recount.contacts-tests.\(UUID().uuidString)"
+        let suite = "com.colinkim.Recount.contacts-tests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let gate = LookupGate()
@@ -108,7 +108,7 @@ struct ContactLifecycleTests {
 
     @Test("Photo-only matches survive local labels and clear when photos disappear or access fails")
     func photoRefreshAndFailure() async throws {
-        let suite = "dev.recount.contacts-tests.\(UUID().uuidString)"
+        let suite = "com.colinkim.Recount.contacts-tests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let firstPhoto = Data([1, 2, 3])
@@ -144,7 +144,7 @@ struct ContactLifecycleTests {
 
     @Test("Photos stay in memory and are cleared for sample data and Forget All Data")
     func photosAreIsolatedAndForgotten() async throws {
-        let suite = "dev.recount.contacts-tests.\(UUID().uuidString)"
+        let suite = "com.colinkim.Recount.contacts-tests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let photo = Data([1, 2, 3])

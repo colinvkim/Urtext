@@ -26,7 +26,7 @@ struct OnboardingFlowTests {
         #expect(flow.step == .finished)
     }
 
-    @Test("A launch without Full Disk Access shows the welcome screen and imports nothing")
+    @Test("A launch without Messages access shows the welcome screen and imports nothing")
     func launchWithoutAccess() {
         var flow = OnboardingFlow(asksContacts: false)
         #expect(flow.send(.access(.denied)) == nil)
@@ -40,15 +40,17 @@ struct OnboardingFlowTests {
         #expect(flow.step == .missingDatabase)
     }
 
-    @Test("Getting started without Full Disk Access leads through Settings to the success moment")
-    func fullDiskAccessJourney() {
+    @Test("Getting started without Messages access leads through Settings to the success moment")
+    func messagesAccessJourney() {
         var flow = flow(.access(.denied), .access(.denied))
-        #expect(flow.step == .fullDiskAccess(settingsOpened: false))
+        #expect(flow.step == .messagesAccess(.chooseFolder))
         #expect(flow.exit == .back)
+        flow.send(.folderDenied)
+        #expect(flow.step == .messagesAccess(.settings))
         flow.send(.settingsOpened)
-        #expect(flow.step == .fullDiskAccess(settingsOpened: true))
+        #expect(flow.step == .messagesAccess(.waiting))
         #expect(flow.send(.access(.denied)) == nil)
-        #expect(flow.step == .fullDiskAccess(settingsOpened: true))
+        #expect(flow.step == .messagesAccess(.waiting))
         #expect(flow.send(.access(.granted)) == .importMessages)
         #expect(flow.step == .accessGranted)
         flow.send(.celebrationEnded)
@@ -65,7 +67,7 @@ struct OnboardingFlowTests {
         #expect(flow.step == .finished)
     }
 
-    @Test("Full Disk Access goes back to the welcome screen")
+    @Test("Messages access goes back to the welcome screen")
     func backToWelcome() {
         var flow = flow(.access(.denied), .access(.denied))
         flow.send(.back)
@@ -78,7 +80,7 @@ struct OnboardingFlowTests {
         #expect(flow.exit == nil)
         flow.send(.back)
         #expect(flow.step == .missingDatabase)
-        flow.send(.loadStarted)
+        flow.send(.loadStarted(.database(.messagesDatabase)))
         #expect(flow.step == .importing)
         flow.send(.loadFinished(succeeded: true))
         #expect(flow.step == .finished)
@@ -86,7 +88,7 @@ struct OnboardingFlowTests {
 
     @Test("Sample data loads straight from the welcome screen")
     func sampleData() {
-        var flow = flow(.access(.denied), .loadStarted)
+        var flow = flow(.access(.denied), .loadStarted(.sample))
         #expect(flow.step == .importing)
         flow.send(.loadFinished(succeeded: true))
         #expect(flow.step == .finished)
@@ -122,6 +124,23 @@ struct OnboardingFlowTests {
         #expect(flow.step == .importing)
     }
 
+    @Test("A database file asks the Contacts question before it shows")
+    func contactsBeforeDatabaseFile() {
+        var flow = flow(asksContacts: true, .access(.missing), .loadStarted(.database(.messagesDatabase)))
+        #expect(flow.step == .contacts)
+        flow.send(.contactsAnswered)
+        #expect(flow.step == .importing)
+        flow.send(.loadFinished(succeeded: true))
+        #expect(flow.step == .finished)
+    }
+
+    @Test("Sample data skips the Contacts question and leaves it due")
+    func sampleSkipsContacts() {
+        let flow = flow(asksContacts: true, .access(.denied), .loadStarted(.sample), .loadFinished(succeeded: true))
+        #expect(flow.step == .finished)
+        #expect(flow.asksContacts)
+    }
+
     @Test("A failed import returns to the welcome screen", arguments: [false, true])
     func failedImport(asksContacts: Bool) {
         let flow = flow(asksContacts: asksContacts, .access(.granted), .loadFinished(succeeded: false))
@@ -134,10 +153,10 @@ struct OnboardingFlowTests {
         #expect(flow.step == .welcome)
     }
 
-    @Test("Asking for Messages from inside the app detours through Full Disk Access and returns to the app")
+    @Test("Asking for Messages from inside the app detours through Messages access and returns to the app")
     func detourFromTheApp() {
-        var flow = flow(.access(.denied), .loadStarted, .loadFinished(succeeded: true), .access(.denied))
-        #expect(flow.step == .fullDiskAccess(settingsOpened: false))
+        var flow = flow(.access(.denied), .loadStarted(.sample), .loadFinished(succeeded: true), .access(.denied))
+        #expect(flow.step == .messagesAccess(.chooseFolder))
         #expect(flow.exit == .cancel)
         flow.send(.back)
         #expect(flow.step == .finished)
@@ -152,7 +171,7 @@ struct OnboardingFlowTests {
 
     @Test("Asking for Messages from inside the app on a Mac without them can cancel back to the app")
     func missingDatabaseOverData() {
-        var flow = flow(.access(.missing), .loadStarted, .loadFinished(succeeded: true), .access(.missing))
+        var flow = flow(.access(.missing), .loadStarted(.sample), .loadFinished(succeeded: true), .access(.missing))
         #expect(flow.step == .missingDatabase)
         #expect(flow.exit == .cancel)
         flow.send(.back)
@@ -185,9 +204,9 @@ func writeMessagesDatabase(to url: URL) throws {
     try #require(sqlite3_exec(database, "CREATE TABLE message (ROWID INTEGER PRIMARY KEY)", nil, nil, nil) == SQLITE_OK)
 }
 
-@Suite("Full Disk Access")
+@Suite("Messages access")
 @MainActor
-struct FullDiskAccessTests {
+struct MessagesAccessTests {
     private func temporaryFile(permissions: Int, write: (URL) throws -> Void = writeMessagesDatabase) throws -> URL {
         let url = FileManager.default.temporaryDirectory.appending(path: "recount-access-\(UUID().uuidString).db")
         try write(url)
@@ -199,14 +218,14 @@ struct FullDiskAccessTests {
     func readableDatabase() throws {
         let url = try temporaryFile(permissions: 0o644)
         defer { try? FileManager.default.removeItem(at: url) }
-        #expect(FullDiskAccess(databaseURL: url).check() == .granted)
+        #expect(MessagesAccessController(databaseURL: url).check() == .granted)
     }
 
     @Test("A database macOS refuses to open means access is denied")
     func unreadableDatabase() throws {
         let url = try temporaryFile(permissions: 0o000)
         defer { try? FileManager.default.removeItem(at: url) }
-        #expect(FullDiskAccess(databaseURL: url).check() == .denied)
+        #expect(MessagesAccessController(databaseURL: url).check() == .denied)
     }
 
     /// macOS can allow chat.db itself while it blocks the -wal and -shm files SQLite needs.
@@ -215,34 +234,44 @@ struct FullDiskAccessTests {
         let url = try temporaryFile(permissions: 0o644) { try Data("not a database".utf8).write(to: $0) }
         defer { try? FileManager.default.removeItem(at: url) }
         #expect(FileHandle(forReadingAtPath: url.path) != nil)
-        #expect(FullDiskAccess(databaseURL: url).check() == .denied)
+        #expect(MessagesAccessController(databaseURL: url).check() == .denied)
     }
 
     @Test("No database at the path means this Mac has no Messages history")
     func missingDatabase() {
         let url = FileManager.default.temporaryDirectory.appending(path: "recount-missing-\(UUID().uuidString)/chat.db")
-        #expect(FullDiskAccess(databaseURL: url).check() == .missing)
+        #expect(MessagesAccessController(databaseURL: url).check() == .missing)
     }
 
-    @Test("Opening Settings goes straight to the Full Disk Access pane")
-    func opensFullDiskAccessPane() {
+    @Test("The Settings fallback matches the instructions for each macOS version")
+    func settingsPane() {
         var opened: [URL] = []
-        FullDiskAccess(open: { opened.append($0) }).openSettings()
-        #expect(opened.map(\.absoluteString) == ["x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"])
+        for permission in [MessagesAccessSettings.messagesFolder, .fullDiskAccess] {
+            MessagesAccessController(settings: permission, open: { opened.append($0) }).openSettings()
+        }
+        #expect(opened.map(\.absoluteString) == [
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders",
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
+        ])
+        if #available(macOS 27.3, *) {
+            #expect(MessagesAccessSettings.current == .messagesFolder)
+        } else {
+            #expect(MessagesAccessSettings.current == .fullDiskAccess)
+        }
     }
 
     @Test("Reopening launches a new instance of this app")
     func relaunchesThisApp() {
         let app = URL(fileURLWithPath: "/Applications/Recount.app")
         var launched: [URL] = []
-        FullDiskAccess(appURL: app, launchNewInstance: { launched.append($0) }).relaunch()
+        MessagesAccessController(appURL: app, launchNewInstance: { launched.append($0) }).relaunch()
         #expect(launched == [app])
     }
 
     @Test("The dragged icon carries the app bundle's file URL")
     func dragCarriesTheAppBundle() async throws {
         let app = URL(fileURLWithPath: "/Applications/Recount.app")
-        let provider = FullDiskAccess(appURL: app).dragProvider()
+        let provider = MessagesAccessController(appURL: app).dragProvider()
         #expect(provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier))
         let dropped: URL = try await withCheckedThrowingContinuation { continuation in
             _ = provider.loadObject(ofClass: URL.self) { url, error in
@@ -275,17 +304,18 @@ struct FullDiskAccessTests {
         #expect(HelperPlacement.origin(for: panel, beside: settings, in: screen).y == 0)
     }
 
-    @Test("The helper falls back to the bottom center of the screen",
-          arguments: [nil, CGRect(x: 100, y: 100, width: 1300, height: 700)] as [CGRect?])
-    func helperAtBottomCenter(settings: CGRect?) {
-        #expect(HelperPlacement.origin(for: panel, beside: settings, in: screen) == CGPoint(x: 570, y: 48))
+    @Test("The helper avoids the Add button when neither side has room")
+    func helperOnSmallScreen() {
+        let settings = CGRect(x: 100, y: 100, width: 1300, height: 700)
+        #expect(HelperPlacement.origin(for: panel, beside: settings, in: screen) == CGPoint(x: 0, y: 800))
+        #expect(HelperPlacement.origin(for: panel, beside: nil, in: screen) == CGPoint(x: 570, y: 48))
     }
 }
 
 @Suite("Onboarding model", .serialized)
 @MainActor
 final class OnboardingModelTests {
-    private let suite = "dev.recount.tests.\(UUID().uuidString)"
+    private let suite = "com.colinkim.Recount.tests.\(UUID().uuidString)"
     private let database = FileManager.default.temporaryDirectory.appending(path: "recount-model-\(UUID().uuidString).db")
     private let imports = Mutex(0)
     private let contactRequests = Mutex(0)
@@ -301,7 +331,8 @@ final class OnboardingModelTests {
         try FileManager.default.setAttributes([.posixPermissions: permissions], ofItemAtPath: database.path)
     }
 
-    private func makeModel(contacts: ContactAccessState = .denied) -> OnboardingModel {
+    private func makeModel(contacts: ContactAccessState = .denied,
+                           chooseFolder: @escaping @MainActor (URL) async -> URL? = { $0 }) -> OnboardingModel {
         let defaults = UserDefaults(suiteName: suite)!
         let dataset = MessageDataset(
             messages: [MessageRecord(id: "1", date: .now, conversationID: "alice", senderID: "a", isFromMe: false)],
@@ -312,9 +343,9 @@ final class OnboardingModelTests {
                                  imports.withLock { $0 += 1 }
                                  return dataset
                              })
-        return OnboardingModel(store: store,
-                               access: FullDiskAccess(databaseURL: database, bringToFront: { self.broughtToFront += 1 }),
-                               defaults: defaults,
+        let access = MessagesAccessController(databaseURL: database, chooseFolder: chooseFolder,
+                                              open: { _ in }, bringToFront: { self.broughtToFront += 1 })
+        return OnboardingModel(store: store, access: access, helper: nil, defaults: defaults,
                                requestContacts: { [unowned self] in
                                    contactRequests.withLock { $0 += 1 }
                                    // The system prompt stays up until the user answers it.
@@ -333,18 +364,80 @@ final class OnboardingModelTests {
         #expect(imports.withLock { $0 } == 1)
     }
 
-    @Test("Without access nothing is imported until access appears, then Recount continues by itself")
+    @Test("Cancelling the folder picker stays on the guide without importing")
+    func cancelFolder() async throws {
+        try setDatabase(permissions: 0o000)
+        let model = makeModel { folder in
+            #expect(folder == self.database.deletingLastPathComponent())
+            return nil
+        }
+        model.start(arguments: [])
+        model.checkAccess()
+        await model.chooseFolder()
+        #expect(model.step == .messagesAccess(.chooseFolder))
+        #expect(imports.withLock { $0 } == 0)
+        model.back()
+        #expect(model.step == .welcome)
+    }
+
+    @Test("A different folder can be corrected, and Settings appears only if the database stays blocked")
+    func retryFolder() async throws {
+        try setDatabase(permissions: 0o000)
+        var first = true
+        let model = makeModel { folder in
+            defer { first = false }
+            return first ? folder.appending(path: "Other") : folder
+        }
+        model.start(arguments: [])
+        model.checkAccess()
+        await model.chooseFolder()
+        #expect(model.step == .messagesAccess(.wrongFolder))
+        await model.chooseFolder()
+        #expect(model.step == .messagesAccess(.settings))
+        #expect(imports.withLock { $0 } == 0)
+    }
+
+    @Test("If choosing the folder reveals a missing database, offer a copy or sample data")
+    func missingAfterChoosing() async throws {
+        try setDatabase(permissions: 0o000)
+        let model = makeModel()
+        model.start(arguments: [])
+        model.checkAccess()
+        try FileManager.default.removeItem(at: database)
+        await model.chooseFolder()
+        #expect(model.step == .missingDatabase)
+        #expect(imports.withLock { $0 } == 0)
+    }
+
+    @Test("The Settings fallback automatically continues once access appears")
     func accessAppearsWhileWaiting() async throws {
+        try setDatabase(permissions: 0o000)
+        let model = makeModel()
+        model.start(arguments: [])
+        model.checkAccess()
+        await model.chooseFolder()
+        model.openSettings()
+        #expect(model.step == .messagesAccess(.waiting))
+        try setDatabase(permissions: 0o644)
+        try await waitUntil { model.step == .accessGranted }
+        #expect(broughtToFront == 1)
+        try await waitUntil { model.step == .finished }
+        #expect(imports.withLock { $0 } == 1)
+    }
+
+    @Test("Choosing the folder checks SQLite immediately and imports once")
+    func accessAfterChoosing() async throws {
         try setDatabase(permissions: 0o000)
         let model = makeModel()
         model.start(arguments: [])
         #expect(model.step == .welcome)
         model.checkAccess()
-        #expect(model.step == .fullDiskAccess(settingsOpened: false))
+        #expect(model.step == .messagesAccess(.chooseFolder))
         #expect(imports.withLock { $0 } == 0)
 
         try setDatabase(permissions: 0o644)
-        try await waitUntil { model.step == .accessGranted }
+        await model.chooseFolder()
+        #expect(model.step == .accessGranted)
         #expect(broughtToFront == 1)
         try await waitUntil { model.step == .finished }
         #expect(model.store.dataset != nil)
@@ -369,7 +462,7 @@ final class OnboardingModelTests {
         #expect(model.store.isSample)
     }
 
-    @Test("Importing Messages from the app leads into Full Disk Access when Messages can't be read")
+    @Test("Importing Messages from the app leads into Messages access when Messages can't be read")
     func importWithoutAccess() async throws {
         try setDatabase(permissions: 0o000)
         let model = makeModel()
@@ -378,10 +471,40 @@ final class OnboardingModelTests {
         model.datasetChanged(hasData: true)
 
         await model.importMessages()
-        #expect(model.step == .fullDiskAccess(settingsOpened: false))
+        #expect(model.step == .messagesAccess(.chooseFolder))
         #expect(model.store.isSample)
         model.back()
         #expect(model.step == .finished)
+    }
+
+    @Test("Importing Messages after sample data asks the Contacts question it skipped")
+    func contactsAfterSample() async throws {
+        try setDatabase(permissions: 0o644)
+        let model = makeModel(contacts: .notDetermined)
+        model.start(arguments: ["Recount", "--demo"])
+        try await waitUntil { model.store.dataset != nil }
+        model.datasetChanged(hasData: true)
+        #expect(model.step == .finished)
+
+        await model.importMessages()
+        #expect(model.step == .contacts)
+        #expect(!model.store.isSample)
+        await model.answerContacts(use: false)
+        #expect(model.step == .finished)
+    }
+
+    @Test("Opening a database inside the app keeps the app on screen once Contacts has an answer")
+    func databaseInsideApp() async throws {
+        try setDatabase(permissions: 0o644)
+        let model = makeModel()
+        model.start(arguments: ["Recount", "--demo"])
+        try await waitUntil { model.store.dataset != nil }
+        model.datasetChanged(hasData: true)
+
+        await model.openDatabase(database)
+        #expect(model.step == .finished)
+        #expect(!model.store.isSample)
+        #expect(imports.withLock { $0 } == 1)
     }
 
     @Test("Declining Contacts asks nothing of the system and is remembered")

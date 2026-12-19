@@ -24,7 +24,7 @@ struct NavigationTests {
     }
 
     private func makeStore(using calculator: any StatisticsCalculating) -> (AppStore, UserDefaults, String) {
-        let suite = "dev.recount.navigation-tests.\(UUID().uuidString)"
+        let suite = "com.colinkim.Recount.navigation-tests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         return (AppStore(defaults: defaults, contactAccess: { .denied }, statisticsCalculator: calculator), defaults, suite)
     }

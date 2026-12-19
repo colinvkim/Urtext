@@ -9,7 +9,7 @@ import RecountCore
 struct WordSearchStateTests {
     @Test("Search follows the imported source and date changes")
     func importedSource() async throws {
-        let suite = "dev.recount.word-search.\(UUID().uuidString)"
+        let suite = "com.colinkim.Recount.word-search.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let url = try makeDatabase()
