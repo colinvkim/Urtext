@@ -533,7 +533,8 @@ enum DateLabels {
     }
 
     static func day(_ date: Date, calendar: Calendar, includeYear: Bool, locale: Locale = .autoupdatingCurrent) -> String {
-        formatted(date, template: includeYear ? "MMMMdy" : "MMMMd", calendar: calendar, locale: locale)
+        let monthAndDay = style(calendar, locale).month(.wide).day()
+        return date.formatted(includeYear ? monthAndDay.year() : monthAndDay)
     }
 
     static func bucket(_ date: Date, granularity: ActivityGranularity, calendar: Calendar, includeYear: Bool,
@@ -541,7 +542,7 @@ enum DateLabels {
         switch granularity {
         case .day: day(date, calendar: calendar, includeYear: includeYear, locale: locale)
         case .week: "Week of \(day(date, calendar: calendar, includeYear: true, locale: locale))"
-        case .month: formatted(date, template: "MMMMy", calendar: calendar, locale: locale)
+        case .month: date.formatted(style(calendar, locale).month(.wide).year())
         }
     }
 
@@ -556,20 +557,16 @@ enum DateLabels {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
         let date = calendar.date(from: DateComponents(year: 2001, month: 1, day: 1, hour: hour))!
-        let short = formatted(date, template: "j", calendar: calendar, locale: locale)
-        return short.contains(where: \.isLetter) ? short : formatted(date, template: "Hmm", calendar: calendar, locale: locale)
+        let hourOnly = style(calendar, locale).hour()
+        let short = date.formatted(hourOnly)
+        return short.contains(where: \.isLetter) ? short : date.formatted(hourOnly.minute())
     }
 
     static func month(_ date: Date, calendar: Calendar, locale: Locale = .autoupdatingCurrent) -> String {
-        formatted(date, template: "MMM", calendar: calendar, locale: locale)
+        date.formatted(style(calendar, locale).month(.abbreviated))
     }
 
-    private static func formatted(_ date: Date, template: String, calendar: Calendar, locale: Locale) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = locale
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        formatter.setLocalizedDateFormatFromTemplate(template)
-        return formatter.string(from: date)
+    private static func style(_ calendar: Calendar, _ locale: Locale) -> Date.FormatStyle {
+        Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
     }
 }
