@@ -1,17 +1,17 @@
 import SwiftUI
 
-@main
-struct RecountApp: App {
+/// The whole app. It lives in a library so tests can import it without launching it; `Sources/Recount` starts it.
+public struct RecountApp: App {
     @State private var store: AppStore
     @State private var onboarding: OnboardingModel
 
-    init() {
+    public init() {
         let store = AppStore()
         _store = State(initialValue: store)
         _onboarding = State(initialValue: OnboardingModel(store: store))
     }
 
-    var body: some Scene {
+    public var body: some Scene {
         Window("Recount", id: "main") {
             ContentView(store: store, onboarding: onboarding)
                 .frame(minWidth: 760, minHeight: 540)

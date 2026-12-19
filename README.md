@@ -13,7 +13,7 @@ open build/DerivedData/Build/Products/Release/Recount.app
 
 Release builds run on Apple silicon and Intel. Debug builds are only for the Mac that builds them. Both are signed with the development team's Apple Development certificate, so macOS can recognize Recount across builds. Without that certificate, add `CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=` to the command to sign ad hoc. You may then need to choose the folder and grant Contacts access again after each build.
 
-To run from Xcode, open `Recount.xcworkspace`, choose the **Recount** scheme and **My Mac**, and run. To sign with your own team, change **Team** under Signing & Capabilities. The scheme's Arguments tab has `--demo` and `-RecountOnboardingStep welcome`, turned off, for sample data and the welcome screen. The app name, display name, category, copyright, Contacts message, bundle identifier, and version numbers live in `Resources/App.xcconfig`. Run the tests with `swift test`, or press ⌘U in the workspace. Xcode can’t find them if you open `Recount.xcodeproj` by itself.
+To run from Xcode, open `Recount.xcodeproj`, choose the **Recount** scheme and **My Mac**, and run. To sign with your own team, change **Team** under Signing & Capabilities. The scheme's Arguments tab has `--demo` and `-RecountOnboardingStep welcome`, turned off, for sample data and the welcome screen. The app name, display name, category, copyright, Contacts message, bundle identifier, and version numbers live in `Resources/App.xcconfig`. Run the tests with ⌘U in Xcode or with `swift test`.
 
 ```sh
 swift build
@@ -52,6 +52,7 @@ Settings has four tabs: **General**, **Hidden**, **About the Numbers**, and **Pr
 
 - `Sources/RecountCore` has the importer, statistics, models, and sample data.
 - `Sources/RecountApp` has the SwiftUI app, onboarding, settings, and the Contacts lookup.
+- `Sources/Recount` starts the app. Everything else is in libraries, so the tests can import it without launching Recount.
 - `Tests/RecountCoreTests` and `Tests/RecountAppTests` hold the tests.
 - `Resources` has the xcconfig, the entitlements, and `AppIcon.icon`.
 - `Design/Icon Options` holds the other icon designs.

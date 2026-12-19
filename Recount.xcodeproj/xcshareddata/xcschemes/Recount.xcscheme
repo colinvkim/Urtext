@@ -10,10 +10,10 @@
    <TestAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.IDEFoundation.Launcher.LLDB" shouldUseLaunchSchemeArgsEnv="NO">
       <Testables>
          <TestableReference skipped="NO" parallelizable="YES">
-            <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="RecountCoreTests" BuildableName="RecountCoreTests" BlueprintName="RecountCoreTests" ReferencedContainer="container:"/>
+            <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="A00000000000000000000003" BuildableName="RecountCoreTests.xctest" BlueprintName="RecountCoreTests" ReferencedContainer="container:Recount.xcodeproj"/>
          </TestableReference>
          <TestableReference skipped="NO" parallelizable="YES">
-            <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="RecountAppTests" BuildableName="RecountAppTests" BlueprintName="RecountAppTests" ReferencedContainer="container:"/>
+            <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="A00000000000000000000004" BuildableName="RecountAppTests.xctest" BlueprintName="RecountAppTests" ReferencedContainer="container:Recount.xcodeproj"/>
          </TestableReference>
       </Testables>
    </TestAction>

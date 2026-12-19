@@ -6,12 +6,12 @@ let package = Package(
     platforms: [.macOS(.v26)],
     products: [
         .library(name: "RecountCore", targets: ["RecountCore"]),
-        .executable(name: "Recount", targets: ["RecountApp"])
+        .library(name: "RecountApp", targets: ["RecountApp"])
     ],
     targets: [
         .systemLibrary(name: "CSQLite"),
         .target(name: "RecountCore", dependencies: ["CSQLite"]),
-        .executableTarget(name: "RecountApp", dependencies: ["RecountCore", "CSQLite"]),
+        .target(name: "RecountApp", dependencies: ["RecountCore", "CSQLite"]),
         .testTarget(name: "RecountCoreTests", dependencies: ["RecountCore", "CSQLite"]),
         .testTarget(name: "RecountAppTests", dependencies: ["RecountApp", "RecountCore", "CSQLite"])
     ]

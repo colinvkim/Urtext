@@ -17,7 +17,9 @@
     },
   ],
   "files": [
-    { "kind": "folder", "path": "Sources/RecountApp", "target-membership": [ "Recount" ] },
+    { "kind": "folder", "path": "Sources/Recount", "target-membership": [ "Recount" ] },
+    { "kind": "folder", "path": "Tests/RecountCoreTests", "target-membership": [ "RecountCoreTests" ] },
+    { "kind": "folder", "path": "Tests/RecountAppTests", "target-membership": [ "RecountAppTests" ] },
     {
       "kind": "group",
       "path": "Resources",
@@ -31,6 +33,8 @@
       "name": "Products",
       "children": [
         { "path": "<PRODUCTS>/Recount.app", "id": "A00000000000000000000002", "type": "wrapper.application", "index": false },
+        { "path": "<PRODUCTS>/RecountCoreTests.xctest", "id": "A00000000000000000000005", "type": "wrapper.cfbundle", "index": false },
+        { "path": "<PRODUCTS>/RecountAppTests.xctest", "id": "A00000000000000000000006", "type": "wrapper.cfbundle", "index": false },
       ],
     },
   ],
@@ -52,7 +56,7 @@
       "package-product-members": [
         {
           "package": ".",
-          "product-name": "RecountCore",
+          "product-name": "RecountApp",
           "build-phase": { "build-phase": "frameworks" },
         },
       ],
@@ -68,6 +72,59 @@
           "$(inherited)",
           "@executable_path/../Frameworks",
         ],
+        "SWIFT_VERSION": "6.0",
+      },
+    }, {
+      "name": "RecountCoreTests",
+      "id": "A00000000000000000000003",
+      "product": "Products/RecountCoreTests.xctest",
+      "product-type": "bundle.unit-test",
+      "build-phases": [
+        "compile-sources",
+        "frameworks",
+        "resources",
+      ],
+      "package-product-members": [
+        {
+          "package": ".",
+          "product-name": "RecountCore",
+          "build-phase": { "build-phase": "frameworks" },
+        },
+      ],
+      "build-settings": {
+        "CODE_SIGN_STYLE": "Manual",
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "PRODUCT_BUNDLE_IDENTIFIER": "com.colinkim.RecountCoreTests",
+        "PRODUCT_NAME": "$(TARGET_NAME)",
+        "SWIFT_VERSION": "6.0",
+      },
+    }, {
+      "name": "RecountAppTests",
+      "id": "A00000000000000000000004",
+      "product": "Products/RecountAppTests.xctest",
+      "product-type": "bundle.unit-test",
+      "build-phases": [
+        "compile-sources",
+        "frameworks",
+        "resources",
+      ],
+      "package-product-members": [
+        {
+          "package": ".",
+          "product-name": "RecountApp",
+          "build-phase": { "build-phase": "frameworks" },
+        },
+        {
+          "package": ".",
+          "product-name": "RecountCore",
+          "build-phase": { "build-phase": "frameworks" },
+        },
+      ],
+      "build-settings": {
+        "CODE_SIGN_STYLE": "Manual",
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "PRODUCT_BUNDLE_IDENTIFIER": "com.colinkim.RecountAppTests",
+        "PRODUCT_NAME": "$(TARGET_NAME)",
         "SWIFT_VERSION": "6.0",
       },
     },
