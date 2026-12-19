@@ -76,7 +76,7 @@ struct ReportScroll<Content: View>: View {
     }
 }
 
-/// Two sections side by side when the window is wide enough, stacked when it isn't.
+/// Two sections side by side at the same height when the window is wide enough, stacked when it isn't.
 struct Columns<Leading: View, Trailing: View>: View {
     @ViewBuilder var leading: Leading
     @ViewBuilder var trailing: Trailing
@@ -87,6 +87,7 @@ struct Columns<Leading: View, Trailing: View>: View {
                 leading.frame(minWidth: 340, maxWidth: .infinity)
                 trailing.frame(minWidth: 340, maxWidth: .infinity)
             }
+            .fixedSize(horizontal: false, vertical: true)
             VStack(spacing: 16) {
                 leading
                 trailing

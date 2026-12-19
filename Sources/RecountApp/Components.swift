@@ -23,7 +23,8 @@ struct ReportSection<Content: View, Accessory: View>: View {
             content
         }
         .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        // Takes any height `Columns` offers, so cards side by side end together.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(.fill.quaternary, in: .rect(cornerRadius: 18, style: .continuous))
     }
 }
