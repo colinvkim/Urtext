@@ -1,6 +1,9 @@
 // App metadata shared by Debug, Release, and Scripts/build-app.sh.
 PRODUCT_BUNDLE_IDENTIFIER = com.colinkim.Recount
 PRODUCT_NAME = Recount
+INFOPLIST_KEY_CFBundleDisplayName = Recount
+INFOPLIST_KEY_LSApplicationCategoryType = public.app-category.utilities
+INFOPLIST_KEY_NSHumanReadableCopyright = Copyright © 2026 Colin Kim.
 MARKETING_VERSION = 1.0
 CURRENT_PROJECT_VERSION = 1
 ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon

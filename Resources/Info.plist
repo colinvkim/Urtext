@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>$(PRODUCT_NAME)</string>
+	<string>$(INFOPLIST_KEY_CFBundleDisplayName)</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIconFile</key>
@@ -25,13 +25,15 @@
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSApplicationCategoryType</key>
-	<string>public.app-category.social-networking</string>
+	<string>$(INFOPLIST_KEY_LSApplicationCategoryType)</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>26.0</string>
 	<key>NSContactsUsageDescription</key>
 	<string>Recount uses Contacts to show names and saved photos for phone numbers and email addresses. Contact information stays on this Mac.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
+	<key>NSHumanReadableCopyright</key>
+	<string>$(INFOPLIST_KEY_NSHumanReadableCopyright)</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 </dict>

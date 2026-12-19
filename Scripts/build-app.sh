@@ -29,12 +29,14 @@ bundle_identifier="$(build_setting PRODUCT_BUNDLE_IDENTIFIER)"
 info_plist="$staging_directory/Info.plist"
 cp "$recount_root/Resources/Info.plist" "$info_plist"
 for plist_key setting_name in \
-    CFBundleDisplayName PRODUCT_NAME \
+    CFBundleDisplayName INFOPLIST_KEY_CFBundleDisplayName \
     CFBundleExecutable EXECUTABLE_NAME \
     CFBundleIdentifier PRODUCT_BUNDLE_IDENTIFIER \
     CFBundleName PRODUCT_NAME \
     CFBundleShortVersionString MARKETING_VERSION \
-    CFBundleVersion CURRENT_PROJECT_VERSION; do
+    CFBundleVersion CURRENT_PROJECT_VERSION \
+    LSApplicationCategoryType INFOPLIST_KEY_LSApplicationCategoryType \
+    NSHumanReadableCopyright INFOPLIST_KEY_NSHumanReadableCopyright; do
     setting_value="$(build_setting "$setting_name")"
     if [[ -z "$setting_value" ]]; then
         print -u2 "error: Missing app metadata build setting: $setting_name"

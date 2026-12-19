@@ -13,7 +13,7 @@ open build/Recount.app
 
 The script builds a release executable and packages it as `build/Recount.app`. Pass `debug` for a debug build. It signs the app with the project's development team's Apple Development certificate, as Xcode does, so macOS can recognize Recount across builds. Without that certificate it signs ad hoc, and you may need to choose the folder and grant Contacts access again.
 
-To run from Xcode, open `Recount.xcodeproj`, choose the **Recount** scheme and **My Mac**, and run. To sign with your own team, change **Team** under Signing & Capabilities. The scheme's Arguments tab has `--demo` and `-RecountOnboardingStep welcome`, turned off, for sample data and the welcome screen. The app name, bundle identifier, and version numbers live in `Resources/App.xcconfig`, which Xcode and the script both read. Run the tests with `swift test`, or open `Package.swift` in Xcode and press ⌘U.
+To run from Xcode, open `Recount.xcodeproj`, choose the **Recount** scheme and **My Mac**, and run. To sign with your own team, change **Team** under Signing & Capabilities. The scheme's Arguments tab has `--demo` and `-RecountOnboardingStep welcome`, turned off, for sample data and the welcome screen. The app name, display name, category, copyright, bundle identifier, and version numbers live in `Resources/App.xcconfig`, which Xcode and the script both read. Run the tests with `swift test`, or open `Package.swift` in Xcode and press ⌘U.
 
 ```sh
 swift build
