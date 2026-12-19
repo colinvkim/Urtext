@@ -241,15 +241,19 @@ struct SplitBar: View {
     let leading: Int
     let trailing: Int
     var height: CGFloat = 8
+    /// The total the full width stands for, so bars in a list compare. Nil fills the width.
+    var scale: Int? = nil
 
     var body: some View {
-        let total = max(leading + trailing, 1)
+        let total = leading + trailing
+        let gap: CGFloat = leading > 0 && trailing > 0 ? 2 : 0
         GeometryReader { geometry in
-            HStack(spacing: leading > 0 && trailing > 0 ? 2 : 0) {
-                if leading > 0 {
-                    Capsule().fill(.tint).frame(width: geometry.size.width * CGFloat(leading) / CGFloat(total))
-                }
-                if trailing > 0 { Capsule().fill(.tint.opacity(0.35)) }
+            // The smallest totals still show a dot for each side.
+            let filled = total == 0 ? 0 : geometry.size.width * CGFloat(total) / CGFloat(max(scale ?? total, total))
+            let width = max(filled - gap, total == 0 ? 0 : height)
+            HStack(spacing: gap) {
+                if leading > 0 { Capsule().fill(.tint).frame(width: width * CGFloat(leading) / CGFloat(total)) }
+                if trailing > 0 { Capsule().fill(.tint.opacity(0.35)).frame(width: width * CGFloat(trailing) / CGFloat(total)) }
             }
         }
         .frame(height: height)

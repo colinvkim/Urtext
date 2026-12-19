@@ -162,7 +162,7 @@ private struct TopPeople: View {
                     Spacer()
                     Text(person.total.formatted()).monospacedDigit().foregroundStyle(.secondary)
                 }
-                SplitBar(leading: person.sent, trailing: person.received, height: 5)
+                SplitBar(leading: person.sent, trailing: person.received, height: 5, scale: store.topPeople.first?.total)
             }
         }
         .help("\(person.sent.formatted()) sent, \(person.received.formatted()) received")

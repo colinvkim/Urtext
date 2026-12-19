@@ -62,6 +62,7 @@ private struct ConversationTable<Row: ConversationRow>: View {
 
     var body: some View {
         let rows = rows.sorted(using: sortOrder + [KeyPathComparator(\Row.name), KeyPathComparator(\Row.id)])
+        let most = rows.map(\.total).max() ?? 0
         Table(rows, selection: $selection, sortOrder: $sortOrder) {
             TableColumn("Name", value: \.name) { row in
                 HStack(spacing: 10) {
@@ -77,9 +78,9 @@ private struct ConversationTable<Row: ConversationRow>: View {
             }
             .width(min: 180, ideal: 320)
             TableColumn("Messages", value: \.total) { row in
-                MessageCount(total: row.total, sent: row.sent, received: row.received)
+                MessageCount(total: row.total, sent: row.sent, received: row.received, most: most)
             }
-            .width(min: 110, ideal: 150, max: 220)
+            .width(min: 140, ideal: 170, max: 220)
             TableColumn("Last Message", value: \.lastMessage) { row in
                 LastMessage(date: row.latestMessage)
             }
@@ -111,15 +112,16 @@ private struct ConversationTable<Row: ConversationRow>: View {
     private func row(_ id: String?) -> Row? { rows.first { $0.id == id } }
 }
 
-/// The total, with a thin bar for the sent and received split.
+/// The total, with a thin bar for the sent and received split, as long as the total is against the table's largest.
 private struct MessageCount: View {
     let total: Int
     let sent: Int
     let received: Int
+    let most: Int
 
     var body: some View {
         HStack(spacing: 10) {
-            SplitBar(leading: sent, trailing: received, height: 4).frame(width: 56)
+            SplitBar(leading: sent, trailing: received, height: 4, scale: most).frame(width: 76)
             Text(total.formatted()).monospacedDigit().frame(minWidth: 44, alignment: .trailing)
         }
         .help("\(sent.formatted()) sent, \(received.formatted()) received")
