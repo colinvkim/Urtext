@@ -126,7 +126,7 @@ private struct Highlights: View {
         .padding(.vertical, 9)
         .contentShape(.rect)
         if let subject = highlight.subject {
-            Button { store.open(subject) } label: { label }.buttonStyle(.plain)
+            Button { store.open(subject) } label: { label }.buttonStyle(.row)
         } else {
             label.accessibilityElement(children: .combine)
         }

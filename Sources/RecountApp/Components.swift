@@ -192,6 +192,32 @@ struct Avatar: View {
     }
 }
 
+/// A row that opens a page. It lights up under the pointer, a little wider than its content.
+struct RowButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { Row(configuration: configuration) }
+
+    private struct Row: View {
+        let configuration: Configuration
+        @State private var isHovering = false
+
+        var body: some View {
+            configuration.label
+                .background {
+                    if isHovering || configuration.isPressed {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(configuration.isPressed ? AnyShapeStyle(.fill.secondary) : AnyShapeStyle(.fill.tertiary))
+                            .padding(.horizontal, -8)
+                    }
+                }
+                .onHover { isHovering = $0 }
+        }
+    }
+}
+
+extension ButtonStyle where Self == RowButtonStyle {
+    static var row: RowButtonStyle { RowButtonStyle() }
+}
+
 /// A row that opens a person's page: their photo, then `content`, which gets their name.
 struct PersonButton<Content: View>: View {
     let store: AppStore
@@ -211,7 +237,7 @@ struct PersonButton<Content: View>: View {
             .padding(.vertical, verticalPadding)
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.row)
     }
 }
 
