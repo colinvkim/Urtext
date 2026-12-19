@@ -249,10 +249,10 @@ private struct MonthlyLeaders: View {
     var body: some View {
         let shownYear = YearPicker.shown(year, in: years)
         let shown = months.filter { store.calendar.component(.year, from: $0.date) == shownYear }
-        ReportSection(title: "Top person by month") {
+        ReportSection(title: "Top person by month", subtitle: "Most direct messages each month") {
             if years.count > 1 { YearPicker(years: years, year: $year) }
         } content: {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12, alignment: .leading)], spacing: 14) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12, alignment: .leading)], spacing: 6) {
                 ForEach(shown) { cell($0) }
             }
         }
@@ -261,20 +261,23 @@ private struct MonthlyLeaders: View {
     @ViewBuilder private func cell(_ month: MonthlyTopContact) -> some View {
         let title = DateLabels.month(month.date, calendar: store.calendar)
         if let leader = month.leaders.first {
-            PersonButton(store: store, personID: leader.id, avatarSize: 26, spacing: 8) { name in
+            PersonButton(store: store, personID: leader.id, avatarSize: 26, spacing: 8, verticalPadding: 4) { name in
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(title).font(.caption).foregroundStyle(.secondary)
+                    Text("\(title) · \(leader.total.formatted())").font(.caption).monospacedDigit().foregroundStyle(.secondary)
                     Text(month.leaders.count > 1 ? "\(name) +\(month.leaders.count - 1)" : name)
                         .font(.callout).lineLimit(1)
                 }
                 Spacer(minLength: 0)
             }
             .help(month.leaders.map(\.person.name).formatted(.list(type: .and)) + ", \(plural(leader.total, "message"))")
+            .accessibilityLabel("\(title), \(month.leaders.map(\.person.name).formatted(.list(type: .and)))")
+            .accessibilityValue(plural(leader.total, "message"))
         } else {
             VStack(alignment: .leading, spacing: 0) {
                 Text(title).font(.caption).foregroundStyle(.secondary)
                 Text("No messages").font(.callout).foregroundStyle(.tertiary)
             }
+            .padding(.vertical, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
