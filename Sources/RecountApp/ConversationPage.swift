@@ -211,12 +211,16 @@ private struct WordCount: View {
     let scope: StatisticsScope
     let them: String
     @State private var query = ""
-    @State private var request: Request?
-    @State private var result: Result<WordSearchResult, WordSearchError>?
+    @State private var phase = Phase.idle
 
-    private struct Request: Hashable {
-        var word: String
-        var revision: Int
+    private enum Phase {
+        case idle
+        case counting(String)
+        case counted(WordSearchResult)
+        case failed(String)
+
+        /// The word being counted. It goes back to nil when a count ends, so the same word can be counted again.
+        var pendingWord: String? { if case .counting(let word) = self { word } else { nil } }
     }
 
     var body: some View {
@@ -236,20 +240,24 @@ private struct WordCount: View {
                 }
             }
         }
-        .onChange(of: query) { request = nil; result = nil }
-        .task(id: request) {
-            guard let request else { return }
+        .onChange(of: query) { phase = .idle }
+        .task(id: phase.pendingWord) {
+            guard let word = phase.pendingWord else { return }
+            let ended: Phase
             do {
-                result = .success(try await store.countWord(request.word, for: scope))
-            } catch let error as WordSearchError {
-                result = .failure(error)
-            } catch {}
+                ended = .counted(try await store.countWord(word, for: scope))
+            } catch is CancellationError {
+                ended = .idle
+            } catch {
+                ended = .failed(errorMessage(error))
+            }
+            if !Task.isCancelled { phase = ended }
         }
     }
 
     @ViewBuilder private var resultView: some View {
-        switch result {
-        case .success(let counted):
+        switch phase {
+        case .counted(let counted):
             VStack(alignment: .leading, spacing: 4) {
                 Text("“\(counted.word)” appears \(plural(counted.totalOccurrences, "time")) in \(plural(counted.matchingMessages, "message")).")
                 Text("You \(counted.sentOccurrences.formatted()), \(them) \(counted.receivedOccurrences.formatted())")
@@ -260,21 +268,18 @@ private struct WordCount: View {
                 }
             }
             .textSelection(.enabled)
-        case .failure(let error):
-            Text(error.message).foregroundStyle(.secondary)
-        case nil:
-            if request != nil {
-                ProgressView().controlSize(.small)
-            } else {
-                Text("Matches whole words, ignoring case.").font(.callout).foregroundStyle(.secondary)
-            }
+        case .failed(let message):
+            Text(message).foregroundStyle(.secondary)
+        case .counting:
+            ProgressView().controlSize(.small)
+        case .idle:
+            Text("Matches whole words, ignoring case.").font(.callout).foregroundStyle(.secondary)
         }
     }
 
     private func count() {
         let word = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !word.isEmpty else { return }
-        result = nil
-        request = Request(word: word, revision: store.revision)
+        phase = .counting(word)
     }
 }

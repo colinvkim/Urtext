@@ -302,7 +302,7 @@ final class AppStore {
             return false
         } catch {
             guard !Task.isCancelled else { return false }
-            importState = .failed((error as? MessagesImportError)?.message ?? error.localizedDescription)
+            importState = .failed(errorMessage(error))
             loading = nil
             return false
         }

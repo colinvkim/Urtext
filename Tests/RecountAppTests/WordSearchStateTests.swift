@@ -38,6 +38,27 @@ struct WordSearchStateTests {
         await #expect(throws: CancellationError.self) { try await store.countWord("hello", for: scope) }
     }
 
+    @Test("A count that can't read the database says why")
+    func unreadableDatabase() async throws {
+        let suite = "com.colinkim.Recount.word-search.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let url = try makeDatabase()
+        let store = AppStore(defaults: defaults, contactAccess: { .denied })
+        await store.load(.database(url))
+        store.preset = .allTime
+        store.refreshStatistics()
+        try await waitForStatistics(store)
+        let person = try #require(store.dataset?.people.first)
+        try FileManager.default.removeItem(at: url)
+
+        let error = await #expect(throws: MessagesImportError.self) {
+            try await store.countWord("hello", for: .person(person.id))
+        }
+        #expect(errorMessage(try #require(error)) == MessagesImportError.cannotOpen.message)
+        #expect(errorMessage(WordSearchError.invalidWord) == "Enter one word.")
+    }
+
     private func makeDatabase() throws -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("recount-word-search-\(UUID().uuidString).db")
         var connection: OpaquePointer?

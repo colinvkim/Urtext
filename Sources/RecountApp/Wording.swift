@@ -100,6 +100,15 @@ extension WordSearchError {
     var message: String { "Enter one word." }
 }
 
+/// What to tell the user about an error from an import or a word count.
+func errorMessage(_ error: any Error) -> String {
+    switch error {
+    case let error as MessagesImportError: error.message
+    case let error as WordSearchError: error.message
+    default: error.localizedDescription
+    }
+}
+
 extension ReplyTime {
     /// "4 min", "2 hr", "3 days".
     var text: String {
