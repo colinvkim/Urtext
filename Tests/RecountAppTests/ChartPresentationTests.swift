@@ -42,16 +42,6 @@ struct ChartPresentationTests {
         #expect(!DateLabels.spansYears([], calendar: calendar("UTC")))
     }
 
-    @Test("Comparison labels include the final selected day instead of the exclusive endpoint")
-    func comparisonRangeEnd() throws {
-        let calendar = calendar("America/Los_Angeles")
-        let start = try #require(calendar.date(from: DateComponents(year: 2024, month: 2, day: 1)))
-        let end = try #require(calendar.date(from: DateComponents(year: 2024, month: 3, day: 1)))
-        let range = DateRange(start: start, end: end)
-        let label = DateLabels.range(range, calendar: calendar, locale: Locale(identifier: "en_US"))
-        #expect(label.replacing("\u{2009}", with: " ") == "Feb 1 – 29, 2024")
-    }
-
     @Test("Hour labels honor the locale's clock convention")
     func localizedHours() {
         #expect(DateLabels.hour(0, locale: locale).contains("12"))

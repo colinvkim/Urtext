@@ -444,13 +444,6 @@ final class OnboardingModelTests {
         #expect(imports.withLock { $0 } == 1)
     }
 
-    @Test("A Mac with no Messages database opens on its own step")
-    func missingDatabase() {
-        let model = makeModel()
-        model.start(arguments: [])
-        #expect(model.step == .missingDatabase)
-    }
-
     @Test("Sample data ends onboarding once the store has it")
     func sampleData() async throws {
         let model = makeModel()

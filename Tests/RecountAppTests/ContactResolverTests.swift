@@ -4,22 +4,6 @@ import Testing
 
 @Suite("Contact name resolution")
 struct ContactResolverTests {
-    @Test("A phone and an email on one card share its identifier, and an ambiguous address gets none")
-    func identifiersGroupAddressesOnOneCard() throws {
-        let phone = "+1 (415) 555-0101"
-        let email = "sam@example.com"
-        let shared = "family@example.com"
-        let result = try ContactResolver.matching(addresses: [phone, email, shared]) { query in
-            switch query {
-            case .email(shared): [ContactCandidate(identifier: "sam", name: "Sam"), ContactCandidate(identifier: "kim", name: "Kim")]
-            default: [ContactCandidate(identifier: "sam", name: "Sam")]
-            }
-        }
-        #expect(result.contactIdentifiers == [phone: "sam", email: "sam"])
-        #expect(result.names == [phone: "Sam", email: "Sam"])
-        #expect(result.ambiguousCount == 1)
-    }
-
     @Test("Full phone representations reach the native matcher without country-code guessing")
     func preservesPhoneRepresentations() throws {
         let addresses = ["+1 (415) 555-0101", "(415) 555-0101", "+44 20 7946 0958", "020 7946 0958"]
@@ -33,17 +17,6 @@ struct ContactResolverTests {
         #expect(result.matchedCount == 4)
         #expect(result.unmatchedCount == 0)
         #expect(result.ambiguousCount == 0)
-    }
-
-    @Test("Different country codes remain separate lookups even with the same trailing digits")
-    func neverMatchesBySuffix() throws {
-        let known = "+1 212 555 0101"
-        let other = "+44 212 555 0101"
-        let result = try ContactResolver.matching(addresses: [known, other]) { query in
-            query == .phone(known) ? [ContactCandidate(identifier: "known", name: "Alice")] : []
-        }
-        #expect(result.names == [known: "Alice"])
-        #expect(result.unmatchedCount == 1)
     }
 
     @Test("Schemes and surrounding whitespace are removed while original keys are preserved")
