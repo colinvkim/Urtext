@@ -67,7 +67,7 @@ struct ReportScroll<Content: View>: View {
             }
             #if DEBUG
             .task(id: anchor) {
-                guard anchor != nil, let target = UserDefaults.standard.string(forKey: "RecountScrollTo") else { return }
+                guard anchor != nil, let target = DebugArguments.scrollTarget else { return }
                 try? await Task.sleep(for: .milliseconds(300))
                 proxy.scrollTo(target, anchor: .top)
             }
@@ -142,7 +142,7 @@ private struct TopPeople: View {
 
     var body: some View {
         ReportSection(title: "Top people") {
-            Button("Show All") { store.section = .people }.buttonStyle(.link)
+            Button("Show All") { store.navigation.section = .people }.buttonStyle(.link)
         } content: {
             if store.people.isEmpty {
                 Text("No direct messages in this period.").foregroundStyle(.secondary)

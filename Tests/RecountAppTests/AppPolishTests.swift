@@ -40,7 +40,7 @@ struct AppPolishTests {
         #expect(store.importState == .idle)
         #expect(store.dataset?.messages.count == 2)
         #expect(store.source == originalSource)
-        #expect(store.path == [.group("group")])
+        #expect(store.navigation.path == [.group("group")])
 
         let newImport = Task { await store.load(newSource) }
         try await waitUntil(timeout: .seconds(5)) { await gate.hasStarted("new.db") }
@@ -105,7 +105,7 @@ struct AppPolishTests {
         store.setLabel("Sample label", for: .group(sample.id))
         #expect(defaults.dictionary(forKey: "localGroupLabels") as? [String: String] == ["group": "Saved group"])
         await store.load(source)
-        #expect(store.groupLabels == ["group": "Saved group"])
+        #expect(store.choices.groupLabels == ["group": "Saved group"])
         store.forgetData()
         #expect(defaults.object(forKey: "localGroupLabels") == nil)
     }

@@ -13,7 +13,7 @@ struct ContentView: View {
             if onboarding.step == .finished, store.dataset != nil {
                 NavigationSplitView(columnVisibility: $columnVisibility) {
                     Sidebar(store: store, onboarding: onboarding)
-                        .searchable(text: $store.search, placement: .sidebar, prompt: "Search")
+                        .searchable(text: Bindable(store.navigation).search, placement: .sidebar, prompt: "Search")
                         .searchFocused($isSearchFocused)
                         .onSubmit(of: .search) {
                             store.openFirstSearchResult()
@@ -21,14 +21,14 @@ struct ContentView: View {
                         }
                         .navigationSplitViewColumnWidth(min: 180, ideal: 200, max: 260)
                 } detail: {
-                    NavigationStack(path: path(for: store.section)) {
+                    NavigationStack(path: path(for: store.navigation.section)) {
                         root
                             .toolbar { toolbar }
                             .navigationDestination(for: StatisticsScope.self) {
                                 ConversationPage(store: store, scope: $0).toolbar { toolbar }
                             }
                     }
-                    .id(store.section)
+                    .id(store.navigation.section)
                 }
                 .focusedSceneValue(\.find, FindAction {
                     columnVisibility = .all
@@ -59,7 +59,7 @@ struct ContentView: View {
     }
 
     @ViewBuilder private var root: some View {
-        switch store.section {
+        switch store.navigation.section {
         case .overview:
             OverviewPage(store: store)
         case .people:
@@ -81,7 +81,7 @@ struct ContentView: View {
 
     /// Each section's stack writes only its own path, even while another section's stack replaces it.
     private func path(for section: AppSection) -> Binding<[StatisticsScope]> {
-        Binding { store.paths[section, default: []] } set: { store.paths[section] = $0 }
+        Binding { store.navigation.paths[section, default: []] } set: { store.navigation.paths[section] = $0 }
     }
 
     private var isShowingFailure: Binding<Bool> {
@@ -133,7 +133,7 @@ private struct Sidebar: View {
         let results = store.searchResults
         // Only sections are selectable. NavigationSplitView resets the detail stack whenever the sidebar
         // selection changes, so a person or group row that became selected would close the page it opened.
-        List(selection: Binding<AppSection?> { store.section } set: { if let section = $0 { store.section = section } }) {
+        List(selection: Binding<AppSection?> { store.navigation.section } set: { if let section = $0 { store.navigation.section = section } }) {
             if let results {
                 if !results.people.isEmpty {
                     Section("People") {
@@ -166,7 +166,7 @@ private struct Sidebar: View {
             }
         }
         .overlay {
-            if let results, results.first == nil { ContentUnavailableView.search(text: store.search) }
+            if let results, results.first == nil { ContentUnavailableView.search(text: store.navigation.search) }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { footer }
     }
@@ -233,7 +233,7 @@ private struct DateRangeMenu: View {
         }
         .help("Choose the period")
         #if DEBUG
-        .task { if UserDefaults.standard.bool(forKey: "RecountCustomRange") { isEditingCustom = true } }
+        .task { if DebugArguments.opensCustomRange { isEditingCustom = true } }
         #endif
         .onChange(of: isEditingCustom) { _, isEditing in
             // Start from the period on screen.
@@ -272,50 +272,3 @@ private struct DateRangeMenu: View {
         store.refreshStatistics()
     }
 }
-
-#if DEBUG
-/// Launch arguments that set up a screen for screenshots:
-/// `-RecountSection people`, `-RecountOpen person:<id>` or `group:<id>`, `-RecountHide person:<id>`, `-RecountSeparate <person id>`,
-/// `-RecountSearch <text>`, `-RecountAppearance dark`, `-RecountSettings YES`, `-RecountCustomRange YES`, `-RecountWindowWidth 820`.
-private struct ScreenshotArguments: ViewModifier {
-    let store: AppStore
-    @State private var isApplied = false
-    @Environment(\.openSettings) private var openSettings
-
-    private static func scope(_ argument: String) -> StatisticsScope? {
-        let parts = argument.split(separator: ":", maxSplits: 1).map(String.init)
-        guard parts.count == 2 else { return nil }
-        return parts[0] == "group" ? .group(parts[1]) : .person(parts[1])
-    }
-
-    func body(content: Content) -> some View {
-        content
-            .task {
-                switch UserDefaults.standard.string(forKey: "RecountAppearance") {
-                case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
-                case "light": NSApp.appearance = NSAppearance(named: .aqua)
-                default: break
-                }
-                if UserDefaults.standard.bool(forKey: "RecountSettings") { openSettings() }
-                let width = UserDefaults.standard.double(forKey: "RecountWindowWidth")
-                if width > 0, let window = NSApp.windows.first(where: { $0.identifier?.rawValue == "main" }) {
-                    var frame = window.frame
-                    frame.size.width = width
-                    window.setFrame(frame, display: true)
-                }
-            }
-            .onChange(of: store.overviewReport != nil) { _, ready in
-                guard ready, !isApplied else { return }
-                isApplied = true
-                let defaults = UserDefaults.standard
-                if let section = defaults.string(forKey: "RecountSection").flatMap(AppSection.init(rawValue:)) {
-                    store.section = section
-                }
-                if let scope = defaults.string(forKey: "RecountHide").flatMap(Self.scope) { store.setHidden(true, scope) }
-                if let id = defaults.string(forKey: "RecountSeparate") { store.setAddressesSeparate(true, for: id) }
-                if let scope = defaults.string(forKey: "RecountOpen").flatMap(Self.scope) { store.open(scope) }
-                if let search = defaults.string(forKey: "RecountSearch") { store.search = search }
-            }
-    }
-}
-#endif

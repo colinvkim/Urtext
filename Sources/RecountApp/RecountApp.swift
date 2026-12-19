@@ -51,13 +51,13 @@ private struct RecountCommands: Commands {
         }
         CommandGroup(before: .sidebar) {
             ForEach(Array(AppSection.allCases.enumerated()), id: \.element) { index, section in
-                Button(section.title) { store.section = section }
+                Button(section.title) { store.navigation.section = section }
                     .keyboardShortcut(KeyEquivalent(Character(String(index + 1))))
             }
             .disabled(store.dataset == nil)
-            Button("Back") { store.path.removeLast() }
+            Button("Back") { store.navigation.path.removeLast() }
                 .keyboardShortcut("[")
-                .disabled(store.path.isEmpty)
+                .disabled(store.navigation.path.isEmpty)
             Divider()
         }
         CommandGroup(replacing: .help) {

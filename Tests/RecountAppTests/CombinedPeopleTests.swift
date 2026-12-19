@@ -95,7 +95,7 @@ struct CombinedPeopleTests {
         let store = makeStore(defaults)
         try await load(store)
         let undoManager = UndoManager()
-        store.section = .people
+        store.navigation.section = .people
         store.open(.person(phone))
 
         store.setAddressesSeparate(true, for: phone, undoManager: undoManager)
@@ -104,7 +104,7 @@ struct CombinedPeopleTests {
         #expect(store.people.first { $0.id == phone }?.total == 1)
         #expect(store.person(email)?.name == "Sam")
         #expect(store.showsAddressesSeparately(email) == true)
-        #expect(store.path == [.person(phone)])
+        #expect(store.navigation.path == [.person(phone)])
         #expect(undoManager.undoActionName == "Show Addresses Separately")
         #expect(defaults.stringArray(forKey: "separatedContacts") == ["sam-card"])
 
@@ -123,11 +123,11 @@ struct CombinedPeopleTests {
         #expect(defaults.stringArray(forKey: "separatedContacts") == ["sam-card"])
 
         // Combining from the email's page follows it to the combined person.
-        store.path = [.person(email)]
-        store.peopleSelection = email
+        store.navigation.path = [.person(email)]
+        store.navigation.peopleSelection = email
         store.setAddressesSeparate(false, for: email, undoManager: undoManager)
-        #expect(store.path == [.person(phone)])
-        #expect(store.peopleSelection == phone)
+        #expect(store.navigation.path == [.person(phone)])
+        #expect(store.navigation.peopleSelection == phone)
         #expect(undoManager.undoActionName == "Combine Addresses")
     }
 
@@ -148,9 +148,9 @@ struct CombinedPeopleTests {
         #expect(store.overviewReport?.directCount == 1)
 
         store.setHidden(false, .person(phone))
-        #expect(store.hiddenPeople.isEmpty)
+        #expect(store.choices.hiddenPeople.isEmpty)
         store.setHidden(true, .person(phone))
-        #expect(store.hiddenPeople == [phone, email])
+        #expect(store.choices.hiddenPeople == [phone, email])
         #expect(Set(defaults.stringArray(forKey: "excludedPeople") ?? []) == [phone, email])
 
         store.setAddressesSeparate(true, for: phone)
@@ -179,14 +179,14 @@ struct CombinedPeopleTests {
         #expect(store.person(phone)?.name == "Samuel")
 
         store.setLabel("Sam R", for: .person(phone))
-        #expect(store.personLabels == [phone: "Sam R", email: "Sam R"])
+        #expect(store.choices.personLabels == [phone: "Sam R", email: "Sam R"])
         store.setAddressesSeparate(true, for: phone)
         #expect(store.person(phone)?.name == "Sam R")
         #expect(store.person(email)?.name == "Sam R")
 
         store.setAddressesSeparate(false, for: phone)
         store.setLabel("", for: .person(phone))
-        #expect(store.personLabels.isEmpty)
+        #expect(store.choices.personLabels.isEmpty)
         #expect(store.person(phone)?.name == "Sam")
     }
 

@@ -107,7 +107,7 @@ private struct HiddenSettings: View {
 
     var body: some View {
         let people = store.hiddenPersonIDs.map { (id: $0, name: personName($0)) }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-        let groups = store.hiddenGroups.map { (id: $0, name: store.group($0)?.name ?? store.groupLabels[$0] ?? "Unnamed group") }
+        let groups = store.choices.hiddenGroups.map { (id: $0, name: store.group($0)?.name ?? store.choices.groupLabels[$0] ?? "Unnamed group") }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         Form {
             if people.isEmpty && groups.isEmpty {
@@ -135,7 +135,7 @@ private struct HiddenSettings: View {
 
     /// A saved person may not be in the current data, so fall back to the label or the address in the ID.
     private func personName(_ id: String) -> String {
-        store.person(id)?.name ?? store.personLabels[id] ?? String(id.trimmingPrefix("address:"))
+        store.person(id)?.name ?? store.choices.personLabels[id] ?? String(id.trimmingPrefix("address:"))
     }
 }
 

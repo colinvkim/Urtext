@@ -12,7 +12,7 @@ struct PeopleList: View {
 
     var body: some View {
         let rows = rows
-        Table(rows, selection: $store.peopleSelection, sortOrder: $sortOrder) {
+        Table(rows, selection: Bindable(store.navigation).peopleSelection, sortOrder: $sortOrder) {
             TableColumn("Name", value: \.person.name) { row in
                 HStack(spacing: 10) {
                     Avatar(name: row.person.name, size: 28, photo: store.contactPhoto(for: row.id))
@@ -45,7 +45,7 @@ struct PeopleList: View {
             if let id = ids.first { store.open(.person(id)) }
         }
         .onKeyPress(.return) {
-            guard let id = store.peopleSelection, rows.contains(where: { $0.id == id }) else { return .ignored }
+            guard let id = store.navigation.peopleSelection, rows.contains(where: { $0.id == id }) else { return .ignored }
             store.open(.person(id))
             return .handled
         }
@@ -71,7 +71,7 @@ struct GroupsList: View {
 
     var body: some View {
         let rows = rows
-        Table(rows, selection: $store.groupSelection, sortOrder: $sortOrder) {
+        Table(rows, selection: Bindable(store.navigation).groupSelection, sortOrder: $sortOrder) {
             TableColumn("Name", value: \.conversation.name) { row in
                 HStack(spacing: 10) {
                     Avatar(name: row.conversation.name, size: 28, isGroup: true)
@@ -103,7 +103,7 @@ struct GroupsList: View {
             if let id = ids.first { store.open(.group(id)) }
         }
         .onKeyPress(.return) {
-            guard let id = store.groupSelection, rows.contains(where: { $0.id == id }) else { return .ignored }
+            guard let id = store.navigation.groupSelection, rows.contains(where: { $0.id == id }) else { return .ignored }
             store.open(.group(id))
             return .handled
         }

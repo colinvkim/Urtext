@@ -82,7 +82,7 @@ struct AppStoreTests {
         await store.load(.sample)
         try await waitForStatistics(store)
         #expect(store.isSample)
-        #expect(store.hiddenPeople.isEmpty)
+        #expect(store.choices.hiddenPeople.isEmpty)
         let person = try #require(store.dataset?.people.first)
         store.setLabel("Test label", for: .person(person.id))
         store.setLabel("", for: .person(person.id))
@@ -94,8 +94,8 @@ struct AppStoreTests {
         await store.load(database)
         try await waitForStatistics(store)
         #expect(!store.isSample)
-        #expect(store.hiddenPeople == ["real-person"])
-        #expect(store.personLabels == ["real-person": "A saved label"])
+        #expect(store.choices.hiddenPeople == ["real-person"])
+        #expect(store.choices.personLabels == ["real-person": "A saved label"])
         #expect(store.overviewReport?.total == 0)
     }
 

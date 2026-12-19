@@ -38,20 +38,20 @@ struct NavigationTests {
         try await waitForStatistics(store)
 
         store.open(.person("a"))
-        #expect(store.path == [.person("a")])
-        store.section = .groups
-        #expect(store.path.isEmpty)
+        #expect(store.navigation.path == [.person("a")])
+        store.navigation.section = .groups
+        #expect(store.navigation.path.isEmpty)
         store.open(.group("group"))
         store.open(.person("b"))
         store.open(.all)
-        #expect(store.path == [.group("group"), .person("b")])
+        #expect(store.navigation.path == [.group("group"), .person("b")])
 
-        store.section = .overview
-        #expect(store.path == [.person("a")])
-        store.path.removeLast()
-        #expect(store.path.isEmpty)
-        store.section = .groups
-        #expect(store.path == [.group("group"), .person("b")])
+        store.navigation.section = .overview
+        #expect(store.navigation.path == [.person("a")])
+        store.navigation.path.removeLast()
+        #expect(store.navigation.path.isEmpty)
+        store.navigation.section = .groups
+        #expect(store.navigation.path == [.group("group"), .person("b")])
         #expect(!store.isCalculating)
         #expect(await calculator.summaryCalls == 1)
         #expect(await calculator.detailCalls.isEmpty)
@@ -100,23 +100,23 @@ struct NavigationTests {
         defer { defaults.removePersistentDomain(forName: suite) }
         store.install(sevenPeople, from: source)
         try await waitForStatistics(store)
-        #expect(store.section == .overview)
+        #expect(store.navigation.section == .overview)
 
         store.show(.person("p2"))
-        #expect(store.section == .people)
-        #expect(store.path == [.person("p2")])
-        #expect(store.peopleSelection == "p2")
-        #expect(store.paths[.overview, default: []].isEmpty)
+        #expect(store.navigation.section == .people)
+        #expect(store.navigation.path == [.person("p2")])
+        #expect(store.navigation.peopleSelection == "p2")
+        #expect(store.navigation.paths[.overview, default: []].isEmpty)
 
-        store.path.removeLast()
-        #expect(store.section == .people)
-        #expect(store.peopleSelection == "p2")
+        store.navigation.path.removeLast()
+        #expect(store.navigation.section == .people)
+        #expect(store.navigation.peopleSelection == "p2")
 
         store.show(.person("p3"))
-        store.section = .groups
-        #expect(store.path.isEmpty)
-        store.section = .people
-        #expect(store.path == [.person("p3")])
+        store.navigation.section = .groups
+        #expect(store.navigation.path.isEmpty)
+        store.navigation.section = .people
+        #expect(store.navigation.path == [.person("p3")])
     }
 
     @Test("Opening a person from the People table keeps People as the section")
@@ -125,12 +125,12 @@ struct NavigationTests {
         defer { defaults.removePersistentDomain(forName: suite) }
         store.install(sevenPeople, from: source)
         try await waitForStatistics(store)
-        store.section = .people
+        store.navigation.section = .people
         store.open(.person("p7"))
-        #expect(store.section == .people)
-        #expect(store.path == [.person("p7")])
+        #expect(store.navigation.section == .people)
+        #expect(store.navigation.path == [.person("p7")])
         store.open(.person("p7"))
-        #expect(store.path == [.person("p7")])
+        #expect(store.navigation.path == [.person("p7")])
     }
 
     @Test("Searching from the Overview finds people and groups, and Return opens a person on People")
@@ -141,15 +141,15 @@ struct NavigationTests {
         try await waitForStatistics(store)
         #expect(store.searchResults == nil)
 
-        store.search = "alice"
+        store.navigation.search = "alice"
         #expect(store.searchResults?.people.map(\.id) == ["a"])
         #expect(store.searchResults?.groups.map(\.id) == ["group"])
         store.openFirstSearchResult()
-        #expect(store.section == .people)
-        #expect(store.path == [.person("a")])
-        #expect(store.peopleSelection == "a")
-        #expect(store.paths[.overview, default: []].isEmpty)
-        #expect(store.search.isEmpty)
+        #expect(store.navigation.section == .people)
+        #expect(store.navigation.path == [.person("a")])
+        #expect(store.navigation.peopleSelection == "a")
+        #expect(store.navigation.paths[.overview, default: []].isEmpty)
+        #expect(store.navigation.search.isEmpty)
         #expect(store.searchResults == nil)
     }
 
@@ -161,14 +161,14 @@ struct NavigationTests {
         try await waitForStatistics(store)
         store.show(.person("b"))
 
-        store.search = " FRIENDS "
+        store.navigation.search = " FRIENDS "
         #expect(store.searchResults?.people.isEmpty == true)
         store.show(.group("group"))
-        #expect(store.section == .groups)
-        #expect(store.path == [.group("group")])
-        #expect(store.groupSelection == "group")
-        #expect(store.paths[.people] == [.person("b")])
-        #expect(store.search.isEmpty)
+        #expect(store.navigation.section == .groups)
+        #expect(store.navigation.path == [.group("group")])
+        #expect(store.navigation.groupSelection == "group")
+        #expect(store.navigation.paths[.people] == [.person("b")])
+        #expect(store.navigation.search.isEmpty)
     }
 
     @Test("Search leaves out hidden people, and Return with no results goes nowhere")
@@ -180,14 +180,14 @@ struct NavigationTests {
         store.setHidden(true, .person("b"))
         try await waitForStatistics(store)
 
-        store.search = "bob"
+        store.navigation.search = "bob"
         #expect(store.searchResults?.people.isEmpty == true)
-        store.search = "nobody"
+        store.navigation.search = "nobody"
         #expect(store.searchResults?.first == nil)
         store.openFirstSearchResult()
-        #expect(store.section == .overview)
-        #expect(store.paths.values.joined().isEmpty)
-        #expect(store.search == "nobody")
+        #expect(store.navigation.section == .overview)
+        #expect(store.navigation.paths.values.joined().isEmpty)
+        #expect(store.navigation.search == "nobody")
     }
 
     @Test("Details are calculated lazily once per scope without rebuilding the summary")
@@ -223,10 +223,10 @@ struct NavigationTests {
         defer { defaults.removePersistentDomain(forName: suite) }
         store.install(fixture, from: source)
         try await waitForStatistics(store)
-        store.section = .groups
+        store.navigation.section = .groups
         store.open(.group("group"))
-        store.section = .people
-        store.peopleSelection = "b"
+        store.navigation.section = .people
+        store.navigation.peopleSelection = "b"
         store.open(.person("b"))
 
         // A refresh can install new metadata while the old table is still visible.
@@ -240,10 +240,10 @@ struct NavigationTests {
         store.open(.group("group"))
         store.open(.group("alice")) // A direct conversation is not a group.
 
-        #expect(store.section == .people)
-        #expect(store.path == [.person("b")])
-        #expect(store.peopleSelection == "b")
-        #expect(store.paths[.groups, default: []].isEmpty)
+        #expect(store.navigation.section == .people)
+        #expect(store.navigation.path == [.person("b")])
+        #expect(store.navigation.peopleSelection == "b")
+        #expect(store.navigation.paths[.groups, default: []].isEmpty)
         #expect(await calculator.detailCalls.isEmpty)
     }
 
@@ -362,26 +362,26 @@ struct NavigationTests {
         await store.load(.database(first))
         try await waitForStatistics(store)
         let person = try #require(store.dataset?.people.first)
-        store.section = .people
-        store.search = "ali"
-        store.peopleSelection = person.id
+        store.navigation.section = .people
+        store.navigation.search = "ali"
+        store.navigation.peopleSelection = person.id
         store.open(.person(person.id))
 
         await store.load(.database(first))
         try await waitForStatistics(store)
-        #expect(store.section == .people)
-        #expect(store.path == [.person(person.id)])
-        #expect(store.peopleSelection == person.id)
-        #expect(store.search == "ali")
+        #expect(store.navigation.section == .people)
+        #expect(store.navigation.path == [.person(person.id)])
+        #expect(store.navigation.peopleSelection == person.id)
+        #expect(store.navigation.search == "ali")
         await store.loadReport(for: .person(person.id))
         #expect(store.report(for: .person(person.id))?.total == 1)
 
         await store.load(.database(second))
         try await waitForStatistics(store)
-        #expect(store.section == .overview)
-        #expect(store.paths.isEmpty)
-        #expect(store.peopleSelection == nil)
-        #expect(store.search.isEmpty)
+        #expect(store.navigation.section == .overview)
+        #expect(store.navigation.paths.isEmpty)
+        #expect(store.navigation.peopleSelection == nil)
+        #expect(store.navigation.search.isEmpty)
     }
 
     private func fixtureDatabase() throws -> URL {

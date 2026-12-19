@@ -39,11 +39,6 @@ enum ContactsLookup: Equatable {
     case failed
 }
 
-enum AppSection: String, CaseIterable, Identifiable {
-    case overview, people, groups
-    var id: Self { self }
-}
-
 @MainActor @Observable
 final class AppStore {
     // MARK: Data
@@ -55,7 +50,7 @@ final class AppStore {
     var isChoosingDatabase = false
     var countsEmoji: Bool {
         didSet {
-            defaults.set(countsEmoji, forKey: Keys.countsEmoji)
+            defaults.set(countsEmoji, forKey: Self.countsEmojiKey)
             // Read again with the new choice, replacing a read already under way.
             if case .database = source {
                 cancelLoading()
@@ -80,26 +75,14 @@ final class AppStore {
 
     // MARK: Names and hiding
 
-    private(set) var hiddenPeople: Set<String> = []
-    private(set) var hiddenGroups: Set<String> = []
-    private(set) var personLabels: [String: String] = [:]
-    private(set) var groupLabels: [String: String] = [:]
-    /// Contact cards whose addresses show as separate people.
-    private(set) var separatedCards: Set<String> = []
+    private(set) var choices = SavedChoices()
 
     // MARK: Contacts
 
     private(set) var contactAccess: ContactAccessState
     private(set) var contactsLookup: ContactsLookup = .idle
 
-    // MARK: Navigation
-
-    var section: AppSection = .overview
-    var paths: [AppSection: [StatisticsScope]] = [:]
-    /// The sidebar search, which Find focuses from any page.
-    var search = ""
-    var peopleSelection: String?
-    var groupSelection: String?
+    let navigation = Navigation()
 
     // MARK: Private
 
@@ -126,15 +109,7 @@ final class AppStore {
     private let statisticsCalculator: any StatisticsCalculating
     private let messageLoader: @Sendable (URL, Bool) async throws -> MessageDataset
 
-    private enum Keys {
-        static let hiddenPeople = "excludedPeople"
-        static let hiddenGroups = "excludedConversations"
-        static let personLabels = "localLabels"
-        static let groupLabels = "localGroupLabels"
-        static let countsEmoji = "countsEmoji"
-        static let separatedCards = "separatedContacts"
-        static let saved = [hiddenPeople, hiddenGroups, personLabels, groupLabels, countsEmoji, separatedCards]
-    }
+    private static let countsEmojiKey = "countsEmoji"
 
     init(defaults: UserDefaults = .standard,
          contactAccess: @escaping @Sendable () -> ContactAccessState = { .current },
@@ -147,7 +122,7 @@ final class AppStore {
         self.statisticsCalculator = statisticsCalculator
         self.messageLoader = messageLoader
         self.contactAccess = contactAccess()
-        self.countsEmoji = defaults.object(forKey: Keys.countsEmoji) as? Bool ?? true
+        self.countsEmoji = defaults.object(forKey: Self.countsEmojiKey) as? Bool ?? true
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .current
         calendar.firstWeekday = 2
@@ -163,11 +138,13 @@ final class AppStore {
     func person(_ id: String) -> Person? { dataset?.people.first { $0.id == id } }
     func group(_ id: String) -> Conversation? { dataset?.conversations.first { $0.id == id && $0.isGroup } }
 
+    func personName(_ id: String) -> String { person(id)?.name ?? "Unknown sender" }
+
     /// Contacts photos stay in memory and follow the imported address.
     func contactPhoto(for personID: String) -> Data? { photosByPersonID[personID] }
 
     func participantName(_ participant: ParticipantStatistics) -> String {
-        participant.isMe ? "You" : person(participant.id)?.name ?? "Unknown sender"
+        participant.isMe ? "You" : personName(participant.id)
     }
 
     var periodDescription: String? {
@@ -182,16 +159,9 @@ final class AppStore {
 
     // MARK: Navigation
 
-    /// The pages pushed onto the current section.
-    var path: [StatisticsScope] {
-        get { paths[section] ?? [] }
-        set { paths[section] = newValue }
-    }
-
     /// Pushes a person or group onto the current section's stack.
     func open(_ scope: StatisticsScope) {
-        guard exists(scope), path.last != scope else { return }
-        paths[section, default: []].append(scope)
+        if exists(scope) { navigation.push(scope) }
     }
 
     /// The busiest people in the selected period, as the sidebar and the Overview list them.
@@ -199,7 +169,7 @@ final class AppStore {
 
     /// The people and groups the sidebar search finds, or nil when the search is blank.
     var searchResults: SearchResults? {
-        let search = Search(query: search, people: dataset?.people ?? [])
+        let search = Search(query: navigation.search, people: dataset?.people ?? [])
         guard !search.isBlank else { return nil }
         return SearchResults(people: people.filter { search.matches($0.person) },
                              groups: groups.filter { search.matches($0.conversation) })
@@ -213,19 +183,8 @@ final class AppStore {
 
     /// Opens a person or group from a Top People row or a search result, and clears the search.
     func show(_ scope: StatisticsScope) {
-        reveal(scope)
-        search = ""
-    }
-
-    /// Shows a person on People, or a group on Groups, as the one page on that stack with its row selected.
-    func reveal(_ scope: StatisticsScope) {
-        guard exists(scope) else { return }
-        switch scope {
-        case .all: return
-        case .person(let id): section = .people; peopleSelection = id
-        case .group(let id): section = .groups; groupSelection = id
-        }
-        path = [scope]
+        if exists(scope) { navigation.reveal(scope) }
+        navigation.search = ""
     }
 
     private func exists(_ scope: StatisticsScope) -> Bool {
@@ -238,28 +197,15 @@ final class AppStore {
 
     /// Follows people who were combined, and drops pages for people and groups the data no longer has.
     private func reconcileNavigation() {
-        for (section, path) in paths {
-            var kept: [StatisticsScope] = []
-            for scope in path.map(shown) {
-                guard exists(scope) else { break }
-                if kept.last != scope { kept.append(scope) }
-            }
-            if kept != path { paths[section] = kept }
+        navigation.reconcile { scope in
+            let scope = shown(scope)
+            return exists(scope) ? scope : nil
         }
-        if let id = peopleSelection, person(id) == nil { peopleSelection = person(combinedIDs[id] ?? id)?.id }
-        if let id = groupSelection, group(id) == nil { groupSelection = nil }
     }
 
     /// The scope as it shows now: an address combined into a person becomes that person.
     private func shown(_ scope: StatisticsScope) -> StatisticsScope {
         if case .person(let id) = scope, let combined = combinedIDs[id] { .person(combined) } else { scope }
-    }
-
-    private func resetNavigation() {
-        section = .overview
-        paths = [:]
-        search = ""
-        peopleSelection = nil; groupSelection = nil
     }
 
     // MARK: Importing
@@ -313,7 +259,8 @@ final class AppStore {
         let isRefresh = self.source == source
         // A refresh keeps the names on screen until the next Contacts lookup replaces them.
         if !isRefresh {
-            loadSavedChoices(for: source)
+            // Sample data starts clean and saves nothing.
+            choices = source == .sample ? SavedChoices() : SavedChoices(from: defaults)
             clearContacts()
             if source == .sample { contactCards = DemoData.contactCards }
         }
@@ -321,20 +268,14 @@ final class AppStore {
         loaded = data
         combinePeople()
         if !isRefresh {
-            resetNavigation()
+            navigation.reset()
             overviewReport = nil; people = []; groups = []
         }
         refreshStatistics()
     }
 
-    /// Sample data starts clean and saves nothing. A database restores the saved choices.
-    private func loadSavedChoices(for source: DataSource) {
-        let saved = source != .sample
-        hiddenPeople = saved ? Set(defaults.stringArray(forKey: Keys.hiddenPeople) ?? []) : []
-        hiddenGroups = saved ? Set(defaults.stringArray(forKey: Keys.hiddenGroups) ?? []) : []
-        personLabels = saved ? defaults.dictionary(forKey: Keys.personLabels) as? [String: String] ?? [:] : [:]
-        groupLabels = saved ? defaults.dictionary(forKey: Keys.groupLabels) as? [String: String] ?? [:] : [:]
-        separatedCards = saved ? Set(defaults.stringArray(forKey: Keys.separatedCards) ?? []) : []
+    private func saveChoices() {
+        if !isSample { choices.save(to: defaults) }
     }
 
     @concurrent nonisolated static func importDatabase(_ url: URL, countsEmoji: Bool) async throws -> MessageDataset {
@@ -355,7 +296,7 @@ final class AppStore {
                                    customStart: customStart, customEnd: customEnd, calendar: calendar)
         self.range = range
         let input = StatisticsCalculationInput(dataset: dataset, calendar: calendar, range: range,
-                                               excludedPeople: hiddenPersonIDs, excludedConversations: hiddenGroups,
+                                               excludedPeople: hiddenPersonIDs, excludedConversations: choices.hiddenGroups,
                                                cachedEngine: engine)
         let calculator = statisticsCalculator
         calculation = Task {
@@ -411,13 +352,13 @@ final class AppStore {
     // MARK: Hiding and labels
 
     /// Hidden people as they show now. A combined person is hidden when any of their addresses is.
-    var hiddenPersonIDs: Set<String> { Set(hiddenPeople.map { combinedIDs[$0] ?? $0 }) }
+    var hiddenPersonIDs: Set<String> { Set(choices.hiddenPeople.map { combinedIDs[$0] ?? $0 }) }
 
     func isHidden(_ scope: StatisticsScope) -> Bool {
         switch scope {
         case .all: false
-        case .person(let id): members(of: id).contains(where: hiddenPeople.contains)
-        case .group(let id): hiddenGroups.contains(id)
+        case .person(let id): members(of: id).contains(where: choices.hiddenPeople.contains)
+        case .group(let id): choices.hiddenGroups.contains(id)
         }
     }
 
@@ -427,13 +368,10 @@ final class AppStore {
         switch scope {
         case .all: return
         case .person(let id):
-            for member in members(of: id) { if hidden { hiddenPeople.insert(member) } else { hiddenPeople.remove(member) } }
-        case .group(let id): if hidden { hiddenGroups.insert(id) } else { hiddenGroups.remove(id) }
+            for member in members(of: id) { if hidden { choices.hiddenPeople.insert(member) } else { choices.hiddenPeople.remove(member) } }
+        case .group(let id): if hidden { choices.hiddenGroups.insert(id) } else { choices.hiddenGroups.remove(id) }
         }
-        if !isSample {
-            defaults.set(Array(hiddenPeople), forKey: Keys.hiddenPeople)
-            defaults.set(Array(hiddenGroups), forKey: Keys.hiddenGroups)
-        }
+        saveChoices()
         registerUndo(undoManager, named: hidden ? "Hide" : "Show") { $0.setHidden(!hidden, scope, undoManager: undoManager) }
         engine = nil
         refreshStatistics()
@@ -443,8 +381,8 @@ final class AppStore {
     func label(for scope: StatisticsScope) -> String? {
         switch scope {
         case .all: nil
-        case .person(let id): members(of: id).compactMap { personLabels[$0] }.first
-        case .group(let id): groupLabels[id]
+        case .person(let id): members(of: id).compactMap { choices.personLabels[$0] }.first
+        case .group(let id): choices.groupLabels[id]
         }
     }
 
@@ -455,13 +393,12 @@ final class AppStore {
         switch scope {
         case .all: return
         case .person(let id):
-            for member in members(of: id) { personLabels[member] = value }
-            if !isSample { defaults.set(personLabels, forKey: Keys.personLabels) }
+            for member in members(of: id) { choices.personLabels[member] = value }
         case .group(let id):
             guard group(id) != nil else { return }
-            groupLabels[id] = value
-            if !isSample { defaults.set(groupLabels, forKey: Keys.groupLabels) }
+            choices.groupLabels[id] = value
         }
+        saveChoices()
         applyNames()
         refreshStatistics()
     }
@@ -470,14 +407,14 @@ final class AppStore {
 
     /// Whether a person's addresses show as separate people, or nil when no one else in the data shares their contact card.
     func showsAddressesSeparately(_ personID: String) -> Bool? {
-        sharedCards[personID].map(separatedCards.contains)
+        sharedCards[personID].map(choices.separatedCards.contains)
     }
 
     /// Shows the addresses on a person's contact card as separate people, or as one person again. Edit › Undo reverses it.
     func setAddressesSeparate(_ separate: Bool, for personID: String, undoManager: UndoManager? = nil) {
-        guard let card = sharedCards[personID], separatedCards.contains(card) != separate else { return }
-        if separate { separatedCards.insert(card) } else { separatedCards.remove(card) }
-        if !isSample { defaults.set(separatedCards.sorted(), forKey: Keys.separatedCards) }
+        guard let card = sharedCards[personID], choices.separatedCards.contains(card) != separate else { return }
+        if separate { choices.separatedCards.insert(card) } else { choices.separatedCards.remove(card) }
+        saveChoices()
         registerUndo(undoManager, named: separate ? "Show Addresses Separately" : "Combine Addresses") {
             $0.setAddressesSeparate(!separate, for: personID, undoManager: undoManager)
         }
@@ -499,7 +436,7 @@ final class AppStore {
             }
             let shared = Dictionary(grouping: cards, by: \.card).filter { $0.value.count > 1 }
             sharedCards = Dictionary(uniqueKeysWithValues: shared.values.joined().map { ($0.person, $0.card) })
-            let groups = shared.filter { !separatedCards.contains($0.key) }.values.map { Set($0.map(\.person)) }
+            let groups = shared.filter { !choices.separatedCards.contains($0.key) }.values.map { Set($0.map(\.person)) }
             combinedIDs = loaded.combinedPersonIDs(groups)
             combined = loaded.combiningPeople(groups)
         } else {
@@ -521,7 +458,7 @@ final class AppStore {
             let conversation = data.conversations[index]
             let participants: [String] = conversation.participantIDs.compactMap { names[$0] }
             let generated: String? = participants.isEmpty ? nil : participants.joined(separator: ", ")
-            data.conversations[index].displayName = groupLabels[conversation.id] ?? conversation.title ?? generated
+            data.conversations[index].displayName = choices.groupLabels[conversation.id] ?? conversation.title ?? generated
         }
         var photos: [String: Data] = [:]
         for person in data.people {
@@ -602,48 +539,10 @@ final class AppStore {
         combinePeople()
         importState = .idle
         overviewReport = nil; people = []; groups = []; range = nil
-        hiddenPeople = []; hiddenGroups = []; personLabels = [:]; groupLabels = [:]; separatedCards = []
-        resetNavigation()
+        choices = SavedChoices()
+        navigation.reset()
         countsEmoji = true
-        for key in Keys.saved { defaults.removeObject(forKey: key) }
-    }
-}
-
-struct StatisticsCalculationInput: Sendable {
-    var dataset: MessageDataset
-    var calendar: Calendar
-    var range: DateRange
-    var excludedPeople: Set<String>
-    var excludedConversations: Set<String>
-    var cachedEngine: StatisticsEngine?
-}
-
-struct StatisticsSummary: Sendable {
-    var engine: StatisticsEngine
-    var overview: StatisticsReport
-    var people: [PersonStatistics]
-    var groups: [GroupStatistics]
-}
-
-/// Runs the statistics off the main actor. Tests replace it to hold results back.
-protocol StatisticsCalculating: Sendable {
-    func summary(for input: StatisticsCalculationInput) async -> StatisticsSummary?
-    func report(for scope: StatisticsScope, in range: DateRange, using engine: StatisticsEngine) async -> StatisticsReport?
-}
-
-struct LocalStatisticsCalculator: StatisticsCalculating {
-    @concurrent func summary(for input: StatisticsCalculationInput) async -> StatisticsSummary? {
-        let engine = input.cachedEngine ?? StatisticsEngine(dataset: input.dataset, excludedPersonIDs: input.excludedPeople,
-                                                             excludedConversationIDs: input.excludedConversations,
-                                                             calendar: input.calendar)
-        guard !Task.isCancelled else { return nil }
-        let overview = engine.report(in: input.range)
-        guard !Task.isCancelled else { return nil }
-        return StatisticsSummary(engine: engine, overview: overview,
-                                 people: engine.people(in: input.range), groups: engine.groups(in: input.range))
-    }
-
-    @concurrent func report(for scope: StatisticsScope, in range: DateRange, using engine: StatisticsEngine) async -> StatisticsReport? {
-        Task.isCancelled ? nil : engine.report(for: scope, in: range)
+        defaults.removeObject(forKey: Self.countsEmojiKey)
+        SavedChoices.remove(from: defaults)
     }
 }
