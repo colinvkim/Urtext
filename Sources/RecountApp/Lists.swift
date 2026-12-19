@@ -2,24 +2,74 @@ import RecountCore
 import SwiftUI
 
 struct PeopleList: View {
-    @Bindable var store: AppStore
-    @State private var sortOrder = [KeyPathComparator(\PersonStatistics.total, order: .reverse)]
-    @Environment(\.undoManager) private var undoManager
-
-    private var rows: [PersonStatistics] {
-        store.people.sorted(using: sortOrder + [KeyPathComparator(\PersonStatistics.person.name), KeyPathComparator(\PersonStatistics.id)])
-    }
+    let store: AppStore
 
     var body: some View {
-        let rows = rows
-        Table(rows, selection: Bindable(store.navigation).peopleSelection, sortOrder: $sortOrder) {
-            TableColumn("Name", value: \.person.name) { row in
+        ConversationTable(store: store, rows: store.people, selection: Bindable(store.navigation).peopleSelection,
+                          emptyTitle: "No direct messages", emptySymbol: "person")
+            .navigationTitle("People")
+    }
+}
+
+struct GroupsList: View {
+    let store: AppStore
+
+    var body: some View {
+        ConversationTable(store: store, rows: store.groups, selection: Bindable(store.navigation).groupSelection,
+                          emptyTitle: "No group messages", emptySymbol: "person.2")
+            .navigationTitle("Groups")
+    }
+}
+
+/// What the People and Groups tables show for each row.
+private protocol ConversationRow: Identifiable, Sendable where ID == String {
+    var name: String { get }
+    var subtitle: String? { get }
+    var scope: StatisticsScope { get }
+    var total: Int { get }
+    var sent: Int { get }
+    var received: Int { get }
+    var latestMessage: Date? { get }
+}
+
+private extension ConversationRow {
+    /// Sorts rows without messages last.
+    var lastMessage: Date { latestMessage ?? .distantPast }
+    var isGroup: Bool { if case .group = scope { true } else { false } }
+}
+
+extension PersonStatistics: ConversationRow {
+    fileprivate var name: String { person.name }
+    fileprivate var subtitle: String? { person.addressSummary }
+    fileprivate var scope: StatisticsScope { .person(id) }
+}
+
+extension GroupStatistics: ConversationRow {
+    fileprivate var name: String { conversation.name }
+    fileprivate var subtitle: String? { "\((conversation.participantIDs.count + 1).formatted()) people" }
+    fileprivate var scope: StatisticsScope { .group(id) }
+}
+
+/// A sortable table of people or groups. Double-click a row or press Return to open it.
+private struct ConversationTable<Row: ConversationRow>: View {
+    let store: AppStore
+    let rows: [Row]
+    @Binding var selection: String?
+    let emptyTitle: String
+    let emptySymbol: String
+    @State private var sortOrder = [KeyPathComparator(\Row.total, order: .reverse)]
+    @Environment(\.undoManager) private var undoManager
+
+    var body: some View {
+        let rows = rows.sorted(using: sortOrder + [KeyPathComparator(\Row.name), KeyPathComparator(\Row.id)])
+        Table(rows, selection: $selection, sortOrder: $sortOrder) {
+            TableColumn("Name", value: \.name) { row in
                 HStack(spacing: 10) {
-                    Avatar(name: row.person.name, size: 28, photo: store.contactPhoto(for: row.id))
+                    Avatar(name: row.name, size: 28, isGroup: row.isGroup, photo: store.contactPhoto(for: row.id))
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(row.person.name).lineLimit(1)
-                        if let addresses = row.person.addressSummary {
-                            Text(addresses).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        Text(row.name).lineLimit(1)
+                        if let subtitle = row.subtitle {
+                            Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
                     }
                 }
@@ -36,86 +86,29 @@ struct PeopleList: View {
             .width(min: 100, ideal: 130, max: 180)
         }
         .contextMenu(forSelectionType: String.self) { ids in
-            if let id = ids.first {
-                Button("Open") { store.open(.person(id)) }
+            if let row = row(ids.first) {
+                Button("Open") { store.open(row.scope) }
                 Divider()
-                Button("Hide from Statistics") { store.setHidden(true, .person(id), undoManager: undoManager) }
+                Button("Hide from Statistics") { store.setHidden(true, row.scope, undoManager: undoManager) }
             }
         } primaryAction: { ids in
-            if let id = ids.first { store.open(.person(id)) }
+            if let row = row(ids.first) { store.open(row.scope) }
         }
         .onKeyPress(.return) {
-            guard let id = store.navigation.peopleSelection, rows.contains(where: { $0.id == id }) else { return .ignored }
-            store.open(.person(id))
+            guard let row = row(selection) else { return .ignored }
+            store.open(row.scope)
             return .handled
         }
         .overlay {
             if rows.isEmpty {
                 if store.isCalculating { ProgressView() }
-                else { ContentUnavailableView("No direct messages", systemImage: "person", description: Text("Try a different date range.")) }
+                else { ContentUnavailableView(emptyTitle, systemImage: emptySymbol, description: Text("Try a different date range.")) }
             }
         }
-        .navigationTitle("People")
         .navigationSubtitle(store.periodDescription ?? "")
     }
-}
 
-struct GroupsList: View {
-    @Bindable var store: AppStore
-    @State private var sortOrder = [KeyPathComparator(\GroupStatistics.total, order: .reverse)]
-    @Environment(\.undoManager) private var undoManager
-
-    private var rows: [GroupStatistics] {
-        store.groups.sorted(using: sortOrder + [KeyPathComparator(\GroupStatistics.conversation.name), KeyPathComparator(\GroupStatistics.id)])
-    }
-
-    var body: some View {
-        let rows = rows
-        Table(rows, selection: Bindable(store.navigation).groupSelection, sortOrder: $sortOrder) {
-            TableColumn("Name", value: \.conversation.name) { row in
-                HStack(spacing: 10) {
-                    Avatar(name: row.conversation.name, size: 28, isGroup: true)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(row.conversation.name).lineLimit(1)
-                        Text("\(row.conversation.participantIDs.count + 1) people")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                .padding(.vertical, 3)
-            }
-            .width(min: 180, ideal: 320)
-            TableColumn("Messages", value: \.total) { row in
-                MessageCount(total: row.total, sent: row.sent, received: row.received)
-            }
-            .width(min: 110, ideal: 150, max: 220)
-            TableColumn("Last Message", value: \.lastMessage) { row in
-                LastMessage(date: row.latestMessage)
-            }
-            .width(min: 100, ideal: 130, max: 180)
-        }
-        .contextMenu(forSelectionType: String.self) { ids in
-            if let id = ids.first {
-                Button("Open") { store.open(.group(id)) }
-                Divider()
-                Button("Hide from Statistics") { store.setHidden(true, .group(id), undoManager: undoManager) }
-            }
-        } primaryAction: { ids in
-            if let id = ids.first { store.open(.group(id)) }
-        }
-        .onKeyPress(.return) {
-            guard let id = store.navigation.groupSelection, rows.contains(where: { $0.id == id }) else { return .ignored }
-            store.open(.group(id))
-            return .handled
-        }
-        .overlay {
-            if rows.isEmpty {
-                if store.isCalculating { ProgressView() }
-                else { ContentUnavailableView("No group messages", systemImage: "person.2", description: Text("Try a different date range.")) }
-            }
-        }
-        .navigationTitle("Groups")
-        .navigationSubtitle(store.periodDescription ?? "")
-    }
+    private func row(_ id: String?) -> Row? { rows.first { $0.id == id } }
 }
 
 /// The total, with a thin bar for the sent and received split.
@@ -142,12 +135,4 @@ private struct LastMessage: View {
         Text(date.map { $0.formatted(date: .abbreviated, time: .omitted) } ?? "")
             .foregroundStyle(.secondary).monospacedDigit()
     }
-}
-
-private extension PersonStatistics {
-    var lastMessage: Date { latestMessage ?? .distantPast }
-}
-
-private extension GroupStatistics {
-    var lastMessage: Date { latestMessage ?? .distantPast }
 }

@@ -1,7 +1,5 @@
 # Validation
 
-The last full run passed 72 core tests and 106 app tests on December 19, 2026, with macOS 27.3 and Swift 6.4.4.
-
 ## Automated tests
 
 `swift test` runs the Swift Testing suites in two targets.

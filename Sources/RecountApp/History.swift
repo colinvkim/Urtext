@@ -33,7 +33,7 @@ struct PersonHistorySection: View {
                 GridRow {
                     Text(String(calendar.component(.year, from: year.year)))
                     HStack(spacing: 10) {
-                        Text(year.startShare.formatted(.percent.precision(.fractionLength(0))))
+                        Text(year.startShare.wholePercent)
                             .frame(minWidth: 38, alignment: .trailing)
                         Meter(fraction: year.startShare).frame(width: 72)
                     }

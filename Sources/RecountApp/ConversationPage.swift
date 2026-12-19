@@ -135,7 +135,7 @@ struct ConversationPage: View {
                 StatView(title: "Days you both texted", value: report.bothSentDays.formatted(),
                          detail: "of \(report.activeDays.formatted()) active days"),
                 StatView(title: "Share of direct messages",
-                         value: report.directShare.map { $0.formatted(.percent.precision(.fractionLength(0))) } ?? "None")]
+                         value: report.directShare?.wholePercent ?? "None")]
     }
 
     private func dynamics(_ report: StatisticsReport) -> some View {
@@ -175,7 +175,7 @@ struct ConversationPage: View {
     }
 
     private func share(_ part: Int, of whole: Int) -> String {
-        whole == 0 ? "None" : (Double(part) / Double(whole)).formatted(.percent.precision(.fractionLength(0)))
+        whole == 0 ? "None" : (Double(part) / Double(whole)).wholePercent
     }
 }
 
@@ -186,20 +186,9 @@ private struct Participants: View {
 
     var body: some View {
         let participants = Array(report.participants.prefix(12))
-        let most = Double(max(participants.map(\.count).max() ?? 0, 1))
         ReportSection(title: "Who writes", subtitle: report.participants.count > 12 ? "Top 12 of \(report.participants.count)" : nil) {
             VStack(spacing: 12) {
-                ForEach(participants) { participant in
-                    VStack(spacing: 5) {
-                        HStack {
-                            Text(store.participantName(participant)).lineLimit(1)
-                            Spacer()
-                            Text(participant.count.formatted()).monospacedDigit().foregroundStyle(.secondary)
-                        }
-                        Meter(fraction: Double(participant.count) / most, isEmphasized: participant.isMe)
-                    }
-                    .accessibilityElement(children: .combine)
-                }
+                ParticipantMeters(store: store, participants: participants)
             }
         }
     }

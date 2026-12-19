@@ -155,22 +155,16 @@ private struct TopPeople: View {
     }
 
     private func row(_ person: PersonStatistics) -> some View {
-        Button { store.open(.person(person.id)) } label: {
-            HStack(spacing: 12) {
-                Avatar(name: person.person.name, size: 32, photo: store.contactPhoto(for: person.id))
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(person.person.name).lineLimit(1)
-                        Spacer()
-                        Text(person.total.formatted()).monospacedDigit().foregroundStyle(.secondary)
-                    }
-                    SplitBar(leading: person.sent, trailing: person.received, height: 5)
+        PersonButton(store: store, personID: person.id, verticalPadding: 5) { name in
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(name).lineLimit(1)
+                    Spacer()
+                    Text(person.total.formatted()).monospacedDigit().foregroundStyle(.secondary)
                 }
+                SplitBar(leading: person.sent, trailing: person.received, height: 5)
             }
-            .padding(.vertical, 5)
-            .contentShape(.rect)
         }
-        .buttonStyle(.plain)
         .help("\(person.sent.formatted()) sent, \(person.received.formatted()) received")
         .accessibilityLabel(person.person.name)
         .accessibilityValue("\(person.total.formatted()) messages")
@@ -194,20 +188,13 @@ private struct MoversSection: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
             ForEach(movers) { mover in
-                let name = store.person(mover.personID)?.name ?? "Unknown sender"
-                Button { store.open(.person(mover.personID)) } label: {
-                    HStack(spacing: 12) {
-                        Avatar(name: name, size: 28, photo: store.contactPhoto(for: mover.personID))
-                        Text(name).lineLimit(1)
-                        Spacer()
-                        Text(mover.change, format: .number.sign(strategy: .always()))
-                            .monospacedDigit()
-                            .foregroundStyle(mover.change > 0 ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-                    }
-                    .padding(.vertical, 3)
-                    .contentShape(.rect)
+                PersonButton(store: store, personID: mover.personID, avatarSize: 28, verticalPadding: 3) { name in
+                    Text(name).lineLimit(1)
+                    Spacer()
+                    Text(mover.change, format: .number.sign(strategy: .always()))
+                        .monospacedDigit()
+                        .foregroundStyle(mover.change > 0 ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                 }
-                .buttonStyle(.plain)
                 .help("\(mover.previous.formatted()) then, \(mover.current.formatted()) now")
             }
         }
@@ -229,25 +216,18 @@ private struct DriftedSection: View {
     }
 
     private func row(_ drifted: DriftedPerson) -> some View {
-        let name = store.person(drifted.personID)?.name ?? "Unknown sender"
-        return Button { store.open(.person(drifted.personID)) } label: {
-            HStack(spacing: 12) {
-                Avatar(name: name, size: 32, photo: store.contactPhoto(for: drifted.personID))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(name).lineLimit(1)
-                    Text("Last message \(drifted.lastMessage, format: .relative(presentation: .named))")
-                        .font(.callout).foregroundStyle(.secondary)
-                }
-                Spacer()
-                Text("Previously \(drifted.earlierMonthlyAverage.formatted(.number.precision(.fractionLength(0)))) messages per month")
-                    .monospacedDigit().foregroundStyle(.secondary)
+        PersonButton(store: store, personID: drifted.personID, verticalPadding: 4) { name in
+            VStack(alignment: .leading, spacing: 1) {
+                Text(name).lineLimit(1)
+                Text("Last message \(drifted.lastMessage, format: .relative(presentation: .named))")
+                    .font(.callout).foregroundStyle(.secondary)
             }
-            .padding(.vertical, 4)
-            .contentShape(.rect)
+            Spacer()
+            Text("Previously \(drifted.earlierMonthlyAverage.formatted(.number.precision(.fractionLength(0)))) messages per month")
+                .monospacedDigit().foregroundStyle(.secondary)
         }
-        .buttonStyle(.plain)
         .help("\(plural(drifted.earlierCount, "message")) in the year before the last \(DriftedPerson.recentDays) days, \(drifted.recentCount.formatted()) since")
-        .accessibilityLabel(name)
+        .accessibilityLabel(store.personName(drifted.personID))
     }
 }
 
@@ -280,19 +260,14 @@ private struct MonthlyLeaders: View {
     @ViewBuilder private func cell(_ month: MonthlyTopContact) -> some View {
         let title = DateLabels.month(month.date, calendar: store.calendar)
         if let leader = month.leaders.first {
-            Button { store.open(.person(leader.id)) } label: {
-                HStack(spacing: 8) {
-                    Avatar(name: leader.person.name, size: 26, photo: store.contactPhoto(for: leader.id))
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(title).font(.caption).foregroundStyle(.secondary)
-                        Text(month.leaders.count > 1 ? "\(leader.person.name) +\(month.leaders.count - 1)" : leader.person.name)
-                            .font(.callout).lineLimit(1)
-                    }
-                    Spacer(minLength: 0)
+            PersonButton(store: store, personID: leader.id, avatarSize: 26, spacing: 8) { name in
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(title).font(.caption).foregroundStyle(.secondary)
+                    Text(month.leaders.count > 1 ? "\(name) +\(month.leaders.count - 1)" : name)
+                        .font(.callout).lineLimit(1)
                 }
-                .contentShape(.rect)
+                Spacer(minLength: 0)
             }
-            .buttonStyle(.plain)
             .help(month.leaders.map(\.person.name).formatted(.list(type: .and)) + ", \(plural(leader.total, "message"))")
         } else {
             VStack(alignment: .leading, spacing: 0) {

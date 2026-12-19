@@ -154,7 +154,7 @@ struct DirectionSplit: View {
 
     private func value(_ count: Int) -> String {
         guard showsShares else { return count.formatted() }
-        return (Double(count) / Double(max(leading + trailing, 1))).formatted(.percent.precision(.fractionLength(0)))
+        return (Double(count) / Double(max(leading + trailing, 1))).wholePercent
     }
 }
 
@@ -189,6 +189,50 @@ struct Avatar: View {
         .frame(width: size, height: size)
         .clipShape(.circle)
         .accessibilityHidden(true)
+    }
+}
+
+/// A row that opens a person's page: their photo, then `content`, which gets their name.
+struct PersonButton<Content: View>: View {
+    let store: AppStore
+    let personID: String
+    var avatarSize: CGFloat = 32
+    var spacing: CGFloat = 12
+    var verticalPadding: CGFloat = 0
+    @ViewBuilder let content: (String) -> Content
+
+    var body: some View {
+        let name = store.personName(personID)
+        Button { store.open(.person(personID)) } label: {
+            HStack(spacing: spacing) {
+                Avatar(name: name, size: avatarSize, photo: store.contactPhoto(for: personID))
+                content(name)
+            }
+            .padding(.vertical, verticalPadding)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// People in a group with their counts, each measured against the largest. My bar is in the accent color.
+struct ParticipantMeters: View {
+    let store: AppStore
+    let participants: [ParticipantStatistics]
+
+    var body: some View {
+        let most = Double(max(participants.map(\.count).max() ?? 0, 1))
+        ForEach(participants) { participant in
+            VStack(spacing: 5) {
+                HStack {
+                    Text(store.participantName(participant)).lineLimit(1)
+                    Spacer()
+                    Text(participant.count.formatted()).monospacedDigit().foregroundStyle(.secondary)
+                }
+                Meter(fraction: Double(participant.count) / most, isEmphasized: participant.isMe)
+            }
+            .accessibilityElement(children: .combine)
+        }
     }
 }
 

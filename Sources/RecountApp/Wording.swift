@@ -51,7 +51,7 @@ extension StatisticsReport {
             return ("None in the previous period", "arrow.up.right")
         case .available(let previous, _):
             let change = (Double(total - previous) / Double(previous) * 100).rounded()
-            let percent = (abs(change) / 100).formatted(.percent.precision(.fractionLength(0)))
+            let percent = (abs(change) / 100).wholePercent
             if change == 0 { return ("Same as the previous period", "equal") }
             return change > 0 ? ("Up \(percent) from the previous period", "arrow.up.right")
                 : ("Down \(percent) from the previous period", "arrow.down.right")
@@ -176,6 +176,11 @@ extension StatisticsHighlight {
     }
 }
 
+extension Double {
+    /// A fraction as a percentage without decimals: 0.25 is "25%".
+    var wholePercent: String { formatted(.percent.precision(.fractionLength(0))) }
+}
+
 /// "1 message", "2 messages". Pass the plural when adding "s" is wrong.
 func plural(_ count: Int, _ noun: String, _ plural: String? = nil) -> String {
     "\(count.formatted()) \(count == 1 ? noun : plural ?? noun + "s")"
@@ -199,6 +204,6 @@ extension ConversationDynamics {
     /// The share of conversations I started, as a percentage.
     var startShare: String {
         guard sessions > 0 else { return "None" }
-        return (Double(startedByMe) / Double(sessions)).formatted(.percent.precision(.fractionLength(0)))
+        return (Double(startedByMe) / Double(sessions)).wholePercent
     }
 }

@@ -108,19 +108,12 @@ struct ReactionsCard: View {
                 Text("No one yet").foregroundStyle(.tertiary).padding(.vertical, 3)
             }
             ForEach(counts.prefix(5)) { count in
-                let name = store.person(count.personID)?.name ?? "Unknown sender"
-                Button { store.open(.person(count.personID)) } label: {
-                    HStack(spacing: 10) {
-                        Avatar(name: name, size: 26, photo: store.contactPhoto(for: count.personID))
-                        Text(name).lineLimit(1)
-                        Spacer()
-                        Text(count.count.formatted()).monospacedDigit().foregroundStyle(.secondary)
-                    }
-                    .padding(.vertical, 3)
-                    .contentShape(.rect)
+                PersonButton(store: store, personID: count.personID, avatarSize: 26, spacing: 10, verticalPadding: 3) { name in
+                    Text(name).lineLimit(1)
+                    Spacer()
+                    Text(count.count.formatted()).monospacedDigit().foregroundStyle(.secondary)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(name)
+                .accessibilityLabel(store.personName(count.personID))
                 .accessibilityValue(plural(count.count, "reaction"))
             }
         }
@@ -169,21 +162,9 @@ struct ConversationReactions: View {
     }
 
     private var reactors: some View {
-        let shown = Array(summary.reactors.prefix(5))
-        let most = Double(max(shown.first?.count ?? 0, 1))
-        return VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 10) {
             Text("Who reacts most").font(.subheadline).foregroundStyle(.secondary)
-            ForEach(shown) { participant in
-                VStack(spacing: 5) {
-                    HStack {
-                        Text(store.participantName(participant)).lineLimit(1)
-                        Spacer()
-                        Text(participant.count.formatted()).monospacedDigit().foregroundStyle(.secondary)
-                    }
-                    Meter(fraction: Double(participant.count) / most, isEmphasized: participant.isMe)
-                }
-                .accessibilityElement(children: .combine)
-            }
+            ParticipantMeters(store: store, participants: Array(summary.reactors.prefix(5)))
         }
     }
 }
