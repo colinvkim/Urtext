@@ -84,4 +84,15 @@ struct PersonHistoryTests {
         let report = engine(records).report(in: DateRange(start: date(2025, 1, 1, 0), end: date(2025, 6, 1, 0)))
         #expect(report.history == nil)
     }
+
+    @Test("A report names the scope's latest message, whatever the range, and leaves out hidden people")
+    func lastMessageIgnoresTheRange() {
+        let march = DateRange(start: date(2025, 3, 1, 0), end: date(2025, 4, 1, 0))
+        let report = engine(records).report(for: .person("alice"), in: march)
+        #expect(report.total == 0)
+        #expect(report.lastMessage == date(2025, 5, 10, 10, 15))
+        #expect(engine(records).report(for: .group("g"), in: march).lastMessage == date(2025, 5, 20))
+        #expect(engine(records).report(for: .person("bob"), in: march).lastMessage == nil)
+        #expect(engine(records, hiding: ["alice"]).report(for: .person("alice"), in: march).lastMessage == nil)
+    }
 }

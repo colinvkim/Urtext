@@ -225,7 +225,7 @@ private struct DateRangeMenu: View {
 
     var body: some View {
         Menu {
-            Picker("Period", selection: Binding { store.preset } set: { choose($0) }) {
+            Picker("Period", selection: Binding { store.preset } set: { store.choose($0) }) {
                 ForEach(DatePreset.allCases.filter { $0 != .custom }) { Text($0.title).tag($0) }
                 if store.preset == .custom { Text(store.periodDescription ?? "Custom").tag(DatePreset.custom) }
             }
@@ -261,7 +261,7 @@ private struct DateRangeMenu: View {
                         store.customStart = start
                         store.customEnd = end
                         isEditingCustom = false
-                        choose(.custom)
+                        store.choose(.custom)
                     }
                     .keyboardShortcut(.defaultAction)
                     .disabled(end < start)
@@ -270,11 +270,5 @@ private struct DateRangeMenu: View {
             }
             .frame(width: 300)
         }
-    }
-
-    private func choose(_ preset: DatePreset) {
-        guard preset != store.preset || preset == .custom else { return }
-        store.preset = preset
-        store.refreshStatistics()
     }
 }

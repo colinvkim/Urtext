@@ -290,6 +290,13 @@ final class AppStore {
 
     // MARK: Statistics
 
+    /// Switches every number to a period. Choosing Custom again applies its new dates.
+    func choose(_ preset: DatePreset) {
+        guard preset != self.preset || preset == .custom else { return }
+        self.preset = preset
+        refreshStatistics()
+    }
+
     func refreshStatistics() {
         guard let dataset else { return }
         revision += 1

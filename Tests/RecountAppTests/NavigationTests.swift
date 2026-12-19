@@ -57,6 +57,30 @@ struct NavigationTests {
         #expect(await calculator.detailCalls.isEmpty)
     }
 
+    @Test("Choosing All Time from a quiet person's page keeps the page open and finds their messages")
+    func showAllTimeFromQuietPage() async throws {
+        let (store, defaults, suite) = makeStore(using: LocalStatisticsCalculator())
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var data = fixture
+        let twoYearsAgo = Calendar.current.date(byAdding: .year, value: -2, to: .now)!
+        data.messages = data.messages.filter { $0.conversationID != "bob" }
+            + [MessageRecord(id: "old", date: twoYearsAgo, conversationID: "bob", senderID: "b", isFromMe: false)]
+        store.install(data, from: source)
+        try await waitForStatistics(store)
+        store.open(.person("b"))
+        await store.loadReport(for: .person("b"))
+        #expect(store.report(for: .person("b"))?.total == 0)
+        #expect(store.report(for: .person("b"))?.lastMessage == twoYearsAgo)
+
+        store.choose(.allTime)
+        await store.loadReport(for: .person("b"))
+        #expect(store.report(for: .person("b"))?.total == 1)
+        #expect(store.navigation.path == [.person("b")])
+        let revision = store.revision
+        store.choose(.allTime)
+        #expect(store.revision == revision)
+    }
+
     /// Seven people. This year p1 is busiest and p7 quietest; last year the order is reversed.
     private var sevenPeople: MessageDataset {
         let lastYear = Calendar.current.date(byAdding: .year, value: -1, to: .now)!

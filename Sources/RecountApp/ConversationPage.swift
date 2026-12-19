@@ -24,7 +24,12 @@ struct ConversationPage: View {
         ReportScroll(anchor: report == nil ? nil : "conversation") {
             header
             if store.isHidden(scope) { hiddenNotice }
-            if let report {
+            if let report, report.total == 0 {
+                // Nothing is counted while hidden, so the notice above says enough.
+                if !store.isHidden(scope) { noMessages(since: report.lastMessage) }
+                if !report.reactionSummary.isEmpty { reactions(report) }
+                history(report)
+            } else if let report {
                 Summary(report: report, calendar: store.calendar, names: names, stats: stats(report))
                 ActivityChart(report: report, calendar: store.calendar, names: names)
                 if group != nil {
@@ -119,6 +124,25 @@ struct ConversationPage: View {
         }
         .padding(12)
         .background(.fill.quinary, in: .rect(cornerRadius: 12, style: .continuous))
+    }
+
+    /// Stands in for the page's numbers when the period has none. The last message may be before or after it.
+    private func noMessages(since lastMessage: Date?) -> some View {
+        ContentUnavailableView {
+            Label(lastMessage == nil && group == nil ? "No direct messages" : "No messages in this period",
+                  systemImage: "bubble.left.and.bubble.right")
+        } description: {
+            if let lastMessage {
+                Text("The last one was on \(DateLabels.day(lastMessage, calendar: store.calendar, includeYear: true)).")
+            } else if group == nil {
+                Text("Messages in groups aren’t counted here.")
+            }
+        } actions: {
+            if lastMessage != nil && store.preset != .allTime {
+                Button("Show All Time") { store.choose(.allTime) }
+            }
+        }
+        .frame(maxWidth: .infinity)
     }
 
     private func reactions(_ report: StatisticsReport) -> some View {

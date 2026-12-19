@@ -207,6 +207,7 @@ public struct StatisticsEngine: Sendable {
             emojiAnalysisEnabled: emojiAnalysisEnabled, emojis: emojis.ranked, emojiAnalyzedMessages: emojis.analyzedMessages,
             reactionSummary: tapbacks.summary(for: scope, directPeople: directPeople),
             history: { if case .person(let id) = scope { history(for: id) } else { nil } }(),
+            lastMessage: messages.last { $0.kind == .message && covers($0.conversationID) }?.date,
             drifted: isOverview ? driftedPeople() : []
         )
     }

@@ -31,6 +31,8 @@ public struct StatisticsReport: Sendable {
     public var reactionSummary: ReactionSummary
     /// A person's whole history, whatever the range. Person scope only, and nil without direct messages.
     public var history: PersonHistory?
+    /// The scope's latest message, whatever the range. Nil without any.
+    public var lastMessage: Date?
     /// People who went quiet, as of the import and whatever the range. Overview only.
     public var drifted: [DriftedPerson]
 
