@@ -24,6 +24,19 @@ struct SearchTests {
         #expect(!Search(query: "blair@example.com", people: [alex, blair]).matches(group))
     }
 
+    @Test("A group says which members matched only when its own name didn't")
+    func matchingMembers() {
+        let both = Conversation(id: "both", title: "Rivera reunion", participantIDs: ["blair", "alex"], isGroup: true)
+        let people = [alex, blair]
+        #expect(Search(query: "rivera", people: people).matchingMembers(of: group).map(\.id) == ["alex"])
+        #expect(Search(query: "rivera", people: people).matchingMembers(of: both).isEmpty)
+        #expect(Search(query: "a", people: people).matchingMembers(of: group).map(\.id) == [])
+        #expect(SearchResults.GroupResult(conversation: group, matchingMembers: [alex]).notes == ["Includes Alex Rivera"])
+        #expect(SearchResults.GroupResult(conversation: group, matchingMembers: [alex, blair], isOutsidePeriod: true).notes
+                == ["Includes Alex Rivera +1", "No messages in this period"])
+        #expect(SearchResults.GroupResult(conversation: both).notes.isEmpty)
+    }
+
     @Test("Group titles and empty searches work without a resolved participant")
     func titleAndEmptySearch() {
         #expect(Search(query: " weekend ", people: []).matches(group))

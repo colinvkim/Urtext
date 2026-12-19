@@ -76,6 +76,10 @@ public struct StatisticsEngine: Sendable {
     private let standingReactions: [String: StandingReaction]
     /// People with an included direct conversation.
     private let directPeople: Set<String>
+    /// Everyone with an included direct message, whatever dates are selected, the latest message first.
+    public let allPeople: [Person]
+    /// Every group with an included message, whatever dates are selected, the latest message first.
+    public let allGroups: [Conversation]
 
     public init(dataset: MessageDataset, excludedPersonIDs: Set<String> = [],
                 excludedConversationIDs: Set<String> = [], calendar: Calendar = .current) {
@@ -102,6 +106,20 @@ public struct StatisticsEngine: Sendable {
         self.messages = kept.sorted { $0.date == $1.date ? $0.id < $1.id : $0.date < $1.date }
         self.standingReactions = Self.standingReactions(in: messages)
         self.directPeople = Set(included.compactMap { conversations[$0]?.personID })
+        var seenConversations = Set<String>()
+        let latestFirst = messages.reversed().lazy.filter { $0.kind == .message }.map(\.conversationID)
+            .filter { seenConversations.insert($0).inserted }.compactMap { conversations[$0] }
+        var people: [Person] = [], groups: [Conversation] = []
+        var seenPeople = Set<String>()
+        for conversation in latestFirst {
+            if conversation.isGroup {
+                groups.append(conversation)
+            } else if let id = conversation.personID, seenPeople.insert(id).inserted, let person = peopleByID[id] {
+                people.append(person)
+            }
+        }
+        self.allPeople = people
+        self.allGroups = groups
     }
 
     /// Uses the same canonical records, exclusions, scope, and dates as the statistics.

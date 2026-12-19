@@ -21,6 +21,28 @@ extension Conversation {
     var name: String { displayName ?? title ?? "Unnamed group" }
 }
 
+extension SearchResults.PersonResult {
+    /// What the row says under the name.
+    var notes: [String] { isOutsidePeriod ? [SearchResults.outsidePeriod] : [] }
+}
+
+extension SearchResults.GroupResult {
+    /// Why the group is in the results when its name doesn't say, and whether the period has any of its messages.
+    var notes: [String] {
+        var notes: [String] = []
+        if let first = matchingMembers.first {
+            let more = matchingMembers.count - 1
+            notes.append("Includes \(first.name)" + (more == 0 ? "" : " +\(more.formatted())"))
+        }
+        if isOutsidePeriod { notes.append(SearchResults.outsidePeriod) }
+        return notes
+    }
+}
+
+private extension SearchResults {
+    static let outsidePeriod = "No messages in this period"
+}
+
 extension DataSource {
     var name: String {
         switch self {
@@ -48,7 +70,7 @@ extension StatisticsReport {
     var change: (text: String, symbol: String)? {
         switch comparison {
         case .available(let previous, _) where previous == 0:
-            return ("None in the previous period", "arrow.up.right")
+            return ("None in the previous period", total == 0 ? "equal" : "arrow.up.right")
         case .available(let previous, _):
             let change = (Double(total - previous) / Double(previous) * 100).rounded()
             let percent = (abs(change) / 100).wholePercent

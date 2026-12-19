@@ -190,6 +190,44 @@ struct NavigationTests {
         #expect(store.navigation.search == "nobody")
     }
 
+    @Test("Search finds people and groups without messages in the period, after the ones with some")
+    func searchReachesOutsideThePeriod() async throws {
+        let (store, defaults, suite) = makeStore(using: LocalStatisticsCalculator())
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let longAgo = Calendar.current.date(byAdding: .year, value: -3, to: .now)!
+        var data = fixture
+        data.messages += [
+            MessageRecord(id: "c1", date: longAgo, conversationID: "cleo", senderID: "c", isFromMe: false),
+            MessageRecord(id: "o1", date: longAgo, conversationID: "old", senderID: "c", isFromMe: false)
+        ]
+        data.people += [Person(id: "c", addresses: ["cleo@example.com"]), Person(id: "d", addresses: ["dan@example.com"])]
+        data.conversations += [
+            Conversation(id: "cleo", participantIDs: ["c"], isGroup: false),
+            Conversation(id: "old", title: "Old club", participantIDs: ["c", "d"], isGroup: true)
+        ]
+        store.install(data, from: source)
+        try await waitForStatistics(store)
+
+        store.navigation.search = "example.com"
+        #expect(store.searchResults?.people.map(\.id) == ["a", "b", "c"])
+        #expect(store.searchResults?.people.map(\.isOutsidePeriod) == [false, false, true])
+        #expect(store.searchResults?.groups.map(\.id) == ["group", "old"])
+        #expect(store.searchResults?.groups.map(\.isOutsidePeriod) == [false, true])
+
+        store.navigation.search = "cleo"
+        #expect(store.searchResults?.groups.first?.matchingMembers.map(\.id) == ["c"])
+        store.openFirstSearchResult()
+        #expect(store.navigation.path == [.person("c")])
+        await store.loadReport(for: .person("c"))
+        #expect(store.report(for: .person("c"))?.total == 0)
+
+        store.setHidden(true, .person("c"))
+        try await waitForStatistics(store)
+        store.navigation.search = "cleo"
+        #expect(store.searchResults?.people.isEmpty == true)
+        #expect(store.searchResults?.groups.map(\.id) == ["old"])
+    }
+
     @Test("Details are calculated lazily once per scope without rebuilding the summary")
     func detailsAreCachedByScope() async throws {
         let calculator = RecordingStatisticsCalculator()

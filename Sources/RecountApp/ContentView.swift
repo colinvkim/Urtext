@@ -137,20 +137,15 @@ private struct Sidebar: View {
             if let results {
                 if !results.people.isEmpty {
                     Section("People") {
-                        ForEach(results.people) { row($0.person) }
+                        ForEach(results.people) { row($0.person, notes: $0.notes) }
                     }
                 }
                 if !results.groups.isEmpty {
                     Section("Groups") {
                         ForEach(results.groups) { group in
-                            Button { store.show(.group(group.id)) } label: {
-                                Label {
-                                    Text(group.conversation.name)
-                                } icon: {
-                                    Avatar(name: group.conversation.name, size: 20, isGroup: true)
-                                }
+                            row(.group(group.id), name: group.conversation.name, notes: group.notes) {
+                                Avatar(name: group.conversation.name, size: 20, isGroup: true)
                             }
-                            .buttonStyle(.plain)
                         }
                     }
                 }
@@ -171,12 +166,23 @@ private struct Sidebar: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { footer }
     }
 
-    private func row(_ person: Person) -> some View {
-        Button { store.show(.person(person.id)) } label: {
+    private func row(_ person: Person, notes: [String] = []) -> some View {
+        row(.person(person.id), name: person.name, notes: notes) {
+            Avatar(name: person.name, size: 20, photo: store.contactPhoto(for: person.id))
+        }
+    }
+
+    private func row(_ scope: StatisticsScope, name: String, notes: [String], @ViewBuilder avatar: () -> Avatar) -> some View {
+        Button { store.show(scope) } label: {
             Label {
-                Text(person.name)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(name).lineLimit(1)
+                    ForEach(notes, id: \.self) { note in
+                        Text(note).font(.caption).foregroundStyle(.secondary).lineLimit(1).help(note)
+                    }
+                }
             } icon: {
-                Avatar(name: person.name, size: 20, photo: store.contactPhoto(for: person.id))
+                avatar()
             }
         }
         .buttonStyle(.plain)

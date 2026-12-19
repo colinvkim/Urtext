@@ -167,12 +167,20 @@ final class AppStore {
     /// The busiest people in the selected period, as the sidebar and the Overview list them.
     var topPeople: [PersonStatistics] { Array(people.prefix(5)) }
 
-    /// The people and groups the sidebar search finds, or nil when the search is blank.
+    /// The people and groups the sidebar search finds in any period, or nil when the search is blank.
     var searchResults: SearchResults? {
         let search = Search(query: navigation.search, people: dataset?.people ?? [])
         guard !search.isBlank else { return nil }
-        return SearchResults(people: people.filter { search.matches($0.person) },
-                             groups: groups.filter { search.matches($0.conversation) })
+        let activePeople = Set(people.map(\.id)), activeGroups = Set(groups.map(\.id))
+        let foundPeople = (people.map(\.person) + (engine?.allPeople ?? []).filter { !activePeople.contains($0.id) })
+            .filter(search.matches)
+        let foundGroups = (groups.map(\.conversation) + (engine?.allGroups ?? []).filter { !activeGroups.contains($0.id) })
+            .filter(search.matches)
+        return SearchResults(
+            people: foundPeople.map { .init(person: $0, isOutsidePeriod: !activePeople.contains($0.id)) },
+            groups: foundGroups.map {
+                .init(conversation: $0, matchingMembers: search.matchingMembers(of: $0), isOutsidePeriod: !activeGroups.contains($0.id))
+            })
     }
 
     /// Opens the top search result, as Return in the search field does.
