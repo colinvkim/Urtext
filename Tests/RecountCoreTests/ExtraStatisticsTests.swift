@@ -229,7 +229,7 @@ struct ExtraStatisticsTests {
     func testMoversUseThresholdAndLimit() throws {
         /// Each person's direct messages in January (the previous period) and February (the selected one).
         let counts: [String: (january: Int, february: Int)] = [
-            "p-30": (0, 30), "p-15": (0, 15), "p-10": (5, 15), "p-9": (5, 14),
+            "p-30": (0, 30), "p-10": (5, 15), "p-9": (5, 14),
             "m-25": (25, 0), "m-20": (20, 0), "m-12": (14, 2), "m-10": (12, 2), "m-9": (11, 2)
         ]
         var records: [MessageRecord] = []
@@ -245,9 +245,7 @@ struct ExtraStatisticsTests {
         let engine = StatisticsEngine(dataset: data, calendar: calendar)
 
         let movers = try #require(engine.report(in: february).movers)
-        #expect(Movers.minimumChange == 10)
         #expect(movers.rising == [Mover(personID: "p-30", current: 30, previous: 0),
-                                  Mover(personID: "p-15", current: 15, previous: 0),
                                   Mover(personID: "p-10", current: 15, previous: 5)])
         #expect(movers.falling == [Mover(personID: "m-25", current: 0, previous: 25),
                                    Mover(personID: "m-20", current: 0, previous: 20),

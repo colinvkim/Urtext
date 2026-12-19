@@ -62,7 +62,6 @@ struct PersonHistoryTests {
     func yearsNeedEnoughReplies() throws {
         let engine = engine(records)
         let history = try #require(engine.history(for: "alice"))
-        #expect(YearTrend.minimumReplies == 10)
         #expect(history.years.map { calendar.component(.year, from: $0.year) } == [2023, 2025])
         let first = history.years[0]
         #expect(first.startedByMe == 2 && first.startedByThem == 10)

@@ -35,7 +35,6 @@ struct ConversationDynamicsTests {
                        message("exactly-six-hours", date(3, 1, 15, 10)),
                        message("under-six-hours", date(3, 1, 21, 9), me: true)]
         let dynamics = engine(records).report(for: .person("alice"), in: march).dynamics
-        #expect(ConversationDynamics.sessionGap == 6 * 60 * 60)
         #expect(dynamics.sessions == 3)
         #expect(dynamics.startedByMe == 1)
         #expect(dynamics.startedByOthers == 2)

@@ -186,22 +186,28 @@ struct OnboardingFlowTests {
 
     @Test("A late timer or access check changes nothing once the step has moved on")
     func staleEvents() {
-        var flow = flow(.access(.granted), .loadFinished(succeeded: true))
-        #expect(flow.send(.access(.granted)) == nil)
-        flow.send(.celebrationEnded)
-        flow.send(.settingsOpened)
-        flow.send(.contactsAnswered)
-        flow.send(.back)
-        #expect(flow.step == .finished)
+        // Sample data leaves the Contacts question due, so a late event could bring it up.
+        var flow = flow(asksContacts: true, .access(.denied), .loadStarted(.sample), .loadFinished(succeeded: true))
+        let finished = flow
+        #expect(finished.step == .finished)
+        for event in [OnboardingEvent.access(.granted), .celebrationEnded, .settingsOpened, .contactsAnswered, .back] {
+            #expect(flow.send(event) == nil)
+            #expect(flow == finished)
+        }
     }
 }
 
 /// Writes the smallest database the access check can read: SQLite with a `message` table.
-func writeMessagesDatabase(to url: URL) throws {
+func writeMessagesDatabase(to url: URL) throws { try writeMessagesDatabase(to: url, messages: 1) }
+
+func writeMessagesDatabase(to url: URL, messages: Int) throws {
     var database: OpaquePointer?
     defer { sqlite3_close(database) }
     try #require(sqlite3_open(url.path, &database) == SQLITE_OK)
     try #require(sqlite3_exec(database, "CREATE TABLE message (ROWID INTEGER PRIMARY KEY)", nil, nil, nil) == SQLITE_OK)
+    for _ in 0..<messages {
+        try #require(sqlite3_exec(database, "INSERT INTO message DEFAULT VALUES", nil, nil, nil) == SQLITE_OK)
+    }
 }
 
 @Suite("Messages access")
@@ -214,9 +220,9 @@ struct MessagesAccessTests {
         return url
     }
 
-    @Test("A database SQLite can query means access is granted")
-    func readableDatabase() throws {
-        let url = try temporaryFile(permissions: 0o644)
+    @Test("A database SQLite can query means access is granted, with or without messages", arguments: [0, 1])
+    func readableDatabase(messages: Int) throws {
+        let url = try temporaryFile(permissions: 0o644) { try writeMessagesDatabase(to: $0, messages: messages) }
         defer { try? FileManager.default.removeItem(at: url) }
         #expect(MessagesAccessController(databaseURL: url).check() == .granted)
     }

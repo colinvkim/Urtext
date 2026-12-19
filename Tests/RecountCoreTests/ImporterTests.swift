@@ -416,10 +416,10 @@ struct ImporterTests {
     func unsupportedFiles() throws {
         let fixture = try DatabaseFixture()
         try fixture.execute("CREATE TABLE unrelated (value TEXT)")
-        #expect(throws: MessagesImportError.self) { try MessagesImporter().load(from: fixture.url) }
-        #expect(throws: MessagesImportError.self) { try MessagesImporter().load(from: URL(string: "https://example.com/chat.db")!) }
+        #expect(throws: MessagesImportError.unsupportedSchema) { try MessagesImporter().load(from: fixture.url) }
+        #expect(throws: MessagesImportError.notLocalFile) { try MessagesImporter().load(from: URL(string: "https://example.com/chat.db")!) }
         let missing = fixture.url.deletingLastPathComponent().appendingPathComponent("missing.db")
-        #expect(throws: MessagesImportError.self) { try MessagesImporter().load(from: missing) }
+        #expect(throws: MessagesImportError.cannotOpen) { try MessagesImporter().load(from: missing) }
         #expect(!FileManager.default.fileExists(atPath: missing.path))
     }
 

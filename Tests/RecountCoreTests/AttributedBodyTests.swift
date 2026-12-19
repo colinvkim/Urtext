@@ -25,10 +25,11 @@ struct AttributedBodyTests {
     }
 
     @Test("Damaged bodies give no text instead of a guess")
-    func damaged() {
+    func damaged() throws {
         let body = archivedBody("Hello there")
+        let text = try #require(body.range(of: Data("Hello there".utf8)))
         #expect(AttributedBody.string(from: Data([0xFF, 0x01, 0x02, 0x03])) == nil)
-        #expect(AttributedBody.string(from: body.prefix(body.count / 2)) == nil)
+        #expect(AttributedBody.string(from: body.prefix(text.lowerBound + 5)) == nil)
         #expect(AttributedBody.string(from: Data()) == nil)
     }
 

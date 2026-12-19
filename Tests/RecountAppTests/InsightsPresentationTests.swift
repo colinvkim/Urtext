@@ -37,10 +37,10 @@ struct InsightsPresentationTests {
         let streak = StatisticsHighlight.longestStreak(personID: "a", streak: DayStreak(start: start, days: 14))
         #expect(streak.sentence(calendar: calendar, locale: locale, name: { _ in "Alex" })
                 == "You and Alex talked 14 days in a row, starting June 3.")
-        let replies = ReplyTime(median: 240, samples: 20)
+        let replies = ReplyTime(median: 250, samples: 20)
         let fastest = StatisticsHighlight.quickestReplier(personID: "a", replies: replies)
         #expect(fastest.sentence(calendar: calendar, locale: locale, name: { _ in "Alex" })
-                == "Alex replies fastest, usually within \(replies.text).")
+                == "Alex replies fastest, usually within 4 min.")
     }
 
     @Test("The change names the dates it compares with")
@@ -56,9 +56,8 @@ struct InsightsPresentationTests {
             report.comparison = .available(previousTotal: previous, previousRange: january)
             return report.change(calendar: calendar, locale: Locale(identifier: "en_US"))?.text.replacing("\u{2009}", with: " ")
         }
-        #expect(change(from: 100, to: 106)?.hasSuffix(" from Jan 1 – 31, 2025") == true)
-        #expect(change(from: 100, to: 106)?.hasPrefix("Up ") == true)
-        #expect(change(from: 100, to: 50)?.hasPrefix("Down ") == true)
+        #expect(change(from: 100, to: 106) == "Up 6% from Jan 1 – 31, 2025")
+        #expect(change(from: 100, to: 50) == "Down 50% from Jan 1 – 31, 2025")
         #expect(change(from: 100, to: 100) == "Same as Jan 1 – 31, 2025")
         #expect(change(from: 0, to: 5) == "None in Jan 1 – 31, 2025")
         report.comparison = .noPreviousPeriod
