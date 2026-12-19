@@ -83,6 +83,27 @@ struct ChartPresentationTests {
         #expect(HeatmapNavigation.moving(from: days[2].date, byDays: -1, in: days, calendar: calendar) == days[1].date)
     }
 
+    @Test("The calendar lists every year it covers, latest first, and falls back to the latest")
+    func heatmapYears() throws {
+        let calendar = calendar("UTC")
+        let first = try #require(calendar.date(from: DateComponents(year: 2024, month: 12, day: 30)))
+        let days = (0..<400).map { DateBucket(date: calendar.date(byAdding: .day, value: $0, to: first)!) }
+        let years = HeatmapNavigation.years(of: days, calendar: calendar)
+        #expect(years == [2026, 2025, 2024])
+        #expect(HeatmapNavigation.years(of: [], calendar: calendar).isEmpty)
+        #expect(YearPicker.shown(nil, in: years) == 2026)
+        #expect(YearPicker.shown(2025, in: years) == 2025)
+        #expect(YearPicker.shown(2019, in: years) == 2026)
+    }
+
+    @Test("Calendar shades split active days into quarters and leave empty days out")
+    func heatmapShades() {
+        let scale = HeatmapScale(counts: [0, 0, 10, 20, 30, 40, 50, 60, 70, 5000])
+        #expect([0, 10, 20, 30, 40, 50, 60, 70, 5000].map(scale.level) == [0, 1, 1, 2, 2, 3, 3, 4, 4])
+        #expect(HeatmapScale(counts: [0, 7, 7, 7]).level(of: 7) == 1)
+        #expect(HeatmapScale(counts: [0, 0]).level(of: 0) == 0)
+    }
+
     @Test("Heatmap month columns use the calendar's first weekday")
     func heatmapMonthColumns() throws {
         var calendar = calendar("UTC")

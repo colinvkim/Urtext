@@ -241,15 +241,10 @@ private struct MonthlyLeaders: View {
     }
 
     var body: some View {
-        let shownYear = year.flatMap { years.contains($0) ? $0 : nil } ?? years.first
+        let shownYear = YearPicker.shown(year, in: years)
         let shown = months.filter { store.calendar.component(.year, from: $0.date) == shownYear }
         ReportSection(title: "Top person by month") {
-            if years.count > 1 {
-                Picker("Year", selection: Binding { shownYear ?? 0 } set: { year = $0 }) {
-                    ForEach(years, id: \.self) { Text(String($0)).tag($0) }
-                }
-                .labelsHidden().fixedSize()
-            }
+            if years.count > 1 { YearPicker(years: years, year: $year) }
         } content: {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12, alignment: .leading)], spacing: 14) {
                 ForEach(shown) { cell($0) }

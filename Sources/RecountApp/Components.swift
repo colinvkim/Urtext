@@ -279,11 +279,29 @@ struct Meter: View {
     }
 }
 
+/// Picks one of several years. Nil, or a year that isn't listed, means the first.
+struct YearPicker: View {
+    let years: [Int]
+    @Binding var year: Int?
+
+    nonisolated static func shown(_ year: Int?, in years: [Int]) -> Int? {
+        year.flatMap { years.contains($0) ? $0 : nil } ?? years.first
+    }
+
+    var body: some View {
+        Picker("Year", selection: Binding { Self.shown(year, in: years) ?? 0 } set: { year = $0 }) {
+            ForEach(years, id: \.self) { Text(String($0)).tag($0) }
+        }
+        .labelsHidden().fixedSize()
+    }
+}
+
 /// Messages over time as stacked bars, or as a calendar of days.
 struct ActivityChart: View {
     let report: StatisticsReport
     let calendar: Calendar
     @State private var showsCalendar = false
+    @State private var calendarYear: Int?
 
     private var unit: Calendar.Component {
         switch report.activityGranularity { case .day: .day; case .week: .weekOfYear; case .month: .month }
@@ -299,15 +317,20 @@ struct ActivityChart: View {
     }
 
     var body: some View {
+        let years = HeatmapNavigation.years(of: report.dailyActivity, calendar: calendar)
         ReportSection(title: title) {
-            Picker("View", selection: $showsCalendar) {
-                Image(systemName: "chart.bar.fill").help("Chart").tag(false)
-                Image(systemName: "calendar").help("Calendar").tag(true)
+            HStack(spacing: 12) {
+                if showsCalendar && years.count > 1 { YearPicker(years: years, year: $calendarYear) }
+                Picker("View", selection: $showsCalendar) {
+                    Image(systemName: "chart.bar.fill").help("Chart").tag(false)
+                    Image(systemName: "calendar").help("Calendar").tag(true)
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
             }
-            .pickerStyle(.segmented).labelsHidden().fixedSize()
         } content: {
             if showsCalendar {
-                CalendarHeatmap(days: report.dailyActivity, calendar: calendar)
+                CalendarHeatmap(days: report.dailyActivity, calendar: calendar,
+                                shownYear: YearPicker.shown(calendarYear, in: years), year: $calendarYear)
             } else {
                 SentReceivedBars(buckets: report.activity, unit: unit, calendar: calendar,
                                  labelsEveryMonth: labelsEveryMonth, label: bucketLabel)
@@ -455,57 +478,69 @@ struct Punchcard: View {
     }
 }
 
-/// Every day of the selected period as a square, a year at a time. Arrow keys move the selection.
+/// Every day of the selected period as a square, a year at a time. Arrow keys move the selection, across years too.
 struct CalendarHeatmap: View {
     let days: [DateBucket]
     let calendar: Calendar
+    let shownYear: Int?
+    @Binding var year: Int?
     @State private var selectedDate: Date?
     @FocusState private var isFocused: Bool
     private let cell: CGFloat = 13
     private let gap: CGFloat = 3
 
-    private var year: Int {
-        calendar.component(.year, from: selectedDate ?? days.last?.date ?? .now)
-    }
-    private var yearDays: [DateBucket] { days.filter { calendar.component(.year, from: $0.date) == year } }
+    private var yearDays: [DateBucket] { days.filter { calendar.component(.year, from: $0.date) == shownYear } }
     private var selected: DateBucket? { days.first { $0.date == selectedDate } }
 
     var body: some View {
-        let maximum = max(days.map(\.count).max() ?? 0, 1)
+        let scale = HeatmapScale(counts: days.map(\.count))
         let shown = yearDays
         let offset = shown.first.map { HeatmapNavigation.leadingDays($0.date, calendar: calendar) } ?? 0
         VStack(alignment: .leading, spacing: 8) {
-            ScrollView(.horizontal) {
-                VStack(alignment: .leading, spacing: 4) {
-                    ZStack(alignment: .topLeading) {
-                        ForEach(HeatmapNavigation.monthMarkers(days: shown, calendar: calendar)) { marker in
-                            Text(DateLabels.month(marker.date, calendar: calendar))
-                                .offset(x: CGFloat(marker.column) * (cell + gap))
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ZStack(alignment: .topLeading) {
+                            ForEach(HeatmapNavigation.monthMarkers(days: shown, calendar: calendar)) { marker in
+                                Text(DateLabels.month(marker.date, calendar: calendar))
+                                    .offset(x: CGFloat(marker.column) * (cell + gap))
+                            }
                         }
-                    }
-                    .font(.caption).foregroundStyle(.secondary)
-                    .frame(height: 14, alignment: .topLeading)
-                    LazyHGrid(rows: Array(repeating: GridItem(.fixed(cell), spacing: gap), count: 7), spacing: gap) {
-                        ForEach(0..<offset, id: \.self) { _ in Color.clear.frame(width: cell, height: cell) }
-                        ForEach(shown) { day in
-                            RoundedRectangle(cornerRadius: 3, style: .continuous)
-                                .fill(day.count == 0 ? AnyShapeStyle(.fill.tertiary)
-                                      : AnyShapeStyle(Color.accentColor.opacity(0.25 + 0.75 * sqrt(Double(day.count) / Double(maximum)))))
-                                .frame(width: cell, height: cell)
-                                .overlay {
-                                    if day.date == selectedDate {
-                                        RoundedRectangle(cornerRadius: 3, style: .continuous).strokeBorder(.primary, lineWidth: 1.5)
+                        .font(.caption).foregroundStyle(.secondary)
+                        .frame(height: 14, alignment: .topLeading)
+                        LazyHGrid(rows: Array(repeating: GridItem(.fixed(cell), spacing: gap), count: 7), spacing: gap) {
+                            ForEach(0..<offset, id: \.self) { _ in Color.clear.frame(width: cell, height: cell) }
+                            ForEach(shown) { day in
+                                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                    .fill(HeatmapScale.style(level: scale.level(of: day.count)))
+                                    .frame(width: cell, height: cell)
+                                    .overlay {
+                                        if day.date == selectedDate {
+                                            RoundedRectangle(cornerRadius: 3, style: .continuous).strokeBorder(.primary, lineWidth: 1.5)
+                                        }
                                     }
-                                }
-                                .onTapGesture { selectedDate = day.date; isFocused = true }
-                                .help("\(DateLabels.day(day.date, calendar: calendar, includeYear: true)): \(day.count.formatted()) messages")
+                                    .onTapGesture { selectedDate = day.date; isFocused = true }
+                                    .help("\(DateLabels.day(day.date, calendar: calendar, includeYear: true)): \(day.count.formatted()) messages")
+                            }
                         }
                     }
+                    .padding(2)
                 }
-                .padding(2)
+                // Too narrow for the year, it starts at the latest days.
+                .defaultScrollAnchor(.trailing, for: .initialOffset)
+                .id(shownYear)
+                .onChange(of: selectedDate) { _, date in
+                    if let date { proxy.scrollTo(date) }
+                }
             }
-            .scrollIndicators(.hidden)
-            Text(summary).font(.callout).foregroundStyle(.secondary)
+            HStack {
+                Text(summary).font(.callout).foregroundStyle(.secondary)
+                Spacer()
+                legend
+            }
+        }
+        .onChange(of: shownYear) { _, year in
+            if let date = selectedDate, calendar.component(.year, from: date) != year { selectedDate = nil }
         }
         .focusable()
         .focused($isFocused)
@@ -527,6 +562,21 @@ struct CalendarHeatmap: View {
         }
     }
 
+    private var legend: some View {
+        HStack(spacing: gap) {
+            Text("Less").padding(.trailing, 3)
+            ForEach(0...HeatmapScale.levels, id: \.self) { level in
+                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                    .fill(HeatmapScale.style(level: level))
+                    .frame(width: cell, height: cell)
+            }
+            Text("More").padding(.leading, 3)
+        }
+        .font(.caption).foregroundStyle(.secondary)
+        .fixedSize()
+        .help("Each shade covers about a quarter of the active days in this period.")
+    }
+
     private var summary: String {
         guard let selected else { return "Click a day, then use the arrow keys." }
         let date = DateLabels.day(selected.date, calendar: calendar, includeYear: true)
@@ -534,7 +584,31 @@ struct CalendarHeatmap: View {
     }
 
     private func move(byDays offset: Int) {
-        selectedDate = HeatmapNavigation.moving(from: selectedDate, byDays: offset, in: days, calendar: calendar)
+        guard let date = HeatmapNavigation.moving(from: selectedDate ?? yearDays.last?.date, byDays: offset,
+                                                  in: days, calendar: calendar) else { return }
+        selectedDate = date
+        year = calendar.component(.year, from: date)
+    }
+}
+
+/// Shades active days by rank, a quarter of them to each level, so one very busy day doesn't flatten the rest.
+struct HeatmapScale {
+    static let levels = 4
+    /// The highest count in each level but the last.
+    private let limits: [Int]
+
+    init(counts: [Int]) {
+        let active = counts.filter { $0 > 0 }.sorted()
+        limits = active.isEmpty ? [] : (1..<Self.levels).map { active[(active.count - 1) * $0 / Self.levels] }
+    }
+
+    /// 0 for a day without messages, then 1 through `levels`. Equal counts always share a level.
+    func level(of count: Int) -> Int {
+        count == 0 ? 0 : 1 + limits.count { count > $0 }
+    }
+
+    static func style(level: Int) -> AnyShapeStyle {
+        level == 0 ? AnyShapeStyle(.fill.tertiary) : AnyShapeStyle(Color.accentColor.opacity([0.25, 0.5, 0.75, 1][level - 1]))
     }
 }
 
@@ -543,6 +617,12 @@ enum HeatmapNavigation {
         let date: Date
         let column: Int
         var id: Date { date }
+    }
+
+    /// The years the days cover, latest first.
+    static func years(of days: [DateBucket], calendar: Calendar) -> [Int] {
+        guard let first = days.first?.date, let last = days.last?.date else { return [] }
+        return (calendar.component(.year, from: first)...calendar.component(.year, from: last)).reversed()
     }
 
     static func leadingDays(_ date: Date, calendar: Calendar) -> Int {
