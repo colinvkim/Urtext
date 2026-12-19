@@ -4,7 +4,7 @@ Recount is a Mac app that shows who you text, when, and how that changes over ti
 
 ## Build and run
 
-You need macOS 26 and Xcode 26 or later.
+You need macOS 26 and Xcode 27 or later.
 
 ```sh
 Scripts/build-app.sh
