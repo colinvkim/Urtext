@@ -48,7 +48,7 @@ struct ConversationPage: View {
                 Columns {
                     WordCount(store: store, scope: scope, them: them)
                 } trailing: {
-                    EmojiSection(report: report, limit: 18)
+                    EmojiSection(store: store, report: report, limit: 18)
                 }
                 .id("words")
                 history(report)

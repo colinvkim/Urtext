@@ -131,6 +131,26 @@ public struct EmojiStatistics: Identifiable, Sendable, Hashable {
     public var received: Int
     public var total: Int { sent + received }
     public var id: String { emoji }
+
+    public func count(for source: EmojiSource) -> Int {
+        switch source { case .all: total; case .sent: sent }
+    }
+}
+
+/// Whose emoji to count: everyone's, or only mine.
+public enum EmojiSource: Sendable {
+    case all, sent
+}
+
+extension StatisticsReport {
+    /// The emoji used by a source, most used first.
+    public func emojis(for source: EmojiSource) -> [EmojiStatistics] {
+        switch source {
+        case .all: emojis
+        case .sent: emojis.filter { $0.sent > 0 }
+            .sorted { $0.sent == $1.sent ? $0.emoji < $1.emoji : $0.sent > $1.sent }
+        }
+    }
 }
 
 /// Reactions dated inside the range that still stand. A reaction removed later never counts.
