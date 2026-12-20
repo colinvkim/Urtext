@@ -267,8 +267,9 @@ private struct DateRangeMenu: View {
         .popover(isPresented: $isEditingCustom, arrowEdge: .bottom) {
             VStack(alignment: .trailing, spacing: 0) {
                 Form {
-                    DatePicker("From", selection: $start, displayedComponents: .date)
-                    DatePicker("To", selection: $end, in: start..., displayedComponents: .date)
+                    let today = Date.now
+                    DatePicker("From", selection: $start, in: ...today, displayedComponents: .date)
+                    DatePicker("To", selection: $end, in: min(start, today)...today, displayedComponents: .date)
                 }
                 .formStyle(.grouped)
                 .scrollDisabled(true)
