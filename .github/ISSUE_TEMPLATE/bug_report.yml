@@ -1,0 +1,56 @@
+name: Bug report
+description: Report an incorrect count, an import problem, or something else that went wrong.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Protect your privacy.** Use made-up examples. Don’t share your Messages database (`chat.db`), message text, contact details, group names, or unredacted screenshots.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where did you see the problem?
+      options:
+        - Setup or Messages access
+        - Import or refresh
+        - Counts, charts, or date ranges
+        - People or groups
+        - Contacts or names
+        - Sidebar or search
+        - Settings
+        - Other or not sure
+    validations:
+      required: true
+
+  - type: textarea
+    id: behavior
+    attributes:
+      label: What happened and what did you expect?
+      description: For a counting problem, mention the selected period and whether it involved a direct chat or a group.
+      placeholder: After a refresh, Recount took me back to the People list. I expected the same conversation to stay open.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce it?
+      description: If it only happened once, tell us what you did just before it happened.
+      placeholder: |
+        1. Open a conversation in People.
+        2. Click Refresh.
+        3. Wait for the import to finish.
+
+  - type: input
+    id: versions
+    attributes:
+      label: Recount and macOS versions
+      description: Check Recount → About Recount and Apple menu → About This Mac.
+      placeholder: Recount 1.0, macOS 26.2
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Anything else that might help?
+      description: For example, does it happen every time or only with certain settings?

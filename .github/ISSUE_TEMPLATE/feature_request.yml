@@ -1,0 +1,39 @@
+name: Feature request
+description: Suggest a new feature or a way to make Recount easier to use.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Protect your privacy.** Use made-up examples. Don’t share your Messages database (`chat.db`), message text, contact details, group names, or unredacted screenshots.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part of Recount would this improve?
+      options:
+        - Setup or Messages access
+        - Import or refresh
+        - Counts, charts, or date ranges
+        - People or groups
+        - Contacts or names
+        - Sidebar or search
+        - Settings
+        - Other or not sure
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: What gets in the way today?
+      placeholder: I want to compare two school terms, but I have to write down the totals before switching dates.
+    validations:
+      required: true
+
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: How could Recount help?
+      placeholder: Let me pick a second custom date range and show the totals side by side.

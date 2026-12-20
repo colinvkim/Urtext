@@ -35,6 +35,7 @@ private struct RecountCommands: Commands {
     let store: AppStore
     let onboarding: OnboardingModel
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openURL) private var openURL
     @FocusedValue(\.find) private var find
 
     var body: some Commands {
@@ -69,6 +70,10 @@ private struct RecountCommands: Commands {
         }
         CommandGroup(replacing: .help) {
             Button("How Recount Counts") { openWindow(id: "counting") }
+            Divider()
+            Button("Report an Issue…") {
+                openURL(URL(string: "https://github.com/colinvkim/Recount/issues/new/choose")!)
+            }
         }
     }
 }
