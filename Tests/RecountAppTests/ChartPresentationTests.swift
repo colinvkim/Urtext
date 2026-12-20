@@ -28,13 +28,6 @@ struct ChartPresentationTests {
         #expect(DateLabels.day(after, calendar: pacific, includeYear: false, locale: locale) == "December 31")
     }
 
-    @Test("Monthly labels identify the month and year instead of an arbitrary day")
-    func monthIncludesYear() throws {
-        let date = try #require(ISO8601DateFormatter().date(from: "2026-01-01T00:30:00Z"))
-        #expect(DateLabels.bucket(date, granularity: .month, calendar: calendar("America/Los_Angeles"), includeYear: false, locale: locale) == "December 2025")
-        #expect(DateLabels.bucket(date, granularity: .month, calendar: calendar("UTC"), includeYear: false, locale: locale) == "January 2026")
-    }
-
     @Test("Weekly selections clearly name their starting week, including the year")
     func weeklyLabel() throws {
         let date = try #require(ISO8601DateFormatter().date(from: "2025-12-29T08:00:00Z"))

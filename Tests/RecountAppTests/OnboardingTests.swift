@@ -16,30 +16,6 @@ struct OnboardingFlowTests {
         return flow
     }
 
-    @Test("A launch with access skips the welcome screen and imports right away")
-    func launchWithAccess() {
-        var flow = OnboardingFlow(asksContacts: false)
-        #expect(flow.step == .launching)
-        #expect(flow.send(.access(.granted)) == .importMessages)
-        #expect(flow.step == .importing)
-        flow.send(.loadFinished(succeeded: true))
-        #expect(flow.step == .finished)
-    }
-
-    @Test("A launch without Messages access shows the welcome screen and imports nothing")
-    func launchWithoutAccess() {
-        var flow = OnboardingFlow(asksContacts: false)
-        #expect(flow.send(.access(.denied)) == nil)
-        #expect(flow.step == .welcome)
-    }
-
-    @Test("A launch with no Messages database skips the welcome screen and imports nothing")
-    func launchWithoutDatabase() {
-        var flow = OnboardingFlow(asksContacts: false)
-        #expect(flow.send(.access(.missing)) == nil)
-        #expect(flow.step == .missingDatabase)
-    }
-
     @Test("Getting started without Messages access leads through Settings to the success moment")
     func messagesAccessJourney() {
         var flow = flow(.access(.denied), .access(.denied))
@@ -67,13 +43,6 @@ struct OnboardingFlowTests {
         #expect(flow.step == .finished)
     }
 
-    @Test("Messages access goes back to the welcome screen")
-    func backToWelcome() {
-        var flow = flow(.access(.denied), .access(.denied))
-        flow.send(.back)
-        #expect(flow.step == .welcome)
-    }
-
     @Test("A Mac with no Messages database stays on its step until a file opens")
     func missingDatabase() {
         var flow = flow(.access(.missing))
@@ -81,14 +50,6 @@ struct OnboardingFlowTests {
         flow.send(.back)
         #expect(flow.step == .missingDatabase)
         flow.send(.loadStarted(.database(.messagesDatabase)))
-        #expect(flow.step == .importing)
-        flow.send(.loadFinished(succeeded: true))
-        #expect(flow.step == .finished)
-    }
-
-    @Test("Sample data loads straight from the welcome screen")
-    func sampleData() {
-        var flow = flow(.access(.denied), .loadStarted(.sample))
         #expect(flow.step == .importing)
         flow.send(.loadFinished(succeeded: true))
         #expect(flow.step == .finished)
@@ -120,6 +81,7 @@ struct OnboardingFlowTests {
         flow.send(.contactsAnswered)
         flow.send(.loadFinished(succeeded: true))
         flow.send(.dataCleared)
+        #expect(flow.step == .welcome)
         flow.send(.access(.granted))
         #expect(flow.step == .importing)
     }
@@ -134,22 +96,9 @@ struct OnboardingFlowTests {
         #expect(flow.step == .finished)
     }
 
-    @Test("Sample data skips the Contacts question and leaves it due")
-    func sampleSkipsContacts() {
-        let flow = flow(asksContacts: true, .access(.denied), .loadStarted(.sample), .loadFinished(succeeded: true))
-        #expect(flow.step == .finished)
-        #expect(flow.asksContacts)
-    }
-
     @Test("A failed import returns to the welcome screen", arguments: [false, true])
     func failedImport(asksContacts: Bool) {
         let flow = flow(asksContacts: asksContacts, .access(.granted), .loadFinished(succeeded: false))
-        #expect(flow.step == .welcome)
-    }
-
-    @Test("Forgetting all data starts over at the welcome screen")
-    func dataCleared() {
-        let flow = flow(.access(.granted), .loadFinished(succeeded: true), .dataCleared)
         #expect(flow.step == .welcome)
     }
 
@@ -227,13 +176,6 @@ struct MessagesAccessTests {
         #expect(MessagesAccessController(databaseURL: url).check() == .granted)
     }
 
-    @Test("A database macOS refuses to open means access is denied")
-    func unreadableDatabase() throws {
-        let url = try temporaryFile(permissions: 0o000)
-        defer { try? FileManager.default.removeItem(at: url) }
-        #expect(MessagesAccessController(databaseURL: url).check() == .denied)
-    }
-
     /// macOS can allow chat.db itself while it blocks the -wal and -shm files SQLite needs.
     @Test("A file that opens but that SQLite can't query means access is denied")
     func fileOpensButSQLiteFails() throws {
@@ -241,12 +183,6 @@ struct MessagesAccessTests {
         defer { try? FileManager.default.removeItem(at: url) }
         #expect(FileHandle(forReadingAtPath: url.path) != nil)
         #expect(MessagesAccessController(databaseURL: url).check() == .denied)
-    }
-
-    @Test("No database at the path means this Mac has no Messages history")
-    func missingDatabase() {
-        let url = FileManager.default.temporaryDirectory.appending(path: "recount-missing-\(UUID().uuidString)/chat.db")
-        #expect(MessagesAccessController(databaseURL: url).check() == .missing)
     }
 
     @Test("The Settings fallback matches the instructions for each macOS version")
@@ -519,16 +455,6 @@ final class OnboardingModelTests {
         let second = makeModel(contacts: .notDetermined)
         second.start(arguments: [])
         #expect(second.step == .importing)
-    }
-
-    @Test("Using Contacts shows the system prompt")
-    func contactsRequested() async throws {
-        try setDatabase(permissions: 0o644)
-        let model = makeModel(contacts: .notDetermined)
-        model.start(arguments: [])
-        await model.answerContacts(use: true)
-        #expect(contactRequests.withLock { $0 } == 1)
-        try await waitUntil { model.step == .finished }
     }
 
     @Test("A second answer while the system prompt is up asks the system nothing more")

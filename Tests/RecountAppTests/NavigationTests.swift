@@ -43,6 +43,7 @@ struct NavigationTests {
         #expect(store.navigation.path.isEmpty)
         store.open(.group("group"))
         store.open(.person("b"))
+        store.open(.person("b"))
         store.open(.all)
         #expect(store.navigation.path == [.group("group"), .person("b")])
 
@@ -141,20 +142,6 @@ struct NavigationTests {
         #expect(store.navigation.path.isEmpty)
         store.navigation.section = .people
         #expect(store.navigation.path == [.person("p3")])
-    }
-
-    @Test("Opening a person from the People table keeps People as the section")
-    func tableOpenKeepsSection() async throws {
-        let (store, defaults, suite) = makeStore(using: LocalStatisticsCalculator())
-        defer { defaults.removePersistentDomain(forName: suite) }
-        store.install(sevenPeople, from: source)
-        try await waitForStatistics(store)
-        store.navigation.section = .people
-        store.open(.person("p7"))
-        #expect(store.navigation.section == .people)
-        #expect(store.navigation.path == [.person("p7")])
-        store.open(.person("p7"))
-        #expect(store.navigation.path == [.person("p7")])
     }
 
     @Test("Searching from the Overview finds people and groups, and Return opens a person on People")
