@@ -23,17 +23,14 @@ struct NavigationTests {
         ])
     }
 
-    private func makeStore(using calculator: any StatisticsCalculating) -> (AppStore, UserDefaults, String) {
-        let suite = "com.colinkim.Recount.navigation-tests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        return (AppStore(defaults: defaults, contactAccess: { .denied }, statisticsCalculator: calculator), defaults, suite)
+    private func makeStore(using calculator: any StatisticsCalculating) -> AppStore {
+        AppStore(defaults: TestDefaults(), contactAccess: { .denied }, statisticsCalculator: calculator)
     }
 
     @Test("Each section keeps its own stack, open pushes onto the current one, and switching recalculates nothing")
     func pathsArePerSection() async throws {
         let calculator = RecordingStatisticsCalculator()
-        let (store, defaults, suite) = makeStore(using: calculator)
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = makeStore(using: calculator)
         store.install(fixture, from: source)
         try await waitForStatistics(store)
 
@@ -60,8 +57,7 @@ struct NavigationTests {
 
     @Test("Choosing All Time from a quiet person's page keeps the page open and finds their messages")
     func showAllTimeFromQuietPage() async throws {
-        let (store, defaults, suite) = makeStore(using: LocalStatisticsCalculator())
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = makeStore(using: LocalStatisticsCalculator())
         var data = fixture
         let twoYearsAgo = Calendar.current.date(byAdding: .year, value: -2, to: .now)!
         data.messages = data.messages.filter { $0.conversationID != "bob" }
@@ -103,8 +99,7 @@ struct NavigationTests {
 
     @Test("Top people are the five busiest in the selected period, without hidden people")
     func topPeopleFollowPeriodAndHiding() async throws {
-        let (store, defaults, suite) = makeStore(using: LocalStatisticsCalculator())
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = makeStore(using: LocalStatisticsCalculator())
         store.install(sevenPeople, from: source)
         try await waitForStatistics(store)
         #expect(store.topPeople.map(\.id) == ["p1", "p2", "p3", "p4", "p5"])
@@ -121,8 +116,7 @@ struct NavigationTests {
 
     @Test("A top person opens on People with their row selected, and Back returns to the list")
     func sidebarOpensTopPeopleOnPeople() async throws {
-        let (store, defaults, suite) = makeStore(using: LocalStatisticsCalculator())
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = makeStore(using: LocalStatisticsCalculator())
         store.install(sevenPeople, from: source)
         try await waitForStatistics(store)
         #expect(store.navigation.section == .overview)
@@ -146,8 +140,7 @@ struct NavigationTests {
 
     @Test("Searching from the Overview finds people and groups, and Return opens a person on People")
     func searchFromOverviewOpensPerson() async throws {
-        let (store, defaults, suite) = makeStore(using: LocalStatisticsCalculator())
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = makeStore(using: LocalStatisticsCalculator())
         store.install(fixture, from: source)
         try await waitForStatistics(store)
         #expect(store.searchResults == nil)
@@ -166,8 +159,7 @@ struct NavigationTests {
 
     @Test("Searching from a person's page opens a group on Groups and keeps the person on People")
     func searchFromPersonOpensGroup() async throws {
-        let (store, defaults, suite) = makeStore(using: LocalStatisticsCalculator())
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = makeStore(using: LocalStatisticsCalculator())
         store.install(fixture, from: source)
         try await waitForStatistics(store)
         store.show(.person("b"))
@@ -184,8 +176,7 @@ struct NavigationTests {
 
     @Test("Search leaves out hidden people, and Return with no results goes nowhere")
     func searchSkipsHiddenPeople() async throws {
-        let (store, defaults, suite) = makeStore(using: LocalStatisticsCalculator())
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = makeStore(using: LocalStatisticsCalculator())
         store.install(fixture, from: source)
         try await waitForStatistics(store)
         store.setHidden(true, .person("b"))
@@ -203,8 +194,7 @@ struct NavigationTests {
 
     @Test("Search finds people and groups without messages in the period, after the ones with some")
     func searchReachesOutsideThePeriod() async throws {
-        let (store, defaults, suite) = makeStore(using: LocalStatisticsCalculator())
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = makeStore(using: LocalStatisticsCalculator())
         let longAgo = Calendar.current.date(byAdding: .year, value: -3, to: .now)!
         var data = fixture
         data.messages += [
@@ -242,8 +232,7 @@ struct NavigationTests {
     @Test("Details are calculated lazily once per scope without rebuilding the summary")
     func detailsAreCachedByScope() async throws {
         let calculator = RecordingStatisticsCalculator()
-        let (store, defaults, suite) = makeStore(using: calculator)
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = makeStore(using: calculator)
         store.install(fixture, from: source)
         try await waitForStatistics(store)
         #expect(store.report(for: .person("a")) == nil)
@@ -268,8 +257,7 @@ struct NavigationTests {
     @Test("Stale table rows cannot open people or groups missing from refreshed data")
     func staleRowsDoNotChangeNavigation() async throws {
         let calculator = RecordingStatisticsCalculator()
-        let (store, defaults, suite) = makeStore(using: calculator)
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = makeStore(using: calculator)
         store.install(fixture, from: source)
         try await waitForStatistics(store)
         store.navigation.section = .groups
@@ -301,8 +289,7 @@ struct NavigationTests {
         let calculator = RecordingStatisticsCalculator()
         let gate = StatisticsGate()
         await calculator.pauseNextDetail(.person("a"), at: gate)
-        let (store, defaults, suite) = makeStore(using: calculator)
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = makeStore(using: calculator)
         store.install(fixture, from: source)
         try await waitForStatistics(store)
         let slow = Task { await store.loadReport(for: .person("a")) }
@@ -321,8 +308,7 @@ struct NavigationTests {
     @Test("Date refreshes keep visible lists, drop cached details, and hold detail requests for the new summary")
     func dateChangesRefreshSummaryAndDetails() async throws {
         let calculator = RecordingStatisticsCalculator()
-        let (store, defaults, suite) = makeStore(using: calculator)
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = makeStore(using: calculator)
         store.install(fixture, from: source)
         try await waitForStatistics(store)
         await store.loadReport(for: .person("a"))
@@ -353,8 +339,7 @@ struct NavigationTests {
     @Test("An older summary cannot overwrite a newer date and hiding calculation")
     func obsoleteSummariesAreDiscarded() async throws {
         let calculator = RecordingStatisticsCalculator()
-        let (store, defaults, suite) = makeStore(using: calculator)
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = makeStore(using: calculator)
         store.install(fixture, from: source)
         try await waitForStatistics(store)
         let gate = StatisticsGate()
@@ -381,8 +366,7 @@ struct NavigationTests {
         let calculator = RecordingStatisticsCalculator()
         let gate = StatisticsGate()
         await calculator.pauseNextDetail(.person("a"), at: gate)
-        let (store, defaults, suite) = makeStore(using: calculator)
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = makeStore(using: calculator)
         store.install(fixture, from: source)
         try await waitForStatistics(store)
         let stale = Task { await store.loadReport(for: .person("a")) }
@@ -403,8 +387,7 @@ struct NavigationTests {
     @Test("Refreshing the same database keeps browsing state; opening another source resets it")
     func sameSourceImportPreservesBrowsing() async throws {
         let calculator = RecordingStatisticsCalculator()
-        let (store, defaults, suite) = makeStore(using: calculator)
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = makeStore(using: calculator)
         let first = try fixtureDatabase()
         let second = try fixtureDatabase()
         defer { try? FileManager.default.removeItem(at: first); try? FileManager.default.removeItem(at: second) }

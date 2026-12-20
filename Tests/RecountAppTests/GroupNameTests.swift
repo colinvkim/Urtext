@@ -14,9 +14,7 @@ struct GroupNameTests {
 
     @Test("Generated group titles resolve participants while explicit address-like titles stay literal")
     func resolveOnlyGeneratedTitles() async throws {
-        let suite = "com.colinkim.Recount.group-name-tests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = TestDefaults()
         let lookup = GroupNameLookup(names: [phone: "Alex", email: "Blair"])
         let store = AppStore(defaults: defaults, contactAccess: { .notDetermined }, contactLookup: { addresses, _ in
             await lookup.resolve(addresses)
@@ -45,9 +43,7 @@ struct GroupNameTests {
 
     @Test("Generated titles track local labels, refreshed contacts, and lost matches")
     func refreshParticipantNames() async throws {
-        let suite = "com.colinkim.Recount.group-name-tests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = TestDefaults()
         let lookup = GroupNameLookup(names: [phone: "Alex", email: "Blair"])
         let store = AppStore(defaults: defaults, contactAccess: { .authorized }, contactLookup: { addresses, _ in
             await lookup.resolve(addresses)

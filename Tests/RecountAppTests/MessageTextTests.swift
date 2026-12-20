@@ -9,9 +9,7 @@ import RecountCore
 struct MessageTextTests {
     @Test("Imports count emoji")
     func emojiImport() async throws {
-        let suite = "com.colinkim.Recount.emoji-state.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = TestDefaults()
         let store = AppStore(defaults: defaults, contactAccess: { .denied })
         #expect(!store.hasDataToForget)
         let url = try makeDatabase(text: "hello 🎉🎉")
@@ -25,9 +23,7 @@ struct MessageTextTests {
 
     @Test("Search follows the imported source and date changes")
     func importedSource() async throws {
-        let suite = "com.colinkim.Recount.word-search.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = TestDefaults()
         let url = try makeDatabase()
         defer { try? FileManager.default.removeItem(at: url) }
         let store = AppStore(defaults: defaults, contactAccess: { .denied })
@@ -61,9 +57,7 @@ struct MessageTextTests {
 
     @Test("A count that can't read the database says why")
     func unreadableDatabase() async throws {
-        let suite = "com.colinkim.Recount.word-search.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = TestDefaults()
         let url = try makeDatabase()
         let store = AppStore(defaults: defaults, contactAccess: { .denied })
         await store.load(url)

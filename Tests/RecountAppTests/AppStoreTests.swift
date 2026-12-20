@@ -8,11 +8,10 @@ import RecountCore
 struct AppStoreTests {
     private let database = URL(fileURLWithPath: "/tmp/recount-store.db")
 
-    private func makeStore() -> (AppStore, UserDefaults, String) {
-        let suite = "com.colinkim.Recount.tests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
+    private func makeStore() -> (AppStore, UserDefaults) {
+        let defaults = TestDefaults()
         let store = AppStore(defaults: defaults, contactAccess: { .denied }, messageLoader: { _ in .empty })
-        return (store, defaults, suite)
+        return (store, defaults)
     }
 
     private var fixture: MessageDataset {
@@ -29,8 +28,7 @@ struct AppStoreTests {
 
     @Test("Hiding invalidates cached totals while preserving group participation")
     func hidingInvalidatesEngine() async throws {
-        let (store, defaults, suite) = makeStore()
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let (store, _) = makeStore()
         store.install(fixture, from: database)
         try await waitForStatistics(store)
         store.setHidden(true, .person("a"))
@@ -48,8 +46,7 @@ struct AppStoreTests {
 
     @Test("Hiding is undoable, and redo hides again")
     func hidingIsUndoable() async throws {
-        let (store, defaults, suite) = makeStore()
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let (store, defaults) = makeStore()
         store.install(fixture, from: database)
         try await waitForStatistics(store)
         let undoManager = UndoManager()
@@ -75,8 +72,7 @@ struct AppStoreTests {
 
     @Test("Names you set and people and groups you hide are still there after a relaunch")
     func choicesSurviveRelaunch() async throws {
-        let (store, defaults, suite) = makeStore()
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let (store, defaults) = makeStore()
         store.install(fixture, from: database)
         store.setLabel("Ally", for: .person("a"))
         store.setLabel("Old friends", for: .group("group"))
@@ -95,8 +91,7 @@ struct AppStoreTests {
 
     @Test("Forgetting data invalidates pending work and releases displayed statistics")
     func forgetInvalidatesPendingWork() async throws {
-        let (store, defaults, suite) = makeStore()
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let (store, _) = makeStore()
         store.install(fixture, from: database)
         store.navigation.emojiSource = .sent
         store.forgetData()

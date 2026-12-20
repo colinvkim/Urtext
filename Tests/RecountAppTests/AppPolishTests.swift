@@ -19,9 +19,7 @@ struct AppPolishTests {
 
     @Test("Cancelling an import preserves the current data and rejects a late result after a new import")
     func cancelledImportCannotReplaceNewData() async throws {
-        let suite = "com.colinkim.Recount.polish.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = TestDefaults()
         let original = fixture
         let gate = ImportGate()
         let store = AppStore(defaults: defaults, contactAccess: { .denied }, messageLoader: { url in
@@ -60,9 +58,7 @@ struct AppPolishTests {
 
     @Test("A failed import keeps the data on screen and reports why")
     func failedImportKeepsData() async throws {
-        let suite = "com.colinkim.Recount.polish.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = TestDefaults()
         let original = fixture
         let store = AppStore(defaults: defaults, contactAccess: { .denied }, messageLoader: { url in
             if url.lastPathComponent == "busy.db" { throw MessagesImportError.busy }
@@ -78,9 +74,7 @@ struct AppPolishTests {
 
     @Test("Group labels survive reimport and clear back to explicit or current participant names")
     func groupLabelsPreserveOriginalTitles() async throws {
-        let suite = "com.colinkim.Recount.polish.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = TestDefaults()
         let original = fixture
         let store = AppStore(defaults: defaults, contactAccess: { .authorized }, contactLookup: { _, _ in
             ContactResolution(names: ["alex@example.com": "Alex"])
@@ -113,9 +107,7 @@ struct AppPolishTests {
 
     @Test("Forgetting data discards a database import that finishes after cancellation")
     func forgetDuringDatabaseImport() async throws {
-        let suite = "com.colinkim.Recount.polish.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = TestDefaults()
         let gate = ImportGate()
         let store = AppStore(defaults: defaults, contactAccess: { .denied }, messageLoader: { url in
             await gate.load(url.lastPathComponent)
@@ -132,9 +124,7 @@ struct AppPolishTests {
 
     @Test("Saved choices can be forgotten before a database is open")
     func forgetBeforeImport() {
-        let suite = "com.colinkim.Recount.polish.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = TestDefaults()
         var choices = SavedChoices()
         choices.hiddenPeople = ["a"]
         choices.hiddenGroups = ["group"]
@@ -159,9 +149,7 @@ struct AppPolishTests {
 
     @Test("Granting Contacts in Settings refreshes names when returning to the app")
     func newlyAuthorizedContactsRefresh() async throws {
-        let suite = "com.colinkim.Recount.polish.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = TestDefaults()
         let access = ContactAccessSwitch()
         let store = AppStore(defaults: defaults, contactAccess: { access.value }, contactLookup: { _, requestAccess in
             #expect(!requestAccess)

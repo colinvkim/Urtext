@@ -50,11 +50,6 @@ struct CombinedPeopleTests {
         })
     }
 
-    private func makeDefaults() -> (UserDefaults, String) {
-        let suite = "com.colinkim.Recount.combined-tests.\(UUID().uuidString)"
-        return (UserDefaults(suiteName: suite)!, suite)
-    }
-
     private func load(_ store: AppStore) async throws {
         store.install(data, from: source)
         await store.resolveContacts(requestAccess: false)
@@ -63,8 +58,7 @@ struct CombinedPeopleTests {
 
     @Test("Addresses on one contact card are one person with every message")
     func addressesOnOneCardCombine() async throws {
-        let (defaults, suite) = makeDefaults()
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = TestDefaults()
         let store = makeStore(defaults)
         try await load(store)
 
@@ -90,8 +84,7 @@ struct CombinedPeopleTests {
 
     @Test("Show Addresses Separately splits a person, is saved, and Undo combines them again")
     func separationRoundTrip() async throws {
-        let (defaults, suite) = makeDefaults()
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = TestDefaults()
         let store = makeStore(defaults)
         try await load(store)
         let undoManager = UndoManager()
@@ -133,8 +126,7 @@ struct CombinedPeopleTests {
 
     @Test("A hidden address hides the combined person, and hiding a combined person hides every address")
     func hidingAcrossCombining() async throws {
-        let (defaults, suite) = makeDefaults()
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = TestDefaults()
         let store = makeStore(defaults)
         store.install(data, from: source)
         store.setHidden(true, .person(email))
@@ -163,8 +155,7 @@ struct CombinedPeopleTests {
 
     @Test("Settings lists a combined person once and can restore entries missing from a later import")
     func hiddenEntries() async throws {
-        let (defaults, suite) = makeDefaults()
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = TestDefaults()
         let store = makeStore(defaults)
         try await load(store)
         store.setHidden(true, .person(phone))
@@ -184,8 +175,7 @@ struct CombinedPeopleTests {
 
     @Test("A name set on any address names the combined person, and renaming it names every address")
     func renamingAcrossCombining() async throws {
-        let (defaults, suite) = makeDefaults()
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = TestDefaults()
         let store = makeStore(defaults)
         store.install(data, from: source)
         store.setLabel("Sammy", for: .person(email))
@@ -213,8 +203,7 @@ struct CombinedPeopleTests {
 
     @Test("Without Contacts access nothing combines, and losing access shows addresses apart again")
     func contactsAccessGatesCombining() async throws {
-        let (defaults, suite) = makeDefaults()
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = TestDefaults()
         let access = ContactAccessSwitch(.denied)
         let store = makeStore(defaults, access: access)
         try await load(store)
@@ -236,8 +225,7 @@ struct CombinedPeopleTests {
 
     @Test("An address that matches more than one card stays its own person")
     func ambiguousMatchesDoNotCombine() async throws {
-        let (defaults, suite) = makeDefaults()
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = TestDefaults()
         var cards = Self.cards
         cards[.email("sam@example.com")]?.append(ContactCandidate(identifier: "kim-card", name: "Kim"))
         let store = makeStore(defaults, cards: cards)

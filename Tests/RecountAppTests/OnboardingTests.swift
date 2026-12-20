@@ -273,7 +273,7 @@ struct MessagesAccessTests {
 @Suite("Onboarding model", .serialized)
 @MainActor
 final class OnboardingModelTests {
-    private let suite = "com.colinkim.Recount.tests.\(UUID().uuidString)"
+    private let defaults = TestDefaults()
     private let database = FileManager.default.temporaryDirectory.appending(path: "recount-model-\(UUID().uuidString).db")
     private let imports = Mutex(0)
     private let contactRequests = Mutex(0)
@@ -281,7 +281,6 @@ final class OnboardingModelTests {
 
     deinit {
         try? FileManager.default.removeItem(at: database)
-        UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
     }
 
     private func setDatabase(permissions: Int) throws {
@@ -291,7 +290,6 @@ final class OnboardingModelTests {
 
     private func makeModel(contacts: ContactAccessState = .denied,
                            chooseFolder: @escaping @MainActor (URL) async -> URL? = { $0 }) -> OnboardingModel {
-        let defaults = UserDefaults(suiteName: suite)!
         let dataset = MessageDataset(
             messages: [MessageRecord(id: "1", date: .now, conversationID: "alice", senderID: "a", isFromMe: false)],
             people: [Person(id: "a", addresses: ["alice@example.com"])],

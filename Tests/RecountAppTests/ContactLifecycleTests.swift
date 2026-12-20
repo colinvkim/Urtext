@@ -21,9 +21,7 @@ struct ContactLifecycleTests {
 
     @Test("Authorized imports refresh names without requesting permission again")
     func authorizedImportsRefreshNames() async throws {
-        let suite = "com.colinkim.Recount.contacts-tests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = TestDefaults()
         let firstPhoto = Data([1, 2, 3])
         let updatedPhoto = Data([4, 5, 6])
         let lookup = LookupRecorder(names: [address: "Alex"], thumbnails: [address: firstPhoto])
@@ -50,9 +48,7 @@ struct ContactLifecycleTests {
 
     @Test("Importing without Contacts authorization never starts a Contacts lookup")
     func unauthorizedImportDoesNotPrompt() async throws {
-        let suite = "com.colinkim.Recount.contacts-tests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = TestDefaults()
         let photo = Data([1, 2, 3])
         let lookup = LookupRecorder(names: [address: "Alex"], thumbnails: [address: photo])
         let store = makeStore(defaults, access: .notDetermined, lookup: lookup)
@@ -85,9 +81,7 @@ struct ContactLifecycleTests {
 
     @Test("Forgetting data prevents a delayed Contacts result from restoring names")
     func lateNamesAreDiscarded() async throws {
-        let suite = "com.colinkim.Recount.contacts-tests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = TestDefaults()
         let gate = LookupGate()
         let store = AppStore(defaults: defaults, contactAccess: { .notDetermined }, contactLookup: { _, _ in
             await gate.resolve()
@@ -107,9 +101,7 @@ struct ContactLifecycleTests {
 
     @Test("Photo-only matches survive local labels and clear when photos disappear or access fails")
     func photoRefreshAndFailure() async throws {
-        let suite = "com.colinkim.Recount.contacts-tests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = TestDefaults()
         let firstPhoto = Data([1, 2, 3])
         let updatedPhoto = Data([4, 5, 6])
         let lookup = LookupRecorder(names: [:], thumbnails: [address: firstPhoto])
@@ -143,16 +135,14 @@ struct ContactLifecycleTests {
 
     @Test("Photos stay in memory and are cleared when switching databases or forgetting data")
     func photosAreIsolatedAndForgotten() async throws {
-        let suite = "com.colinkim.Recount.contacts-tests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = TestDefaults()
         let photo = Data([1, 2, 3])
         let lookup = LookupRecorder(names: [address: "Alex"], thumbnails: [address: photo])
         let store = makeStore(defaults, access: .notDetermined, lookup: lookup)
         store.install(onePerson, from: source)
         await store.resolveContacts()
         #expect(store.contactPhoto(for: "person") == photo)
-        #expect(defaults.persistentDomain(forName: suite)?.isEmpty != false)
+        #expect(defaults.values.isEmpty)
         let anotherSession = AppStore(defaults: defaults, contactAccess: { .notDetermined })
         anotherSession.install(onePerson, from: source)
         #expect(anotherSession.contactPhoto(for: "person") == nil)
