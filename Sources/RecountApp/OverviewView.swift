@@ -59,13 +59,12 @@ struct OverviewPage: View {
         return report.total == 0 && report.reactionSummary.isEmpty && report.drifted.isEmpty
     }
 
-    /// Stands in for the page's numbers when the period has none.
     private var noMessages: some View {
         ContentUnavailableView {
-            Label(store.preset == .allTime ? "No messages" : "No messages in this period",
+            Label(store.displayedPreset == .allTime ? "No messages" : "No messages in this period",
                   systemImage: "bubble.left.and.bubble.right")
         } actions: {
-            if store.preset != .allTime {
+            if store.displayedPreset != .allTime {
                 Button("Show All Time") { store.choose(.allTime) }
             }
         }
@@ -77,7 +76,6 @@ struct OverviewPage: View {
     }
 }
 
-/// The scrolling page every report uses.
 struct ReportScroll<Content: View>: View {
     @ViewBuilder var content: Content
 
@@ -92,7 +90,6 @@ struct ReportScroll<Content: View>: View {
     }
 }
 
-/// Two sections side by side at the same height when the window is wide enough, stacked when it isn't.
 struct Columns<Leading: View, Trailing: View>: View {
     @ViewBuilder var leading: Leading
     @ViewBuilder var trailing: Trailing
@@ -224,7 +221,6 @@ private struct MoversSection: View {
     }
 }
 
-/// People you used to text often who have gone quiet, measured at the import.
 private struct DriftedSection: View {
     let store: AppStore
     let people: [DriftedPerson]

@@ -104,8 +104,7 @@ struct NavigationTests {
         try await waitForStatistics(store)
         #expect(store.topPeople.map(\.id) == ["p1", "p2", "p3", "p4", "p5"])
 
-        store.preset = .lastYear
-        store.refreshStatistics()
+        store.choose(.lastYear)
         try await waitForStatistics(store)
         #expect(store.topPeople.map(\.id) == ["p7", "p6", "p5", "p4", "p3"])
 
@@ -266,15 +265,17 @@ struct NavigationTests {
         store.navigation.peopleSelection = "b"
         store.open(.person("b"))
 
-        // A refresh can install new metadata while the old table is still visible.
+        // An action from a row rendered before the refresh can still arrive after the table clears.
+        let oldPerson = try #require(store.people.first { $0.id == "a" })
+        let oldGroup = try #require(store.groups.first { $0.id == "group" })
         var replacement = fixture
         replacement.people.removeAll { $0.id == "a" }
         replacement.conversations.removeAll { $0.isGroup }
         store.install(replacement, from: source)
-        #expect(store.people.contains { $0.id == "a" })
-        #expect(store.groups.contains { $0.id == "group" })
-        store.open(.person("a"))
-        store.open(.group("group"))
+        #expect(store.people.isEmpty)
+        #expect(store.groups.isEmpty)
+        store.open(.person(oldPerson.id))
+        store.open(.group(oldGroup.id))
         store.open(.group("alice")) // A direct conversation is not a group.
 
         #expect(store.navigation.section == .people)
@@ -316,9 +317,11 @@ struct NavigationTests {
         let gate = StatisticsGate()
         await calculator.pauseNextSummary(at: gate)
 
-        store.preset = .lastYear
-        store.refreshStatistics()
+        let prior = try #require(store.range)
+        store.choose(.lastYear)
         #expect(store.isCalculating)
+        #expect(store.range == prior)
+        #expect(store.displayedPreset == .thisYear)
         #expect(store.overviewReport?.total == 5)
         #expect(store.people.count == 2)
         #expect(store.groups.count == 1)
@@ -330,10 +333,91 @@ struct NavigationTests {
 
         #expect(store.report(for: .person("a"))?.total == 0)
         #expect(store.overviewReport?.total == 0)
+        #expect(store.displayedPreset == .lastYear)
+        #expect(store.range?.end == prior.start)
         #expect(store.people.isEmpty)
         #expect(store.groups.isEmpty)
         #expect(await calculator.summaryCalls == 2)
         #expect(await calculator.detailCalls == [.person("a"), .person("a")])
+    }
+
+    @Test("Hidden rows disappear immediately, including search results outside the visible period")
+    func hidingDuringCalculation() async throws {
+        let calculator = RecordingStatisticsCalculator()
+        let store = makeStore(using: calculator)
+        store.install(fixture, from: source)
+        try await waitForStatistics(store)
+        store.navigation.search = "alice"
+        #expect(store.searchResults?.first == .person("a"))
+        let gate = StatisticsGate()
+        await calculator.pauseNextSummary(at: gate)
+        store.setHidden(true, .person("a"))
+        try await waitUntil { await gate.isWaiting }
+        #expect(store.overviewReport == nil)
+        #expect(store.topPeople.isEmpty)
+        #expect(store.searchResults?.people.isEmpty == true)
+        await gate.release()
+        try await waitForStatistics(store)
+        #expect(store.searchResults?.people.isEmpty == true)
+        #expect(store.searchResults?.groups.map(\.id) == ["group"])
+
+        store.setHidden(true, .group("group"))
+        #expect(store.searchResults?.first == nil)
+        try await waitForStatistics(store)
+        #expect(store.searchResults?.first == nil)
+    }
+
+    @Test("Renaming updates names, ties and search immediately and preserves cached reports")
+    func renameWithoutRecalculating() async throws {
+        let calculator = RecordingStatisticsCalculator()
+        let store = makeStore(using: calculator)
+        var data = fixture
+        data.messages.removeAll { $0.id == "a2" }
+        data.conversations[2].title = nil
+        store.install(data, from: source)
+        try await waitForStatistics(store)
+        await store.loadReport(for: .person("a"))
+        let revision = store.revision
+        #expect(store.people.first?.id == "a")
+        store.setLabel("Zed", for: .person("a"))
+        #expect(store.people.map(\.id) == ["b", "a"])
+        #expect(store.people.last?.person.name == "Zed")
+        #expect(store.overviewReport?.topContactsByMonth.last?.leaders.map(\.person.name) == ["bob@example.com", "Zed"])
+        #expect(store.groups.first?.conversation.name == "Zed, bob@example.com")
+        store.setLabel("Renamed", for: .group("group"))
+        #expect(store.groups.first?.conversation.name == "Renamed")
+        store.navigation.search = "Zed"
+        #expect(store.searchResults?.first == .person("a"))
+        #expect(store.searchResults?.groups.first?.matchingMembers.first?.name == "Zed")
+        #expect(store.report(for: .person("a"))?.total == 1)
+        #expect(store.revision == revision)
+        #expect(!store.isCalculating)
+        #expect(await calculator.summaryCalls == 1)
+        #expect(await calculator.detailCalls == [.person("a")])
+    }
+
+    @Test("An in-flight summary picks up new labels, including names outside the period")
+    func renameDuringCalculation() async throws {
+        let calculator = RecordingStatisticsCalculator()
+        let store = makeStore(using: calculator)
+        let gate = StatisticsGate()
+        await calculator.pauseNextSummary(at: gate)
+        store.install(fixture, from: source)
+        try await waitUntil { await gate.isWaiting }
+        store.setLabel("Ally", for: .person("a"))
+        store.setLabel("Crew", for: .group("group"))
+        await gate.release()
+        try await waitForStatistics(store)
+        #expect(store.topPeople.first?.person.name == "Ally")
+        #expect(store.groups.first?.conversation.name == "Crew")
+        #expect(await calculator.summaryCalls == 1)
+        store.choose(.lastYear)
+        try await waitForStatistics(store)
+        store.navigation.search = "Ally"
+        #expect(store.searchResults?.people.first?.person.name == "Ally")
+        #expect(store.searchResults?.people.first?.isOutsidePeriod == true)
+        store.navigation.search = "Crew"
+        #expect(store.searchResults?.groups.first?.conversation.name == "Crew")
     }
 
     @Test("An older summary cannot overwrite a newer date and hiding calculation")
@@ -344,13 +428,12 @@ struct NavigationTests {
         try await waitForStatistics(store)
         let gate = StatisticsGate()
         await calculator.pauseNextSummary(at: gate)
-        store.preset = .lastYear
-        store.refreshStatistics()
+        store.choose(.allTime)
         try await waitUntil { await gate.isWaiting }
-        store.preset = .thisYear
         store.setHidden(true, .person("a"))
         try await waitForStatistics(store)
         #expect(store.overviewReport?.total == 3)
+        #expect(store.displayedPreset == .allTime)
 
         await gate.release()
         try await waitUntil { await calculator.completedSummaries == 3 }
@@ -359,6 +442,42 @@ struct NavigationTests {
         #expect(store.people.map(\.id) == ["b"])
         #expect(store.overviewReport?.directCount == 1)
         #expect(!store.isCalculating)
+    }
+
+    @Test("Losing Contacts removes names immediately and a pending summary cannot restore them")
+    func contactLossDuringCalculation() async throws {
+        let calculator = RecordingStatisticsCalculator()
+        let access = ContactAccessSwitch(.authorized)
+        let store = AppStore(defaults: TestDefaults(), contactAccess: { access.value }, contactLookup: { _, _ in
+            ContactResolution(names: ["alice@example.com": "Private name"], thumbnails: ["alice@example.com": Data([1])])
+        }, statisticsCalculator: calculator)
+        var data = fixture
+        data.conversations[2].title = nil
+        store.install(data, from: source)
+        await store.resolveContacts(requestAccess: false)
+        try await waitForStatistics(store)
+        store.navigation.search = "Private"
+        #expect(store.searchResults?.first == .person("a"))
+        #expect(store.groups.first?.conversation.name == "Private name, bob@example.com")
+        #expect(store.topPeople.first?.person.name == "Private name")
+        let gate = StatisticsGate()
+        await calculator.pauseNextSummary(at: gate)
+        store.choose(.allTime)
+        try await waitUntil { await gate.isWaiting }
+        access.value = .denied
+        store.refreshContactAccess()
+        func checkNames() {
+            #expect(store.searchResults?.first == nil)
+            #expect(store.topPeople.first?.person.name == "alice@example.com")
+            #expect(store.contactPhoto(for: "a") == nil)
+            #expect(store.groups.first?.conversation.name == "alice@example.com, bob@example.com")
+            #expect(store.overviewReport?.topContactsByMonth.last?.leaders.first?.person.name == "alice@example.com")
+        }
+        checkNames()
+        await gate.release()
+        try await waitForStatistics(store)
+        checkNames()
+        #expect(await calculator.summaryCalls == 2)
     }
 
     @Test("A hidden person's old detail cannot repopulate an invalidated cache")

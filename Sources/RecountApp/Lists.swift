@@ -21,7 +21,6 @@ struct GroupsList: View {
     }
 }
 
-/// What the People and Groups tables show for each row.
 private protocol ConversationRow: Identifiable, Sendable where ID == String {
     var name: String { get }
     var subtitle: String? { get }
@@ -52,7 +51,6 @@ extension GroupStatistics: ConversationRow {
     fileprivate var scope: StatisticsScope { .group(id) }
 }
 
-/// A sortable table of people or groups. Double-click a row or press Return to open it.
 private struct ConversationTable<Row: ConversationRow>: View {
     let store: AppStore
     let rows: [Row]
@@ -70,7 +68,7 @@ private struct ConversationTable<Row: ConversationRow>: View {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ContentUnavailableView(emptyTitle, systemImage: emptySymbol,
-                                       description: store.preset == .allTime ? nil : Text("Try a different date range."))
+                                       description: store.displayedPreset == .allTime ? nil : Text("Try a different date range."))
             }
         }
         .navigationSubtitle(store.periodDescription ?? "")

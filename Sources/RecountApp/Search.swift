@@ -1,40 +1,52 @@
 import Foundation
 import RecountCore
 
-/// Finds people by name or address, and groups by name or by a member's name or address. A blank query matches everyone.
 struct Search {
     private let query: String
-    private let matchingPeople: [String: Person]
+    private var matchingPeople: [String: Person] = [:]
 
-    init(query: String, people: [Person] = []) {
-        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        self.query = query
-        matchingPeople = Dictionary(people.filter { Self.person($0, matches: query) }.map { ($0.id, $0) },
-                                    uniquingKeysWith: { first, _ in first })
+    init(query: String, people: some Sequence<Person> = [Person]()) {
+        self.query = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !self.query.isEmpty else { return }
+        for person in people where matches(person) { matchingPeople[person.id] = person }
     }
 
-    var isBlank: Bool { query.isEmpty }
+    func results(in summary: StatisticsSummary?, groups: [String: Conversation]) -> SearchResults? {
+        guard !query.isEmpty else { return nil }
+        guard let summary else { return SearchResults(people: [], groups: []) }
+        var results = SearchResults(people: [], groups: [])
+        var seenPeople = Set<String>()
+        func addPerson(_ id: String, outside: Bool) {
+            guard let person = matchingPeople[id], seenPeople.insert(id).inserted else { return }
+            results.people.append(.init(person: person, isOutsidePeriod: outside))
+        }
+        var seenGroups = Set<String>()
+        func addGroup(_ id: String, outside: Bool) {
+            guard seenGroups.insert(id).inserted, let group = groups[id], matches(group) else { return }
+            results.groups.append(.init(conversation: group, matchingMembers: matchingMembers(of: group), isOutsidePeriod: outside))
+        }
+        for row in summary.overview.people { addPerson(row.id, outside: false) }
+        for person in summary.engine.allPeople { addPerson(person.id, outside: true) }
+        for row in summary.overview.groups { addGroup(row.id, outside: false) }
+        for group in summary.engine.allGroups { addGroup(group.id, outside: true) }
+        return results
+    }
 
     func matches(_ person: Person) -> Bool {
-        query.isEmpty || Self.person(person, matches: query)
+        query.isEmpty || person.name.localizedCaseInsensitiveContains(query)
+            || person.addresses.contains { $0.localizedCaseInsensitiveContains(query) }
     }
 
     func matches(_ conversation: Conversation) -> Bool {
         matchesName(of: conversation) || conversation.participantIDs.contains { matchingPeople[$0] != nil }
     }
 
-    /// The members who put a group in the results, or none when its own name matches.
     func matchingMembers(of conversation: Conversation) -> [Person] {
         matchesName(of: conversation) ? [] : conversation.participantIDs.compactMap { matchingPeople[$0] }
     }
 
     private func matchesName(of conversation: Conversation) -> Bool {
         query.isEmpty || conversation.name.localizedCaseInsensitiveContains(query)
-    }
-
-    private static func person(_ person: Person, matches query: String) -> Bool {
-        person.name.localizedCaseInsensitiveContains(query)
-            || person.addresses.contains { $0.localizedCaseInsensitiveContains(query) }
     }
 }
 
@@ -57,7 +69,6 @@ struct SearchResults {
     var people: [PersonResult]
     var groups: [GroupResult]
 
-    /// The top row, which Return opens.
     var first: StatisticsScope? {
         people.first.map { .person($0.id) } ?? groups.first.map { .group($0.id) }
     }

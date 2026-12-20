@@ -33,9 +33,9 @@ struct AppPolishTests {
         store.open(.group("group"))
         let oldImport = Task { await store.load(URL(fileURLWithPath: "/tmp/old.db")) }
         try await waitUntil(timeout: .seconds(5)) { await gate.hasStarted("old.db") }
-        #expect(store.importState.isLoading)
+        #expect(store.isImporting)
         store.cancelLoading()
-        #expect(store.importState == .idle)
+        #expect(!store.isImporting && store.importFailure == nil)
         #expect(store.dataset?.messages.count == 2)
         #expect(store.databaseURL == originalSource)
         #expect(store.navigation.path == [.group("group")])
@@ -53,7 +53,7 @@ struct AppPolishTests {
         #expect(store.dataset?.messages.count == 3)
         #expect(store.overviewReport?.total == 3)
         #expect(store.databaseURL == newSource)
-        #expect(store.importState == .idle)
+        #expect(!store.isImporting && store.importFailure == nil)
     }
 
     @Test("A failed import keeps the data on screen and reports why")
@@ -67,7 +67,8 @@ struct AppPolishTests {
         let source = URL(fileURLWithPath: "/tmp/original.db")
         await store.load(source)
         #expect(await store.load(URL(fileURLWithPath: "/tmp/busy.db")) == false)
-        #expect(store.importState == .failed("Messages is updating its database. Try again in a moment."))
+        #expect(!store.isImporting)
+        #expect(store.importFailure == "Messages is updating its database. Try again in a moment.")
         #expect(store.databaseURL == source)
         #expect(store.dataset?.messages.count == 2)
     }
@@ -120,7 +121,7 @@ struct AppPolishTests {
         await gate.finish(url.lastPathComponent, with: fixture)
         #expect(await loading.value == false)
         #expect(store.dataset == nil)
-        #expect(store.importState == .idle)
+        #expect(!store.isImporting && store.importFailure == nil)
     }
 
     @Test("Saved choices can be forgotten before a database is open")
@@ -163,16 +164,5 @@ struct AppPolishTests {
         #expect(store.contactAccess == .authorized)
         try await waitUntil(timeout: .seconds(5)) { store.contactsLookup == .matched(names: 1, addresses: 1) }
         #expect(store.person("a")?.name == "Alex")
-    }
-}
-
-private actor ImportGate {
-    private var continuations: [String: CheckedContinuation<MessageDataset, Never>] = [:]
-    func load(_ name: String) async -> MessageDataset {
-        await withCheckedContinuation { continuations[name] = $0 }
-    }
-    func hasStarted(_ name: String) -> Bool { continuations[name] != nil }
-    func finish(_ name: String, with dataset: MessageDataset) {
-        continuations.removeValue(forKey: name)?.resume(returning: dataset)
     }
 }

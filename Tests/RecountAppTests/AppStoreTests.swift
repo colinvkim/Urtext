@@ -120,6 +120,46 @@ struct AppStoreTests {
         #expect(store.overviewReport?.periodDays == 1)
     }
 
+    @Test("All Time spans visible messages and standing reactions, skipping system events and removed reactions")
+    func allTimeSkipsEvents() async throws {
+        let (store, _) = makeStore()
+        var data = fixture
+        let today = store.calendar.startOfDay(for: .now)
+        func day(_ offset: Int) -> Date { store.calendar.date(byAdding: .day, value: offset, to: today)! }
+        data.messages[0].date = day(-2)
+        data.messages[1].date = day(-2)
+        data.messages[2].date = day(-2)
+        data.messages += [
+            MessageRecord(id: "event", date: day(-1000), conversationID: "alice", senderID: nil, isFromMe: true, kind: .system),
+            MessageRecord(id: "add", date: day(-500), conversationID: "alice", senderID: nil, isFromMe: true,
+                          kind: .reaction, reaction: Reaction(tapback: .liked, targetID: "older")),
+            MessageRecord(id: "remove", date: today, conversationID: "alice", senderID: nil, isFromMe: true,
+                          kind: .reaction, reaction: Reaction(tapback: .liked, isRemoval: true, targetID: "older")),
+            MessageRecord(id: "standing", date: day(-1), conversationID: "alice", senderID: "a", isFromMe: false,
+                          kind: .reaction, reaction: Reaction(tapback: .loved, targetID: "1"))
+        ]
+        store.choose(.allTime)
+        store.install(data, from: database)
+        try await waitForStatistics(store)
+        #expect(store.range?.start == day(-2))
+        #expect(store.range?.end == today)
+        #expect(store.overviewReport?.periodDays == 2)
+        #expect(store.overviewReport?.reactionSummary.theirs.first?.count == 1)
+    }
+
+    @Test("A stale row or rename dialog cannot recreate choices after forgetting")
+    func staleEditsAfterForget() {
+        let (store, defaults) = makeStore()
+        store.install(fixture, from: database)
+        store.forgetData()
+        for scope in [StatisticsScope.person("a"), .group("group")] {
+            store.setHidden(true, scope)
+            store.setLabel("Old name", for: scope)
+        }
+        #expect(!store.hasDataToForget)
+        #expect(SavedChoices(from: defaults) == SavedChoices())
+    }
+
     @Test("Forgetting data also forgets what Undo would bring back")
     func forgetClearsUndo() {
         let (store, defaults) = makeStore()

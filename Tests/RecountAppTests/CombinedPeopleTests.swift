@@ -153,6 +153,28 @@ struct CombinedPeopleTests {
         #expect(store.overviewReport?.directCount == 1)
     }
 
+    @Test("Undo and redo address separation target the original card even without Contacts access")
+    func undoSplitWithoutAccess() async throws {
+        let defaults = TestDefaults()
+        let access = ContactAccessSwitch(.authorized)
+        let store = makeStore(defaults, access: access)
+        try await load(store)
+        let undoManager = UndoManager()
+        store.setAddressesSeparate(true, for: phone, undoManager: undoManager)
+        access.value = .denied
+        store.refreshContactAccess()
+        #expect(store.showsAddressesSeparately(phone) == nil)
+        undoManager.undo()
+        #expect(SavedChoices(from: defaults).separatedCards.isEmpty)
+        undoManager.redo()
+        #expect(SavedChoices(from: defaults).separatedCards == ["sam-card"])
+        undoManager.undo()
+        access.value = .authorized
+        store.refreshContactAccess()
+        try await waitUntil { store.showsAddressesSeparately(phone) == false }
+        #expect(store.person(email) == nil)
+    }
+
     @Test("Undo puts back exactly the addresses that were hidden or shown, even after they combine or split")
     func undoHidingAcrossCombining() async throws {
         let access = ContactAccessSwitch(.authorized)

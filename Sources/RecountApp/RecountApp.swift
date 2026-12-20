@@ -49,7 +49,7 @@ private struct RecountCommands: Commands {
                     .keyboardShortcut("r")
                     .disabled(store.databaseURL == nil)
             }
-            .disabled(store.importState.isLoading)
+            .disabled(store.isImporting)
         }
         CommandGroup(after: .textEditing) {
             Button("Find…") { find?() }

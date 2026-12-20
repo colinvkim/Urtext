@@ -2,7 +2,6 @@ import Charts
 import RecountCore
 import SwiftUI
 
-/// One person's direct messages, or one group's messages.
 struct ConversationPage: View {
     let store: AppStore
     let scope: StatisticsScope
@@ -13,7 +12,6 @@ struct ConversationPage: View {
     private var person: Person? { if case .person(let id) = scope { store.person(id) } else { nil } }
     private var group: Conversation? { if case .group(let id) = scope { store.group(id) } else { nil } }
     private var name: String { person?.name ?? group?.name ?? "" }
-    /// What the page calls the other side: the person's first name, or "Others" in a group.
     private var them: String { person == nil ? "Others" : firstName ?? "Them" }
     private var firstName: String? { person?.displayName?.split(separator: " ").first.map(String.init) }
     private var names: DirectionNames { DirectionNames(sent: "You", received: them) }
@@ -48,6 +46,7 @@ struct ConversationPage: View {
                 AttachmentsCard(store: store, summary: report.attachments, names: names)
                 Columns {
                     WordCount(store: store, scope: scope, them: them)
+                        .id(store.revision)
                 } trailing: {
                     EmojiSection(store: store, report: report, limit: 18)
                 }
@@ -126,7 +125,6 @@ struct ConversationPage: View {
         .background(.fill.quinary, in: .rect(cornerRadius: 12, style: .continuous))
     }
 
-    /// Stands in for the page's numbers when the period has none. The last message may be before or after it.
     private func noMessages(since lastMessage: Date?) -> some View {
         ContentUnavailableView {
             Label(lastMessage == nil && group == nil ? "No direct messages" : "No messages in this period",
@@ -138,7 +136,7 @@ struct ConversationPage: View {
                 Text("Messages in groups aren’t counted here.")
             }
         } actions: {
-            if lastMessage != nil && store.preset != .allTime {
+            if lastMessage != nil && store.displayedPreset != .allTime {
                 Button("Show All Time") { store.choose(.allTime) }
             }
         }
@@ -208,7 +206,6 @@ struct ConversationPage: View {
         }
     }
 
-    /// Says how few replies a typical time rests on, when there are only a few.
     private func sampleNote(_ replies: ReplyTime?) -> String? {
         guard let replies, replies.samples < 10 else { return nil }
         return "from \(plural(replies.samples, "reply", "replies"))"
@@ -219,7 +216,6 @@ struct ConversationPage: View {
     }
 }
 
-/// Messages per sender in a group, with my bar in the accent color.
 private struct Participants: View {
     let store: AppStore
     let report: StatisticsReport
@@ -234,7 +230,6 @@ private struct Participants: View {
     }
 }
 
-/// Counts one word in this conversation's text, for the selected period.
 private struct WordCount: View {
     let store: AppStore
     let scope: StatisticsScope

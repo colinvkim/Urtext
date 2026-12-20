@@ -19,7 +19,7 @@ func waitUntil(timeout: Duration = .seconds(20), sourceLocation: SourceLocation 
 @MainActor
 func waitForStatistics(_ store: AppStore, sourceLocation: SourceLocation = #_sourceLocation) async throws {
     try await waitUntil(sourceLocation: sourceLocation) {
-        !store.importState.isLoading && !store.isCalculating && store.overviewReport != nil
+        !store.isImporting && !store.isCalculating && store.overviewReport != nil
     }
 }
 
@@ -54,5 +54,16 @@ actor LookupGate {
     func finish(_ result: ContactResolution) {
         continuation?.resume(returning: result)
         continuation = nil
+    }
+}
+
+actor ImportGate {
+    private var continuations: [String: CheckedContinuation<MessageDataset, Never>] = [:]
+    func load(_ name: String) async -> MessageDataset {
+        await withCheckedContinuation { continuations[name] = $0 }
+    }
+    func hasStarted(_ name: String) -> Bool { continuations[name] != nil }
+    func finish(_ name: String, with dataset: MessageDataset) {
+        continuations.removeValue(forKey: name)?.resume(returning: dataset)
     }
 }

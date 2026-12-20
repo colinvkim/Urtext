@@ -9,9 +9,35 @@ import RecountCore
 
 @Suite("Onboarding flow")
 struct OnboardingFlowTests {
+    /// Supplies the store inputs to the pure state machine without loading any files.
+    private struct Journey: Equatable {
+        var flow: OnboardingFlow
+        var hasData = false
+        var isLoading = false
+        var step: OnboardingStep { flow.step }
+        var exit: OnboardingFlow.Exit? { flow.exit(hasData: hasData) }
+
+        init(asksContacts: Bool) { flow = OnboardingFlow(asksContacts: asksContacts) }
+
+        @discardableResult
+        mutating func send(_ event: OnboardingEvent) -> OnboardingFlow.Effect? {
+            switch event {
+            case .database(.started): isLoading = true
+            case .database(.finished(let succeeded)):
+                isLoading = false
+                if succeeded { hasData = true }
+            case .database(.cleared): hasData = false; isLoading = false
+            default: break
+            }
+            let effect = flow.send(event, hasData: hasData, isLoading: isLoading)
+            if effect == .importMessages { isLoading = true }
+            return effect
+        }
+    }
+
     /// Sends events in order and returns the flow, so each test reads as one user journey.
-    private func flow(asksContacts: Bool = false, _ events: OnboardingEvent...) -> OnboardingFlow {
-        var flow = OnboardingFlow(asksContacts: asksContacts)
+    private func flow(asksContacts: Bool = false, _ events: OnboardingEvent...) -> Journey {
+        var flow = Journey(asksContacts: asksContacts)
         for event in events { flow.send(event) }
         return flow
     }
@@ -31,13 +57,13 @@ struct OnboardingFlowTests {
         #expect(flow.step == .accessGranted)
         flow.send(.celebrationEnded)
         #expect(flow.step == .importing)
-        flow.send(.loadFinished(succeeded: true))
+        flow.send(.database(.finished(succeeded: true)))
         #expect(flow.step == .finished)
     }
 
     @Test("The success moment stays up even when the import finishes first")
     func successMomentOutlastsAFastImport() {
-        var flow = flow(.access(.denied), .access(.denied), .access(.granted), .loadFinished(succeeded: true))
+        var flow = flow(.access(.denied), .access(.denied), .access(.granted), .database(.finished(succeeded: true)))
         #expect(flow.step == .accessGranted)
         flow.send(.celebrationEnded)
         #expect(flow.step == .finished)
@@ -49,26 +75,26 @@ struct OnboardingFlowTests {
         #expect(flow.exit == nil)
         flow.send(.back)
         #expect(flow.step == .missingDatabase)
-        flow.send(.loadStarted)
+        flow.send(.database(.started))
         #expect(flow.step == .importing)
-        flow.send(.loadFinished(succeeded: true))
+        flow.send(.database(.finished(succeeded: true)))
         #expect(flow.step == .finished)
     }
 
     @Test("The Contacts question never holds up the import")
     func contactsWhileImporting() {
-        var flow = OnboardingFlow(asksContacts: true)
+        var flow = Journey(asksContacts: true)
         #expect(flow.send(.access(.granted)) == .importMessages)
         #expect(flow.step == .contacts)
         flow.send(.contactsAnswered)
         #expect(flow.step == .importing)
-        flow.send(.loadFinished(succeeded: true))
+        flow.send(.database(.finished(succeeded: true)))
         #expect(flow.step == .finished)
     }
 
     @Test("The Contacts question waits for its answer when the import finishes first")
     func contactsAfterImport() {
-        var flow = flow(asksContacts: true, .access(.granted), .loadFinished(succeeded: true))
+        var flow = flow(asksContacts: true, .access(.granted), .database(.finished(succeeded: true)))
         #expect(flow.step == .contacts)
         flow.send(.contactsAnswered)
         #expect(flow.step == .finished)
@@ -79,8 +105,8 @@ struct OnboardingFlowTests {
         var flow = flow(asksContacts: true, .access(.denied), .access(.denied), .access(.granted), .celebrationEnded)
         #expect(flow.step == .contacts)
         flow.send(.contactsAnswered)
-        flow.send(.loadFinished(succeeded: true))
-        flow.send(.dataCleared)
+        flow.send(.database(.finished(succeeded: true)))
+        flow.send(.database(.cleared))
         #expect(flow.step == .welcome)
         flow.send(.access(.granted))
         #expect(flow.step == .importing)
@@ -88,23 +114,23 @@ struct OnboardingFlowTests {
 
     @Test("A database file asks the Contacts question before it shows")
     func contactsBeforeDatabaseFile() {
-        var flow = flow(asksContacts: true, .access(.missing), .loadStarted)
+        var flow = flow(asksContacts: true, .access(.missing), .database(.started))
         #expect(flow.step == .contacts)
         flow.send(.contactsAnswered)
         #expect(flow.step == .importing)
-        flow.send(.loadFinished(succeeded: true))
+        flow.send(.database(.finished(succeeded: true)))
         #expect(flow.step == .finished)
     }
 
     @Test("A failed import returns to the welcome screen", arguments: [false, true])
     func failedImport(asksContacts: Bool) {
-        let flow = flow(asksContacts: asksContacts, .access(.granted), .loadFinished(succeeded: false))
+        let flow = flow(asksContacts: asksContacts, .access(.granted), .database(.finished(succeeded: false)))
         #expect(flow.step == .welcome)
     }
 
     @Test("Asking for Messages from inside the app detours through Messages access and returns to the app")
     func detourFromTheApp() {
-        var flow = flow(.access(.denied), .loadStarted, .loadFinished(succeeded: true), .access(.denied))
+        var flow = flow(.access(.denied), .database(.started), .database(.finished(succeeded: true)), .access(.denied))
         #expect(flow.step == .messagesAccess(.chooseFolder))
         #expect(flow.exit == .cancel)
         flow.send(.back)
@@ -114,13 +140,13 @@ struct OnboardingFlowTests {
         #expect(flow.send(.access(.granted)) == .importMessages)
         flow.send(.celebrationEnded)
         #expect(flow.step == .importing)
-        flow.send(.loadFinished(succeeded: false))
+        flow.send(.database(.finished(succeeded: false)))
         #expect(flow.step == .finished)
     }
 
     @Test("Asking for Messages from inside the app on a Mac without them can cancel back to the app")
     func missingDatabaseOverData() {
-        var flow = flow(.access(.missing), .loadStarted, .loadFinished(succeeded: true), .access(.missing))
+        var flow = flow(.access(.missing), .database(.started), .database(.finished(succeeded: true)), .access(.missing))
         #expect(flow.step == .missingDatabase)
         #expect(flow.exit == .cancel)
         flow.send(.back)
@@ -129,7 +155,7 @@ struct OnboardingFlowTests {
 
     @Test("Repeating onboarding shows the folder step even with access, then returns to the data")
     func repeatOnboarding() {
-        var flow = flow(.access(.granted), .loadFinished(succeeded: true), .restarted(asksContacts: true))
+        var flow = flow(.access(.granted), .database(.finished(succeeded: true)), .restarted(asksContacts: true))
         #expect(flow.step == .welcome)
         #expect(flow.exit == nil)
         #expect(flow.send(.access(.granted)) == nil)
@@ -140,19 +166,19 @@ struct OnboardingFlowTests {
         #expect(flow.step == .contacts)
         flow.send(.contactsAnswered)
         #expect(flow.step == .importing)
-        flow.send(.loadFinished(succeeded: true))
+        flow.send(.database(.finished(succeeded: true)))
         #expect(flow.step == .finished)
     }
 
     @Test("Data that arrives another way ends onboarding")
     func dataFromElsewhere() {
-        let flow = flow(.access(.denied), .access(.denied), .loadFinished(succeeded: true))
+        let flow = flow(.access(.denied), .access(.denied), .database(.finished(succeeded: true)))
         #expect(flow.step == .finished)
     }
 
     @Test("A late timer or access check changes nothing once the step has moved on")
     func staleEvents() {
-        var flow = flow(asksContacts: true, .access(.granted), .loadFinished(succeeded: true), .contactsAnswered)
+        var flow = flow(asksContacts: true, .access(.granted), .database(.finished(succeeded: true)), .contactsAnswered)
         let finished = flow
         #expect(finished.step == .finished)
         for event in [OnboardingEvent.access(.granted), .celebrationEnded, .settingsOpened, .contactsAnswered, .back] {
@@ -308,18 +334,58 @@ final class OnboardingModelTests {
             people: [Person(id: "a", addresses: ["alice@example.com"])],
             conversations: [Conversation(id: "alice", title: "Alice", participantIDs: ["a"], isGroup: false)])
         let store = AppStore(defaults: defaults, contactAccess: { contacts }, contactLookup: contactLookup,
-                             messageLoader: { [unowned self] _ in
-                                 imports.withLock { $0 += 1 }
+                             messageLoader: { _ in
+                                 self.imports.withLock { $0 += 1 }
                                  return dataset
                              })
         let access = MessagesAccessController(databaseURL: database, chooseFolder: chooseFolder,
                                               open: { _ in }, bringToFront: { self.broughtToFront += 1 })
         return OnboardingModel(store: store, access: access, helper: nil, defaults: defaults,
-                               requestContacts: { [unowned self] in
-                                   contactRequests.withLock { $0 += 1 }
+                               requestContacts: {
+                                   self.contactRequests.withLock { $0 += 1 }
                                    // The system prompt stays up until the user answers it.
                                    try? await Task.sleep(for: .milliseconds(50))
                                })
+    }
+
+    @Test("Forgetting data without a main window resets onboarding before the next start")
+    func forgetWithoutWindow() async {
+        let model = makeModel()
+        await model.openDatabase(database)
+        #expect(model.step == .finished)
+        model.store.forgetData()
+        #expect(model.step == .welcome)
+        model.start()
+        #expect(model.step == .welcome)
+    }
+
+    @Test("A stopped reader returning late cannot dismiss Replay or reset a newer import", arguments: [false, true])
+    func cancelBeforeReplay(startAnother: Bool) async throws {
+        let gate = ImportGate()
+        let store = AppStore(defaults: defaults, contactAccess: { .denied }, messageLoader: { url in
+            await gate.load(url.lastPathComponent)
+        })
+        let model = OnboardingModel(store: store, helper: nil, defaults: defaults)
+        store.install(.empty, from: database)
+        let old = Task { await model.openDatabase(database.appendingPathComponent("old")) }
+        try await waitUntil { await gate.hasStarted("old") }
+        store.cancelLoading()
+        model.restart()
+        #expect(model.step == .welcome)
+        let newer = startAnother ? store.startLoading(database.appendingPathComponent("new")) : nil
+        if startAnother {
+            try await waitUntil { await gate.hasStarted("new") }
+            #expect(model.step == .importing)
+        }
+        await gate.finish("old", with: .empty)
+        await old.value
+        #expect(model.step == (startAnother ? .importing : .welcome))
+        #expect(store.isImporting == startAnother)
+        if let newer {
+            await gate.finish("new", with: .empty)
+            #expect(await newer.value)
+            #expect(model.step == .finished)
+        }
     }
 
     @Test("A returning user with access goes straight to their data")
@@ -494,15 +560,12 @@ final class OnboardingModelTests {
         let model = makeModel(contacts: .authorized, contactLookup: { _, _ in await gate.resolve() })
         model.start()
         try await waitUntil { await gate.isWaiting }
-        model.datasetChanged(hasData: true)
         #expect(model.step == .finished)
 
         model.restart()
         model.checkAccess()
         await gate.finish(ContactResolution(names: ["alice@example.com": "Alice"]))
         try await waitUntil { model.store.person("a")?.name == "Alice" }
-        // Gives a late result time to reach onboarding.
-        try await Task.sleep(for: .milliseconds(50))
         #expect(model.step == .messagesAccess(.chooseFolder))
     }
 

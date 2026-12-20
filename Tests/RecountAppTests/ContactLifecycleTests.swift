@@ -62,10 +62,11 @@ struct ContactLifecycleTests {
         #expect(store.contactPhoto(for: personID) == nil)
 
         // An import in progress blocks the request.
-        store.importState = .loading
+        let refresh = try #require(store.startLoading(url))
         await store.resolveContacts()
         #expect(await lookup.requestAccessValues.isEmpty)
-        store.importState = .idle
+        store.cancelLoading()
+        _ = await refresh.value
 
         // The explicit action may request access, and local labels keep priority.
         await store.resolveContacts()

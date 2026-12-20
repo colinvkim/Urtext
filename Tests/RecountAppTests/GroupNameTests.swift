@@ -23,7 +23,7 @@ struct GroupNameTests {
         defer { try? FileManager.default.removeItem(at: url) }
 
         await store.load(url)
-        #expect(store.importState == .idle)
+        #expect(!store.isImporting && store.importFailure == nil)
         #expect(conversation("generated", in: store)?.name == addressList)
         #expect(conversation("generated", in: store)?.title == nil)
         #expect(conversation("literal-list", in: store)?.name == addressList)
@@ -78,7 +78,7 @@ struct GroupNameTests {
     }
 
     private func conversation(_ identifier: String, in store: AppStore) -> Conversation? {
-        store.dataset?.conversations.first { $0.id == "group:\(identifier)" }
+        store.group("group:\(identifier)")
     }
 
     private func fixtureDatabase() throws -> URL {

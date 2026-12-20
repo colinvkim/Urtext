@@ -46,18 +46,17 @@ struct ContentView: View {
                 OnboardingView(model: onboarding)
             }
         }
-        .onChange(of: store.dataset != nil) { _, hasData in onboarding.datasetChanged(hasData: hasData) }
         .alert("Couldn’t Import Messages", isPresented: isShowingFailure) {
-            Button("OK") { store.importState = .idle }
+            Button("OK", role: .cancel) {}
         } message: {
-            if case .failed(let message) = store.importState { Text(message) }
+            if let message = store.importFailure { Text(message) }
         }
         .fileImporter(isPresented: $store.isChoosingDatabase, allowedContentTypes: [.data]) { result in
             switch result {
             case .success(let url):
                 Task { await onboarding.openDatabase(url) }
             case .failure(let error):
-                if (error as? CocoaError)?.code != .userCancelled { store.importState = .failed(error.localizedDescription) }
+                if (error as? CocoaError)?.code != .userCancelled { store.importFailure = error.localizedDescription }
             }
         }
         .environment(\.calendar, store.calendar)
@@ -83,7 +82,7 @@ struct ContentView: View {
         ToolbarSpacer(.fixed, placement: .primaryAction)
         ToolbarItem(placement: .primaryAction) {
             Button("Refresh", systemImage: "arrow.clockwise", action: store.reload)
-                .disabled(store.importState.isLoading)
+                .disabled(store.isImporting)
                 .help("Read \(store.databaseURL?.databaseName ?? "messages") again")
         }
     }
@@ -106,14 +105,13 @@ struct ContentView: View {
 
     private var isShowingFailure: Binding<Bool> {
         Binding {
-            if case .failed = store.importState { true } else { false }
+            store.importFailure != nil
         } set: { isShowing in
-            if !isShowing { store.importState = .idle }
+            if !isShowing { store.importFailure = nil }
         }
     }
 }
 
-/// Shows the sidebar and focuses its search field.
 struct FindAction: Equatable {
     let action: () -> Void
 
@@ -180,7 +178,13 @@ private struct Sidebar: View {
             }
         }
         .overlay {
-            if let results, results.first == nil { ContentUnavailableView.search(text: store.navigation.search) }
+            if let results, results.first == nil {
+                if store.isCalculating {
+                    ProgressView().controlSize(.small)
+                } else {
+                    ContentUnavailableView.search(text: store.navigation.search)
+                }
+            }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { footer }
     }
@@ -215,7 +219,7 @@ private struct Sidebar: View {
 
     private var footer: some View {
         VStack(alignment: .leading, spacing: 2) {
-            if store.importState.isLoading {
+            if store.isImporting {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
                     Text("Reading messages…")
@@ -236,7 +240,6 @@ private struct Sidebar: View {
     }
 }
 
-/// The period every number on screen covers.
 private struct DateRangeMenu: View {
     @Bindable var store: AppStore
     @State private var isEditingCustom = false
@@ -245,16 +248,16 @@ private struct DateRangeMenu: View {
 
     var body: some View {
         Menu {
-            Picker("Period", selection: Binding { store.preset } set: { store.choose($0) }) {
+            Picker("Period", selection: Binding { store.displayedPreset } set: { store.choose($0) }) {
                 ForEach(DatePreset.allCases.filter { $0 != .custom }) { Text($0.title).tag($0) }
-                if store.preset == .custom { Text(store.periodDescription ?? "Custom").tag(DatePreset.custom) }
+                if store.displayedPreset == .custom { Text(store.periodDescription ?? "Custom").tag(DatePreset.custom) }
             }
             .pickerStyle(.inline)
             .labelsHidden()
             Divider()
             Button("Custom Range…") { isEditingCustom = true }
         } label: {
-            Label(store.preset == .custom ? store.periodDescription ?? "Custom" : store.preset.title, systemImage: "calendar")
+            Label(store.displayedPreset == .custom ? store.periodDescription ?? "Custom" : store.displayedPreset.title, systemImage: "calendar")
                 .labelStyle(.titleAndIcon)
         }
         .help("Choose the period")
@@ -276,10 +279,8 @@ private struct DateRangeMenu: View {
                 HStack {
                     Button("Cancel", role: .cancel) { isEditingCustom = false }
                     Button("Apply") {
-                        store.customStart = start
-                        store.customEnd = end
                         isEditingCustom = false
-                        store.choose(.custom)
+                        store.chooseCustomRange(from: start, through: end)
                     }
                     .keyboardShortcut(.defaultAction)
                     .disabled(end < start)

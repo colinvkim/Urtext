@@ -15,7 +15,7 @@ struct MessageTextTests {
         #expect(!store.hasDataToForget)
         let url = try makeDatabase(text: "hello 🎉🎉")
         defer { try? FileManager.default.removeItem(at: url) }
-        store.preset = .allTime
+        store.choose(.allTime)
         #expect(await store.load(url))
         try await waitForStatistics(store)
         #expect(store.overviewReport?.emojis.first?.emoji == "🎉")
@@ -29,19 +29,16 @@ struct MessageTextTests {
         defer { try? FileManager.default.removeItem(at: url) }
         let store = AppStore(defaults: defaults, contactAccess: { .denied })
         await store.load(url)
-        store.preset = .allTime
-        store.refreshStatistics()
+        store.choose(.allTime)
         try await waitForStatistics(store)
         let person = try #require(store.dataset?.people.first)
         let scope = StatisticsScope.person(person.id)
         let all = try await store.countWord("hello", for: scope)
         #expect(all.totalOccurrences == 3)
 
-        store.preset = .custom
-        store.customStart = Date(timeIntervalSinceReferenceDate: 700000000)
-        store.customEnd = store.customStart
-        store.refreshStatistics()
-        try await waitForStatistics(store)
+        // Start the count immediately, while the previous summary is still visible.
+        let firstDay = Date(timeIntervalSinceReferenceDate: 700000000)
+        store.chooseCustomRange(from: firstDay, through: firstDay)
         #expect(try await store.countWord("hello", for: scope).totalOccurrences == 1)
 
         // The second file has the same message IDs and dates but different text.
@@ -66,13 +63,13 @@ struct MessageTextTests {
             if imports.withLock({ $0 += 1; return $0 }) > 1 { try await Task.sleep(for: .seconds(60)) }
             return try await AppStore.importDatabase(url)
         })
-        store.preset = .allTime
+        store.choose(.allTime)
         await store.load(url)
         try await waitForStatistics(store)
         let person = try #require(store.dataset?.people.first)
         let refresh = Task { await store.load(url) }
         try await waitUntil { imports.withLock { $0 } == 2 }
-        #expect(store.importState.isLoading)
+        #expect(store.isImporting)
         #expect(try await store.countWord("hello", for: .person(person.id)).totalOccurrences == 3)
         store.cancelLoading()
         #expect(await refresh.value == false)
@@ -84,8 +81,7 @@ struct MessageTextTests {
         let url = try makeDatabase()
         let store = AppStore(defaults: defaults, contactAccess: { .denied })
         await store.load(url)
-        store.preset = .allTime
-        store.refreshStatistics()
+        store.choose(.allTime)
         try await waitForStatistics(store)
         let person = try #require(store.dataset?.people.first)
         try FileManager.default.removeItem(at: url)

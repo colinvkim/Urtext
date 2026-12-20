@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// First run. Each screen asks for one thing and reads in a few seconds.
 struct OnboardingView: View {
     let model: OnboardingModel
 
@@ -29,7 +28,7 @@ struct OnboardingView: View {
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .toolbar(removing: .title)
         .toolbar {
-            if model.flow.exit == .back {
+            if model.exit == .back {
                 ToolbarItem(placement: .navigation) {
                     Button("Back", systemImage: "chevron.left", action: model.back)
                 }
@@ -37,9 +36,8 @@ struct OnboardingView: View {
         }
     }
 
-    /// Returns to the open data, on the steps that can be reached from it.
     @ViewBuilder private var cancelButton: some View {
-        if model.flow.exit == .cancel {
+        if model.exit == .cancel {
             ActionButton(title: "Cancel", action: model.back).keyboardShortcut(.cancelAction)
         }
     }
@@ -218,7 +216,6 @@ private struct ActionStack<Content: View>: View {
     }
 }
 
-/// Stacked actions share one width, and the primary one answers Return.
 private struct ActionButton: View {
     let title: String
     var isPrimary = false
@@ -259,7 +256,6 @@ private struct AccessGranted: View {
     }
 }
 
-/// The three moves in System Settings. The first one checks off once Settings is open.
 private struct FullDiskAccessSteps: View {
     let settingsOpened: Bool
 
@@ -283,7 +279,6 @@ private struct FullDiskAccessSteps: View {
     }
 }
 
-/// Shows the one move the step asks for: the real, draggable icon going into the Full Disk Access list.
 private struct DragIllustration: View {
     let access: MessagesAccessController
 

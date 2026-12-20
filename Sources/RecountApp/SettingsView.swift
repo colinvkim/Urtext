@@ -63,7 +63,7 @@ private struct ContactsSetting: View {
                 ProgressView().controlSize(.small).accessibilityLabel("Matching contacts")
             case .notDetermined:
                 Button("Use Contacts…") { Task { await store.resolveContacts() } }
-                    .disabled(store.importState.isLoading)
+                    .disabled(store.isImporting)
             case .authorized:
                 Menu {
                     settingsLink
@@ -72,7 +72,7 @@ private struct ContactsSetting: View {
                 } primaryAction: {
                     Task { await store.resolveContacts(requestAccess: false) }
                 }
-                .disabled(store.importState.isLoading)
+                .disabled(store.isImporting)
             case .denied:
                 settingsLink
             case .restricted:
@@ -115,7 +115,7 @@ private struct OnboardingSetting: View {
                 openWindow(id: "main")
             }
             .accessibilityLabel("Replay onboarding")
-            .disabled(onboarding.step != .finished || onboarding.store.importState.isLoading)
+            .disabled(onboarding.step != .finished || onboarding.store.isImporting)
         } label: {
             SettingLabel(title: "Onboarding", symbol: "hand.wave.fill", color: .orange,
                          detail: "See the welcome screens again.")
@@ -130,7 +130,7 @@ private struct PrivacySetting: View {
     var body: some View {
         LabeledContent {
             Button("Forget All Data…") { confirmingForget = true }
-                .disabled(!store.hasDataToForget || store.importState.isLoading)
+                .disabled(!store.hasDataToForget || store.isImporting)
         } label: {
             SettingLabel(title: "Privacy", symbol: "lock.fill", color: .gray,
                          detail: "Your messages are processed entirely on this Mac. [Learn more](https://github.com/colinvkim/Recount/blob/main/Docs/Privacy.md)")

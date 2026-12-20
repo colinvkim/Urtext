@@ -72,7 +72,7 @@ extension AppStore {
     /// Saved entries can outlive the import they came from. Keep them available to unhide.
     var hiddenPeople: [Person] {
         let ids = hiddenPersonIDs
-        var people = dataset?.people.filter { ids.contains($0.id) } ?? []
+        var people = ids.compactMap { person($0) }
         for id in ids.subtracting(people.map(\.id)) {
             let addresses = id.hasPrefix("address:") ? [String(id.trimmingPrefix("address:"))] : []
             people.append(Person(id: id, addresses: addresses, displayName: choices.personLabels[id]))
@@ -82,7 +82,7 @@ extension AppStore {
 
     var hiddenGroups: [Conversation] {
         let ids = choices.hiddenGroups
-        var groups = dataset?.conversations.filter { $0.isGroup && ids.contains($0.id) } ?? []
+        var groups = ids.compactMap { group($0) }
         for id in ids.subtracting(groups.map(\.id)) {
             groups.append(Conversation(id: id, title: choices.groupLabels[id], participantIDs: [], isGroup: true))
         }

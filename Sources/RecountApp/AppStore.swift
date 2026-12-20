@@ -16,16 +16,10 @@ enum ContactAccessState: Sendable {
     }
 }
 
-/// The import in flight, or how the last one ended.
-enum ImportState: Equatable {
-    case idle
-    case loading
-    case failed(String)
-
-    var isLoading: Bool { self == .loading }
+enum ImportEvent: Equatable, Sendable {
+    case started, finished(succeeded: Bool), cleared
 }
 
-/// The last Contacts lookup.
 enum ContactsLookup: Equatable {
     case idle
     case resolving
@@ -38,60 +32,42 @@ final class AppStore {
     // MARK: Data
 
     private(set) var databaseURL: URL?
-    /// The loaded data with contact names, labels, and generated group names applied.
+    /// The original import. Only the directory and reports change when someone is renamed or combined.
     private(set) var dataset: MessageDataset?
-    var importState: ImportState = .idle
+    var importFailure: String?
+    var isImporting: Bool { loading != nil }
+    @ObservationIgnored var onImport: ((ImportEvent) -> Void)?
     var isChoosingDatabase = false
+
     // MARK: Statistics
 
-    var preset: DatePreset = .thisYear
-    var customStart = Calendar.current.date(byAdding: .month, value: -1, to: .now)!
-    var customEnd = Date.now
+    private var preset: DatePreset = .thisYear
+    private var customStart: Date?
+    private var customEnd: Date?
     let calendar: Calendar
-    private(set) var range: DateRange?
-    private(set) var overviewReport: StatisticsReport?
-    private(set) var people: [PersonStatistics] = []
-    private(set) var groups: [GroupStatistics] = []
-    /// Changes whenever the numbers on screen go stale.
-    private(set) var revision = 0
-    var isCalculating: Bool { calculation != nil }
-
-    // MARK: Names and hiding
+    private let statistics: StatisticsCache
+    var range: DateRange? { statistics.summary?.range }
+    var displayedPreset: DatePreset { statistics.summary?.preset ?? preset }
+    var overviewReport: StatisticsReport? { statistics.summary?.overview }
+    var people: [PersonStatistics] { overviewReport?.people ?? [] }
+    var groups: [GroupStatistics] { overviewReport?.groups ?? [] }
+    var revision: Int { statistics.revision }
+    var isCalculating: Bool { statistics.isCalculating }
 
     private(set) var choices = SavedChoices()
-
-    // MARK: Contacts
-
     private(set) var contactAccess: ContactAccessState
     private(set) var contactsLookup: ContactsLookup = .idle
 
     let navigation = Navigation()
-
-    // MARK: Private
-
-    private var loaded: MessageDataset?
-    /// The loaded data with each contact card's addresses combined into one person, before names.
-    private var combined: MessageDataset?
-    /// The ID each combined person shows under, keyed by every imported person ID it combines.
-    private var combinedIDs: [String: String] = [:]
-    /// The contact card of each imported person who shares one with another person in the data.
-    private var sharedCards: [String: String] = [:]
-    private var engine: StatisticsEngine?
-    private var detailReports: [StatisticsScope: StatisticsReport] = [:]
+    private let directory = ConversationDirectory()
+    private var contacts = ContactResolution(names: [:])
     private var loading: Task<Bool, Never>?
-    private var calculation: Task<Void, Never>?
-    private var detailCalculations: [StatisticsScope: Task<Void, Never>] = [:]
     private var contactsTask: Task<Void, Never>?
-    private var contactNames: [String: String] = [:]
-    private var contactPhotos: [String: Data] = [:]
-    private var contactCards: [String: String] = [:]
-    private var photosByPersonID: [String: Data] = [:]
     /// Every window has its own. Forgetting data clears them all.
     private let undoManagers = NSHashTable<UndoManager>.weakObjects()
     private let defaults: UserDefaults
     private let readContactAccess: @Sendable () -> ContactAccessState
     private let contactLookup: @Sendable ([String], Bool) async throws -> ContactResolution
-    private let statisticsCalculator: any StatisticsCalculating
     private let messageLoader: @Sendable (URL) async throws -> MessageDataset
 
     init(defaults: UserDefaults = .standard,
@@ -102,7 +78,7 @@ final class AppStore {
         self.defaults = defaults
         self.readContactAccess = contactAccess
         self.contactLookup = contactLookup
-        self.statisticsCalculator = statisticsCalculator
+        self.statistics = StatisticsCache(statisticsCalculator)
         self.messageLoader = messageLoader
         self.contactAccess = contactAccess()
         var calendar = Calendar(identifier: .gregorian)
@@ -112,16 +88,15 @@ final class AppStore {
     }
 
     func report(for scope: StatisticsScope) -> StatisticsReport? {
-        scope == .all ? overviewReport : detailReports[scope]
+        statistics.report(for: scope)
     }
 
-    func person(_ id: String) -> Person? { dataset?.people.first { $0.id == id } }
-    func group(_ id: String) -> Conversation? { dataset?.conversations.first { $0.id == id && $0.isGroup } }
+    func person(_ id: String) -> Person? { directory.people[id] }
+    func group(_ id: String) -> Conversation? { directory.groups[id] }
 
     func personName(_ id: String) -> String { person(id)?.name ?? "Unknown sender" }
 
-    /// Contacts photos stay in memory and follow the imported address.
-    func contactPhoto(for personID: String) -> Data? { photosByPersonID[personID] }
+    func contactPhoto(for personID: String) -> Data? { directory.photos[personID] }
 
     func participantName(_ participant: ParticipantStatistics) -> String {
         participant.isMe ? "You" : personName(participant.id)
@@ -133,37 +108,22 @@ final class AppStore {
 
     // MARK: Navigation
 
-    /// Pushes a person or group onto the current section's stack.
     func open(_ scope: StatisticsScope) {
         if exists(scope) { navigation.push(scope) }
     }
 
-    /// The busiest people in the selected period, as the sidebar and the Overview list them.
     var topPeople: [PersonStatistics] { Array(people.prefix(5)) }
 
-    /// The people and groups the sidebar search finds in any period, or nil when the search is blank.
     var searchResults: SearchResults? {
-        let search = Search(query: navigation.search, people: dataset?.people ?? [])
-        guard !search.isBlank else { return nil }
-        let activePeople = Set(people.map(\.id)), activeGroups = Set(groups.map(\.id))
-        let foundPeople = (people.map(\.person) + (engine?.allPeople ?? []).filter { !activePeople.contains($0.id) })
-            .filter(search.matches)
-        let foundGroups = (groups.map(\.conversation) + (engine?.allGroups ?? []).filter { !activeGroups.contains($0.id) })
-            .filter(search.matches)
-        return SearchResults(
-            people: foundPeople.map { .init(person: $0, isOutsidePeriod: !activePeople.contains($0.id)) },
-            groups: foundGroups.map {
-                .init(conversation: $0, matchingMembers: search.matchingMembers(of: $0), isOutsidePeriod: !activeGroups.contains($0.id))
-            })
+        Search(query: navigation.search, people: directory.people.values)
+            .results(in: statistics.summary, groups: directory.groups)
     }
 
-    /// Opens the top search result, as Return in the search field does.
     func openFirstSearchResult() {
         guard let first = searchResults?.first else { return }
         show(first)
     }
 
-    /// Opens a person or group from a Top People row or a search result, and clears the search.
     func show(_ scope: StatisticsScope) {
         if exists(scope) { navigation.reveal(scope) }
         navigation.search = ""
@@ -177,7 +137,6 @@ final class AppStore {
         }
     }
 
-    /// Follows people who were combined, and drops pages for people and groups the data no longer has.
     private func reconcileNavigation() {
         navigation.reconcile { scope in
             let scope = shown(scope)
@@ -185,9 +144,8 @@ final class AppStore {
         }
     }
 
-    /// The scope as it shows now: an address combined into a person becomes that person.
     private func shown(_ scope: StatisticsScope) -> StatisticsScope {
-        if case .person(let id) = scope, let combined = combinedIDs[id] { .person(combined) } else { scope }
+        if case .person(let id) = scope, let combined = directory.grouping.personIDs[id] { .person(combined) } else { scope }
     }
 
     // MARK: Importing
@@ -195,40 +153,44 @@ final class AppStore {
     /// Returns whether this database supplied the data on screen. Names from Contacts follow on their own.
     @discardableResult
     func load(_ url: URL) async -> Bool {
-        guard !importState.isLoading else { return false }
-        importState = .loading
+        await startLoading(url)?.value ?? false
+    }
+
+    @discardableResult
+    func startLoading(_ url: URL) -> Task<Bool, Never>? {
+        guard loading == nil else { return nil }
+        importFailure = nil
         let task = Task { await read(url) }
         loading = task
-        return await task.value
+        onImport?(.started)
+        return task
     }
 
     func reload() {
         guard let databaseURL else { return }
-        Task { await load(databaseURL) }
+        startLoading(databaseURL)
     }
 
     func cancelLoading() {
-        guard importState.isLoading else { return }
-        loading?.cancel()
-        loading = nil
-        importState = .idle
+        guard let loading else { return }
+        loading.cancel()
+        self.loading = nil
+        onImport?(.finished(succeeded: false))
     }
 
     private func read(_ url: URL) async -> Bool {
         do {
             let data = try await messageLoader(url)
-            try Task.checkCancellation()
-            install(data, from: url)
-            importState = .idle
+            guard !Task.isCancelled else { return false }
             loading = nil
+            install(data, from: url)
             if contactAccess == .authorized { Task { await resolveContacts(requestAccess: false) } }
             return true
-        } catch is CancellationError {
-            return false
         } catch {
             guard !Task.isCancelled else { return false }
-            importState = .failed(errorMessage(error))
+            importFailure = error is CancellationError ? nil : errorMessage(error)
             loading = nil
+            onImport?(.finished(succeeded: false))
             return false
         }
     }
@@ -242,13 +204,10 @@ final class AppStore {
             clearContacts()
         }
         databaseURL = url
-        loaded = data
-        combinePeople()
-        if !isRefresh {
-            navigation.reset()
-            overviewReport = nil; people = []; groups = []
-        }
-        refreshStatistics()
+        dataset = data
+        if !isRefresh { navigation.reset() }
+        rebuildDirectory(newImport: true)
+        onImport?(.finished(succeeded: true))
     }
 
     @concurrent nonisolated static func importDatabase(_ url: URL) async throws -> MessageDataset {
@@ -264,87 +223,59 @@ final class AppStore {
         refreshStatistics()
     }
 
-    func refreshStatistics() {
+    func chooseCustomRange(from start: Date, through end: Date) {
+        customStart = start
+        customEnd = end
+        choose(.custom)
+    }
+
+    private func refreshStatistics(rebuildEngine: Bool = false) {
         guard let dataset else { return }
-        revision += 1
-        cancelCalculations()
-        let included = dataset.includedConversationIDs(excludedPersonIDs: hiddenPersonIDs, excludedConversationIDs: choices.hiddenGroups)
-        let range = preset.resolve(now: .now, availableDates: dataset.messages.filter { included.contains($0.conversationID) }.map(\.date),
-                                   customStart: customStart, customEnd: customEnd, calendar: calendar)
-        self.range = range
-        let input = StatisticsCalculationInput(dataset: dataset, calendar: calendar, range: range,
+        let input = StatisticsCalculationInput(dataset: dataset, grouping: directory.grouping, calendar: calendar,
+                                               preset: preset, customStart: customStart, customEnd: customEnd,
                                                excludedPeople: hiddenPersonIDs, excludedConversations: choices.hiddenGroups,
-                                               cachedEngine: engine)
-        let calculator = statisticsCalculator
-        calculation = Task {
-            let summary = await calculator.summary(for: input)
-            guard !Task.isCancelled else { return }
-            calculation = nil
-            guard let summary else { return }
-            engine = summary.engine
-            overviewReport = summary.overview
-            people = summary.people
-            groups = summary.groups
-        }
+                                               cachedEngine: rebuildEngine ? nil : statistics.summary?.engine)
+        statistics.refresh(input, directory: directory)
     }
 
-    /// Calculates a person's or group's report once per revision, after the summary it builds on.
     func loadReport(for scope: StatisticsScope) async {
-        if let calculation { await calculation.value }
-        if let pending = detailCalculations[scope] { return await pending.value }
-        guard scope != .all, detailReports[scope] == nil, calculation == nil, let engine, let range else { return }
-        let calculator = statisticsCalculator
-        let task = Task {
-            let report = await calculator.report(for: scope, in: range, using: engine)
-            guard !Task.isCancelled else { return }
-            detailCalculations[scope] = nil
-            detailReports[scope] = report
-        }
-        detailCalculations[scope] = task
-        await task.value
-    }
-
-    private func cancelCalculations() {
-        calculation?.cancel()
-        calculation = nil
-        for task in detailCalculations.values { task.cancel() }
-        detailCalculations = [:]
-        detailReports = [:]
+        await statistics.loadReport(for: scope)
     }
 
     func countWord(_ word: String, for scope: StatisticsScope) async throws -> WordSearchResult {
-        guard let url = databaseURL, let engine, let range else { throw CancellationError() }
         let revision = revision
-        let messages = engine.searchableMessages(for: scope, in: range)
-        let result = try await Self.countWord(word, in: messages, from: url)
+        guard let url = databaseURL, let summary = await statistics.currentSummary() else { throw CancellationError() }
+        let result = try await Self.countWord(word, for: scope, using: summary.engine, in: summary.range, from: url)
         guard revision == self.revision, databaseURL == url else { throw CancellationError() }
         return result
     }
 
-    @concurrent private nonisolated static func countWord(_ word: String, in messages: [MessageRecord],
+    @concurrent private nonisolated static func countWord(_ word: String, for scope: StatisticsScope,
+                                                          using engine: StatisticsEngine, in range: DateRange,
                                                           from url: URL) async throws -> WordSearchResult {
-        try MessageWordSearch.count(word, in: messages, from: url)
+        try Task.checkCancellation()
+        return try MessageWordSearch.count(word, in: engine.searchableMessages(for: scope, in: range), from: url)
     }
 
     // MARK: Hiding and labels
 
     /// Hidden people as they show now. A combined person is hidden when any of their addresses is.
-    var hiddenPersonIDs: Set<String> { Set(choices.hiddenPeople.map { combinedIDs[$0] ?? $0 }) }
+    var hiddenPersonIDs: Set<String> { Set(choices.hiddenPeople.map { directory.grouping.personIDs[$0] ?? $0 }) }
 
     func isHidden(_ scope: StatisticsScope) -> Bool {
         switch scope {
         case .all: false
-        case .person(let id): members(of: id).contains(where: choices.hiddenPeople.contains)
+        case .person(let id): directory.members(of: id).contains(where: choices.hiddenPeople.contains)
         case .group(let id): choices.hiddenGroups.contains(id)
         }
     }
 
-    /// Hides or shows a group, or a person's direct messages at every address they combine. Edit › Undo reverses it.
     func setHidden(_ hidden: Bool, _ scope: StatisticsScope, undoManager: UndoManager? = nil) {
-        guard isHidden(scope) != hidden else { return }
+        // Settings can still unhide saved IDs missing from the current import.
+        guard !hidden || exists(scope), isHidden(scope) != hidden else { return }
         switch scope {
         case .all: return
-        case .person(let id): setHidden(hidden, members(of: id), in: \.hiddenPeople, undoManager: undoManager)
+        case .person(let id): setHidden(hidden, directory.members(of: id), in: \.hiddenPeople, undoManager: undoManager)
         case .group(let id): setHidden(hidden, [id], in: \.hiddenGroups, undoManager: undoManager)
         }
     }
@@ -355,18 +286,17 @@ final class AppStore {
         let changed = ids.filter { choices[keyPath: list].contains($0) != hidden }
         if hidden { choices[keyPath: list].formUnion(changed) } else { choices[keyPath: list].subtract(changed) }
         choices.save(to: defaults)
-        registerUndo(undoManager, named: hidden ? "Hide" : "Show") {
+        registerUndo(undoManager, named: hidden ? "Hide" : "Show") { [weak undoManager] in
             $0.setHidden(!hidden, changed, in: list, undoManager: undoManager)
         }
-        engine = nil
-        refreshStatistics()
+        refreshStatistics(rebuildEngine: true)
     }
 
     /// A combined person's label is the first one set on any of their addresses, in ID order.
     func label(for scope: StatisticsScope) -> String? {
         switch scope {
         case .all: nil
-        case .person(let id): members(of: id).compactMap { choices.personLabels[$0] }.first
+        case .person(let id): directory.label(for: id, choices: choices)
         case .group(let id): choices.groupLabels[id]
         }
     }
@@ -378,101 +308,68 @@ final class AppStore {
         switch scope {
         case .all: return
         case .person(let id):
-            for member in members(of: id) { choices.personLabels[member] = value }
+            guard person(id) != nil else { return }
+            for member in directory.members(of: id) { choices.personLabels[member] = value }
         case .group(let id):
             guard group(id) != nil else { return }
             choices.groupLabels[id] = value
         }
         choices.save(to: defaults)
-        applyNames()
-        refreshStatistics()
+        directory.applyNames(contacts: contacts, choices: choices)
+        statistics.applyNames(from: directory)
     }
 
     // MARK: Combining addresses
 
     /// Whether a person's addresses show as separate people, or nil when no one else in the data shares their contact card.
     func showsAddressesSeparately(_ personID: String) -> Bool? {
-        sharedCards[personID].map(choices.separatedCards.contains)
+        directory.sharedCards[personID].map(choices.separatedCards.contains)
     }
 
-    /// Shows the addresses on a person's contact card as separate people, or as one person again. Edit › Undo reverses it.
     func setAddressesSeparate(_ separate: Bool, for personID: String, undoManager: UndoManager? = nil) {
-        guard let card = sharedCards[personID], choices.separatedCards.contains(card) != separate else { return }
+        guard let card = directory.sharedCards[personID] else { return }
+        setAddressesSeparate(separate, card: card, undoManager: undoManager)
+    }
+
+    /// Undo applies to the original card even if Contacts access or the address-to-card mapping changes.
+    private func setAddressesSeparate(_ separate: Bool, card: String, undoManager: UndoManager?) {
+        guard choices.separatedCards.contains(card) != separate else { return }
         if separate { choices.separatedCards.insert(card) } else { choices.separatedCards.remove(card) }
         choices.save(to: defaults)
-        registerUndo(undoManager, named: separate ? "Show Addresses Separately" : "Combine Addresses") {
-            $0.setAddressesSeparate(!separate, for: personID, undoManager: undoManager)
+        registerUndo(undoManager, named: separate ? "Show Addresses Separately" : "Combine Addresses") { [weak undoManager] in
+            $0.setAddressesSeparate(!separate, card: card, undoManager: undoManager)
         }
-        combinePeople()
-        refreshStatistics()
+        rebuildDirectory()
     }
 
-    /// The imported person IDs a person on screen stands for, smallest first: their own, or every one combined into it.
-    private func members(of personID: String) -> [String] {
-        let members = combinedIDs.filter { $0.value == personID }.keys.sorted()
-        return members.isEmpty ? [personID] : members
-    }
-
-    /// Combines the addresses on each contact card into one person, except on cards shown separately, then applies names.
-    private func combinePeople() {
-        if let loaded {
-            let cards = loaded.people.compactMap { person in
-                person.addresses.compactMap { contactCards[$0] }.first.map { (person: person.id, card: $0) }
-            }
-            let shared = Dictionary(grouping: cards, by: \.card).filter { $0.value.count > 1 }
-            sharedCards = Dictionary(uniqueKeysWithValues: shared.values.joined().map { ($0.person, $0.card) })
-            let groups = shared.filter { !choices.separatedCards.contains($0.key) }.values.map { Set($0.map(\.person)) }
-            combinedIDs = loaded.combinedPersonIDs(groups)
-            combined = loaded.combiningPeople(groups)
-        } else {
-            sharedCards = [:]; combinedIDs = [:]; combined = nil
-        }
-        applyNames()
+    private func rebuildDirectory(newImport: Bool = false) {
+        let previous = directory.grouping.personIDs
+        directory.rebuild(dataset ?? .empty, contacts: contacts, choices: choices)
         reconcileNavigation()
-    }
-
-    private func applyNames() {
-        guard var data = combined else { dataset = nil; photosByPersonID = [:]; return }
-        for index in data.people.indices {
-            let person = data.people[index]
-            let contactName = person.addresses.compactMap { contactNames[$0] }.first
-            data.people[index].displayName = label(for: .person(person.id)) ?? contactName ?? person.displayName
+        if newImport || previous != directory.grouping.personIDs {
+            refreshStatistics(rebuildEngine: true)
+        } else {
+            statistics.applyNames(from: directory)
         }
-        let names = Dictionary(data.people.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
-        for index in data.conversations.indices where data.conversations[index].isGroup {
-            let conversation = data.conversations[index]
-            let participants: [String] = conversation.participantIDs.compactMap { names[$0] }
-            let generated: String? = participants.isEmpty ? nil : participants.joined(separator: ", ")
-            data.conversations[index].displayName = choices.groupLabels[conversation.id] ?? conversation.title ?? generated
-        }
-        var photos: [String: Data] = [:]
-        for person in data.people {
-            photos[person.id] = person.addresses.compactMap { contactPhotos[$0] }.first
-        }
-        photosByPersonID = photos
-        dataset = data
-        engine = nil
     }
 
     // MARK: Contacts
 
-    /// Picks up a change made in System Settings, and fetches names when access just arrived.
     func refreshContactAccess() {
         let previous = contactAccess
         contactAccess = readContactAccess()
-        if previous != .authorized, contactAccess == .authorized, loaded != nil {
+        if previous != .authorized, contactAccess == .authorized, dataset != nil {
             Task { await resolveContacts(requestAccess: false) }
         } else if previous == .authorized, contactAccess != .authorized {
             // Without access, no names, photos, or combined addresses from Contacts stay on screen.
             clearContacts()
-            combinePeople()
-            refreshStatistics()
+            rebuildDirectory()
         }
     }
 
     /// Matches addresses to Contacts. Only an explicit request may show the system prompt.
     func resolveContacts(requestAccess: Bool = true) async {
-        guard loaded != nil, contactsLookup != .resolving, !importState.isLoading || !requestAccess else { return }
+        guard dataset != nil, contactsLookup != .resolving, !isImporting || !requestAccess else { return }
         contactsLookup = .resolving
         let lookup = contactLookup
         let task = Task {
@@ -486,25 +383,21 @@ final class AppStore {
             contactAccess = readContactAccess()
             // Contacts can be turned off during the lookup too.
             if contactAccess == .denied || contactAccess == .restricted { result = nil }
-            contactNames = result?.names ?? [:]
-            contactPhotos = result?.thumbnails ?? [:]
-            contactCards = result?.contactIdentifiers ?? [:]
+            contacts = result ?? ContactResolution(names: [:])
             contactsLookup = result.map { .matched(names: $0.names.count, addresses: Set(addresses).count) } ?? .failed
             contactsTask = nil
-            combinePeople()
-            refreshStatistics()
+            rebuildDirectory()
         }
         contactsTask = task
         await task.value
     }
 
-    private var importedAddresses: [String] { loaded?.people.flatMap(\.addresses) ?? [] }
+    private var importedAddresses: [String] { dataset?.people.flatMap(\.addresses) ?? [] }
 
-    /// Drops the last Contacts lookup and anything waiting on one.
     private func clearContacts() {
         contactsTask?.cancel(); contactsTask = nil
         contactsLookup = .idle
-        contactNames = [:]; contactPhotos = [:]; contactCards = [:]
+        contacts = ContactResolution(names: [:])
     }
 
     /// Undo applies only to the database it was registered against.
@@ -527,19 +420,18 @@ final class AppStore {
         databaseURL != nil || SavedChoices(from: defaults) != SavedChoices()
     }
 
-    /// Clears imported data and saved choices without changing Messages or Contacts.
     func forgetData() {
         loading?.cancel(); loading = nil
         clearContacts()
-        cancelCalculations()
-        revision += 1
-        databaseURL = nil; loaded = nil; engine = nil
-        combinePeople()
-        importState = .idle
-        overviewReport = nil; people = []; groups = []; range = nil
+        statistics.invalidate()
+        databaseURL = nil
+        dataset = nil
+        importFailure = nil
         choices = SavedChoices()
+        directory.rebuild(.empty, contacts: contacts, choices: choices)
         for undoManager in undoManagers.allObjects { undoManager.removeAllActions(withTarget: self) }
         navigation.reset()
         SavedChoices.remove(from: defaults)
+        onImport?(.cleared)
     }
 }
