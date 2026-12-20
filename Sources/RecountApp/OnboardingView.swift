@@ -25,7 +25,7 @@ struct OnboardingView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .animation(.smooth(duration: 0.4), value: model.step)
-        // With at most a Back or Cancel button in it, the title bar would look like an empty toolbar.
+        // With at most a Back button in it, the title bar would look like an empty toolbar.
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .toolbar(removing: .title)
         .toolbar {
@@ -33,11 +33,14 @@ struct OnboardingView: View {
                 ToolbarItem(placement: .navigation) {
                     Button("Back", systemImage: "chevron.left", action: model.back)
                 }
-            } else if model.flow.exit == .cancel {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", action: model.back).keyboardShortcut(.cancelAction)
-                }
             }
+        }
+    }
+
+    /// Returns to the open data, on the steps that can be reached from it.
+    @ViewBuilder private var cancelButton: some View {
+        if model.flow.exit == .cancel {
+            ActionButton(title: "Cancel", action: model.back).keyboardShortcut(.cancelAction)
         }
     }
 
@@ -63,6 +66,7 @@ struct OnboardingView: View {
                 ActionButton(title: "Continue…", isPrimary: true) {
                     Task { await model.chooseFolder() }
                 }
+                cancelButton
             } footnote: {
                 if step == .wrongFolder {
                     Text("That’s a different folder. Click Continue to reopen ~/Library/Messages.")
@@ -108,6 +112,7 @@ struct OnboardingView: View {
             if settingsOpened {
                 ActionButton(title: "Reopen Recount", action: model.access.relaunch)
             }
+            cancelButton
         } footnote: {
             if settingsOpened {
                 Label {
@@ -127,6 +132,7 @@ struct OnboardingView: View {
         } actions: {
             ActionStack {
                 ActionButton(title: "Open Database…", isPrimary: true) { model.store.isChoosingDatabase = true }
+                cancelButton
             }
         }
     }
