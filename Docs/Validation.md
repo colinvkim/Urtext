@@ -8,6 +8,8 @@
 
 `Tests/RecountAppTests` covers app state with injected fakes. It tests onboarding and the Messages folder picker, SQLite access check and Settings fallback, navigation and cached statistics, hiding and undo, names you set, Contacts matching and photos, emoji counts, word-count requests, chart dates, and **Forget All Data**. Tests that touch preferences use their own suite.
 
+Regression tests cover conflicting chat links, edits after import, emoji presentation variants, and the dates and rankings of filtered records. App tests pause imports and statistics calculations to check what stays visible after cancellation, a period change, hiding a conversation, or losing Contacts access. They also check **Forget All Data** with the main window closed.
+
 No test reads your Messages database, your Contacts, or your preferences. Contacts results come from injected fakes.
 
 ## Manual checks

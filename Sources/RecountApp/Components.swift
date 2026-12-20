@@ -3,7 +3,6 @@ import Charts
 import RecountCore
 import SwiftUI
 
-/// A titled block of content on a quiet system fill.
 struct ReportSection<Content: View, Accessory: View>: View {
     let title: String
     var subtitle: String? = nil
@@ -35,7 +34,6 @@ extension ReportSection where Accessory == EmptyView {
     }
 }
 
-/// A run of cards under a plain heading, the way Music and Fitness label the parts of a page.
 struct PageSection<Content: View>: View {
     let title: String
     var subtitle: String? = nil
@@ -53,7 +51,6 @@ struct PageSection<Content: View>: View {
     }
 }
 
-/// The end of a page, for cards that cover every message instead of the selected period.
 struct AllTimeSection<Content: View>: View {
     @ViewBuilder var content: Content
 
@@ -62,7 +59,6 @@ struct AllTimeSection<Content: View>: View {
     }
 }
 
-/// A labeled number.
 struct StatView: View {
     let title: String
     let value: String
@@ -79,7 +75,6 @@ struct StatView: View {
     }
 }
 
-/// The top of every report: the total in large numerals, the change, the split, and a row of stats.
 struct Summary: View {
     let report: StatisticsReport
     let calendar: Calendar
@@ -129,7 +124,6 @@ struct Summary: View {
     }
 }
 
-/// Two counts as one bar, with both labeled.
 struct DirectionSplit: View {
     let leading: Int
     let trailing: Int
@@ -158,7 +152,6 @@ struct DirectionSplit: View {
     }
 }
 
-/// A contact photo, or a monogram in the style of Contacts.
 struct Avatar: View {
     let name: String
     var size: CGFloat = 32
@@ -192,7 +185,6 @@ struct Avatar: View {
     }
 }
 
-/// A row that opens a page. It lights up under the pointer, a little wider than its content.
 struct RowButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View { Row(configuration: configuration) }
 
@@ -218,7 +210,6 @@ extension ButtonStyle where Self == RowButtonStyle {
     static var row: RowButtonStyle { RowButtonStyle() }
 }
 
-/// A row that opens a person's page: their photo, then `content`, which gets their name.
 struct PersonButton<Content: View>: View {
     let store: AppStore
     let personID: String
@@ -241,12 +232,10 @@ struct PersonButton<Content: View>: View {
     }
 }
 
-/// The five people with the highest counts, each opening their page.
 struct PeopleCounts: View {
     let store: AppStore
     let title: String
     let counts: [PersonCount]
-    /// What is counted, for VoiceOver.
     let noun: String
 
     var body: some View {
@@ -269,7 +258,6 @@ struct PeopleCounts: View {
     }
 }
 
-/// People in a group with their counts, each measured against the largest. My bar is in the accent color.
 struct ParticipantMeters: View {
     let store: AppStore
     let participants: [ParticipantStatistics]
@@ -290,7 +278,6 @@ struct ParticipantMeters: View {
     }
 }
 
-/// Two shares of one whole, in the accent color at two strengths.
 struct SplitBar: View {
     let leading: Int
     let trailing: Int
@@ -316,7 +303,6 @@ struct SplitBar: View {
     }
 }
 
-/// One count against the largest, as a thin bar on a track.
 struct Meter: View {
     let fraction: Double
     var isEmphasized = true
@@ -352,7 +338,6 @@ struct YearPicker: View {
     }
 }
 
-/// Messages over time as stacked bars, or as a calendar of days.
 struct ActivityChart: View {
     let report: StatisticsReport
     let calendar: Calendar
@@ -412,14 +397,12 @@ struct ActivityChart: View {
     }
 }
 
-/// Sent and received messages as stacked bars in the accent color, with a callout for the hovered bar.
 struct SentReceivedBars: View {
     let buckets: [DateBucket]
     let unit: Calendar.Component
     let calendar: Calendar
     var names = DirectionNames()
     var labelsEveryMonth = false
-    /// Names the hovered bar's period.
     let label: (Date) -> String
     @State private var selectedDate: Date?
 
@@ -467,7 +450,6 @@ struct SentReceivedBars: View {
     }
 }
 
-/// The floating label a chart shows for the hovered value.
 struct ChartCallout: View {
     let title: String
     let lines: [String]
@@ -483,7 +465,6 @@ struct ChartCallout: View {
     }
 }
 
-/// Weekdays by hours of the day, shaded by how many messages fell in each hour.
 struct Punchcard: View {
     let cells: [PunchcardCell]
     let calendar: Calendar
@@ -549,7 +530,6 @@ struct Punchcard: View {
     }
 }
 
-/// Every day of the selected period as a square, a year at a time. Pointing at a day shows its counts.
 struct CalendarHeatmap: View {
     let days: [DateBucket]
     let calendar: Calendar
@@ -673,7 +653,6 @@ enum HeatmapNavigation {
         var id: Date { date }
     }
 
-    /// The years the days cover, latest first.
     static func years(of days: [DateBucket], calendar: Calendar) -> [Int] {
         guard let first = days.first?.date, let last = days.last?.date else { return [] }
         return (calendar.component(.year, from: first)...calendar.component(.year, from: last)).reversed()
@@ -706,7 +685,6 @@ enum HeatmapNavigation {
     }
 }
 
-/// Date labels in the statistics calendar and time zone.
 enum DateLabels {
     static func spansYears(_ dates: [Date], calendar: Calendar) -> Bool {
         guard let first = dates.first else { return false }

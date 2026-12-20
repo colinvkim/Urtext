@@ -1,7 +1,6 @@
 import RecountCore
 import SwiftUI
 
-/// A tapback as Messages draws it: a symbol, "HA HA", or the emoji itself.
 struct TapbackGlyph: View {
     let tapback: Tapback
     var size: CGFloat = 24
@@ -38,7 +37,6 @@ struct TapbackGlyph: View {
     }
 }
 
-/// The most used tapbacks in a row, each with its count.
 struct TapbackStrip: View {
     let counts: [TapbackCount]
     var limit = 5
@@ -58,7 +56,6 @@ struct TapbackStrip: View {
     }
 }
 
-/// Overview: my favorite tapbacks, who reacts to me most, and whom I react to most.
 struct ReactionsCard: View {
     let store: AppStore
     let summary: ReactionSummary
@@ -102,11 +99,9 @@ struct ReactionsCard: View {
     }
 }
 
-/// A person's or group's tapbacks on each side, and in a group, who reacts most.
 struct ConversationReactions: View {
     let store: AppStore
     let summary: ReactionSummary
-    /// The other side: the person's first name, or "Others" in a group.
     let them: String
 
     var body: some View {

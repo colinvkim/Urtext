@@ -1,12 +1,10 @@
 import RecountCore
 import SwiftUI
 
-/// Every direct message with a person since the first, whatever period is selected.
 struct PersonHistorySection: View {
     let history: PersonHistory
     let calendar: Calendar
     let names: DirectionNames
-    /// "Maya’s median reply time"
     let theirReplyTitle: String
 
     var body: some View {
@@ -49,7 +47,6 @@ struct PersonHistorySection: View {
         }
     }
 
-    /// Names the years with messages that had too few replies to show.
     private var leftOutNote: String? {
         let shown = Set(history.years.map { calendar.component(.year, from: $0.year) })
         let active = Set(history.months.filter { $0.count > 0 }.map { calendar.component(.year, from: $0.date) })

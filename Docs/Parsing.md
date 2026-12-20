@@ -53,7 +53,7 @@ Messages sets `date_edited` for both edits and Undo Send, so the date can’t te
 
 `associated_message_guid` is the message reacted to. A `p:<part>/` prefix says which part of it, such as one of several photos, and each part keeps its own reactions. A `bp:` prefix means the first part.
 
-A reaction counts until the same person removes it, even if the removal comes after the selected dates. Adding the same one twice counts once.
+A reaction counts until the same person removes it, even if the removal comes after the selected dates. Adding the same one twice counts once. Emoji reactions match across text and emoji presentation variants. Skin tones and joined sequences stay distinct.
 
 ## People
 
@@ -71,9 +71,9 @@ A name you set with **Rename…** always wins. If combined addresses have differ
 
 A chat is a group if its `style` is `43` or it has more than one other person. Style `45` is direct. For anything else, `;+;` in the GUID means a group.
 
-Groups are identified by their chat identifier, not their members, so two groups with the same people stay separate. Newer databases can split one group into iMessage, SMS, and RCS rows. Recount uses `chat_lookup` to count those as one group.
+Two groups with the same people stay separate unless they share a chat identifier or Messages links them. Newer databases can split one group into iMessage, SMS, and RCS rows. Recount follows `chat_lookup` links between group rows, ignoring direct and missing chats.
 
-If a message is linked to several conversations, the group wins, so it can’t inflate People. An import note says how often this happened.
+If a message appears in several conversations, a group takes priority over a direct chat. This applies across all rows with the same GUID. An import note counts each affected message once.
 
 A group’s name is the one you set, then its title in Messages, then a list of its members.
 
@@ -93,13 +93,16 @@ Voice messages come from `is_audio_message`, because their recordings often have
 
 ## Word counts
 
-A word count reads the text of that person’s or group’s messages in the selected period, then discards it. Messages with no text, or that changed or were deleted since the import, are reported as having no text to search. New messages need a refresh first.
+A word count reads the text of that person’s or group’s messages in the selected period, then discards it. Recount checks each imported row’s GUID, send date, direction, and edit timestamp. Missing rows, rows with changed metadata, and messages without readable text appear in the count of messages with no text to search. Refresh to include new or edited messages.
+
+Recount keeps no copy or fingerprint of the text. A text change that leaves those fields untouched can go undetected, especially in older databases without an edit timestamp.
 
 It matches whole words: `hello` doesn’t match `shellow` or `hello123`. Contractions and hyphenated words are one word. Case and curly apostrophes don’t matter, but accents do. Chinese, Japanese, Thai, Lao, Khmer, and Burmese are written without spaces, so their words count wherever they appear. The word you type never goes into an SQL query.
 
 ## Statistics
 
 - **Dates** use the Mac’s time zone from when Recount started, and weeks start on Monday. Messages stores dates as seconds or nanoseconds since 2001-01-01 UTC.
+- **All Time** runs from the first to the last included message or standing reaction. System events and removed reactions don’t extend it.
 - **Comparisons** use the same dates last year for This Year, and the period just before for the others. All Time has none. There’s also none if your history doesn’t go back far enough. If the period runs past the import date, Recount asks you to refresh. A custom range never runs past today.
 - **Active days** have at least one message. **Days you both texted** have one from each side.
 - **Conversations** start after six hours of silence in a chat. Whoever sends the first message started it.

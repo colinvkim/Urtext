@@ -9,7 +9,6 @@ extension Person {
     /// The addresses to show under the name, leaving out one that already is the name.
     var shownAddresses: [String] { addresses.filter { $0 != name } }
 
-    /// "+1 555 0100", or "+1 555 0100 and 1 more" when the person has several addresses.
     var addressSummary: String? {
         guard let first = shownAddresses.first else { return nil }
         let more = shownAddresses.count - 1
@@ -22,12 +21,10 @@ extension Conversation {
 }
 
 extension SearchResults.PersonResult {
-    /// What the row says under the name.
     var notes: [String] { isOutsidePeriod ? [SearchResults.outsidePeriod] : [] }
 }
 
 extension SearchResults.GroupResult {
-    /// Why the group is in the results when its name doesn't say, and whether the period has any of its messages.
     var notes: [String] {
         var notes: [String] = []
         if let first = matchingMembers.first {
@@ -61,12 +58,10 @@ extension DatePreset {
     }
 }
 
-/// What a chart or split calls the two directions.
 struct DirectionNames: Equatable {
     var sent = "Sent"
     var received = "Received"
 
-    /// "61 sent, 102 received", or "You 61, Maya 102" when the sides have names.
     func counts(sent sentCount: Int, received receivedCount: Int) -> String {
         self == DirectionNames() ? "\(sentCount.formatted()) sent, \(receivedCount.formatted()) received"
             : "\(sent) \(sentCount.formatted()), \(received) \(receivedCount.formatted())"
@@ -74,7 +69,6 @@ struct DirectionNames: Equatable {
 }
 
 extension StatisticsReport {
-    /// How this period compares with the one before, or nil when there is nothing to compare.
     func change(calendar: Calendar, locale: Locale = .autoupdatingCurrent) -> (text: String, symbol: String)? {
         switch comparison {
         case .available(let previous, let range) where previous == 0:
@@ -133,7 +127,6 @@ extension WordSearchError {
     var message: String { "Enter one word." }
 }
 
-/// What to tell the user about an error from an import or a word count.
 func errorMessage(_ error: any Error) -> String {
     switch error {
     case let error as MessagesImportError: error.message
@@ -143,7 +136,6 @@ func errorMessage(_ error: any Error) -> String {
 }
 
 extension ReplyTime {
-    /// "4 min", "2 hr", "3 days".
     var text: String {
         Duration.seconds(median).formatted(.units(allowed: [.days, .hours, .minutes, .seconds], width: .abbreviated,
                                                   maximumUnitCount: 1))
@@ -151,7 +143,6 @@ extension ReplyTime {
 }
 
 extension Tapback {
-    /// The tapback's name, or the emoji itself.
     var name: String {
         switch self {
         case .loved: "Heart"
@@ -167,7 +158,6 @@ extension Tapback {
 }
 
 extension StatisticsHighlight {
-    /// The person or group the highlight is about.
     var subject: StatisticsScope? {
         switch self {
         case .topPerson(let id, _), .longestStreak(let id, _), .quickestReplier(let id, _): .person(id)
@@ -187,7 +177,6 @@ extension StatisticsHighlight {
         }
     }
 
-    /// One sentence. `name` turns a person or group ID into the name on screen.
     func sentence(calendar: Calendar, locale: Locale = .autoupdatingCurrent, name: (String) -> String) -> String {
         switch self {
         case .busiestMonth(let date, let messages, let isTie):
@@ -210,11 +199,9 @@ extension StatisticsHighlight {
 }
 
 extension Double {
-    /// A fraction as a percentage without decimals: 0.25 is "25%".
     var wholePercent: String { formatted(.percent.precision(.fractionLength(0))) }
 }
 
-/// "1 message", "2 messages". Pass the plural when adding "s" is wrong.
 func plural(_ count: Int, _ noun: String, _ plural: String? = nil) -> String {
     "\(count.formatted()) \(count == 1 ? noun : plural ?? noun + "s")"
 }
@@ -224,7 +211,6 @@ extension StatisticsReport {
         activeDays == 0 ? "0" : (Double(total) / Double(activeDays)).formatted(.number.precision(.fractionLength(0)))
     }
 
-    /// The hour of the day with the most messages, or nil with none.
     var busiestHour: Int? {
         var counts = Array(repeating: 0, count: 24)
         for cell in punchcard { counts[cell.hour] += cell.count }
@@ -234,7 +220,6 @@ extension StatisticsReport {
 }
 
 extension ConversationDynamics {
-    /// The share of conversations I started, as a percentage.
     var startShare: String {
         guard sessions > 0 else { return "None" }
         return (Double(startedByMe) / Double(sessions)).wholePercent

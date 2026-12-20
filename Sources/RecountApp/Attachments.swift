@@ -1,7 +1,6 @@
 import RecountCore
 import SwiftUI
 
-/// Photos, voice messages, and other attachments on each side, and on Overview, who sends the most.
 struct AttachmentsCard: View {
     let store: AppStore
     let summary: AttachmentSummary

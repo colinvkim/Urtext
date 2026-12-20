@@ -2,7 +2,6 @@ import AppKit
 import CSQLite
 import SwiftUI
 
-/// What opening the Messages database for reading told us.
 enum MessagesAccess: Equatable, Sendable {
     case granted
     /// Recount couldn't read the database and its SQLite companion files.
@@ -32,7 +31,6 @@ enum MessagesAccessSettings: Sendable {
     }
 }
 
-/// The same database read decides whether to import, regardless of how access was granted.
 @MainActor
 struct MessagesAccessController {
     var settings = MessagesAccessSettings.current
@@ -95,7 +93,6 @@ struct MessagesAccessController {
     /// A permission granted while Recount runs can need a fresh process before it applies.
     func relaunch() { launchNewInstance(appURL) }
 
-    /// The icon the Dock and System Settings show for this app.
     func icon(size: CGFloat) -> some View {
         Image(nsImage: NSWorkspace.shared.icon(forFile: appURL.path))
             .resizable()
@@ -112,7 +109,6 @@ struct MessagesAccessController {
     }
 }
 
-/// The app icon as something to pick up. It drags the real app bundle.
 struct DraggableAppIcon: View {
     let access: MessagesAccessController
     let size: CGFloat
@@ -132,7 +128,6 @@ struct DraggableAppIcon: View {
     }
 }
 
-/// The floating helper that stays above System Settings while it covers Recount's window.
 @MainActor
 final class MessagesAccessHelper {
     private var panel: NSPanel?
@@ -257,7 +252,6 @@ private final class FirstMouseHostingView<Content: View>: NSHostingView<Content>
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
-/// Both Settings pickers support Go to Folder, even for a build outside Applications.
 private struct FolderInstructions: View {
     let access: MessagesAccessController
     @State private var copied: URL?

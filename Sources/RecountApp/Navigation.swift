@@ -6,25 +6,20 @@ enum AppSection: String, CaseIterable, Identifiable {
     var id: Self { self }
 }
 
-/// Where the user is: the section, the pages open in each one, the sidebar search, the selected rows, and whose
-/// emoji every page shows.
 @MainActor @Observable
 final class Navigation {
     var section: AppSection = .overview
     var paths: [AppSection: [StatisticsScope]] = [:]
-    /// The sidebar search, which Find focuses from any page.
     var search = ""
     var peopleSelection: String?
     var groupSelection: String?
     var emojiSource: EmojiSource = .all
 
-    /// The pages pushed onto the current section.
     var path: [StatisticsScope] {
         get { paths[section] ?? [] }
         set { paths[section] = newValue }
     }
 
-    /// Pushes a page onto the current section's stack.
     func push(_ scope: StatisticsScope) {
         guard path.last != scope else { return }
         paths[section, default: []].append(scope)

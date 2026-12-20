@@ -57,7 +57,6 @@ enum ContactResolver {
         return try await fetch(addresses)
     }
 
-    /// Looks up every address off the main actor. Matching checks for cancellation between addresses.
     @concurrent private static func fetch(_ addresses: [String]) async throws -> ContactResolution {
         let store = CNContactStore()
         let keys: [CNKeyDescriptor] = [
@@ -86,7 +85,6 @@ enum ContactResolver {
         }
     }
 
-    /// Separated from Contacts access so matching and ambiguity rules can use synthetic fixtures.
     static func matching(addresses: [String], using fetch: (ContactLookupQuery) throws -> [ContactCandidate]) throws -> ContactResolution {
         var result = ContactResolution(names: [:])
         var cached: [ContactLookupQuery: ContactCandidate?] = [:]
