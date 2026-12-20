@@ -73,6 +73,26 @@ struct AppStoreTests {
         #expect(store.overviewReport?.total == 2)
     }
 
+    @Test("Names you set and people and groups you hide are still there after a relaunch")
+    func choicesSurviveRelaunch() async throws {
+        let (store, defaults, suite) = makeStore()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        store.install(fixture, from: database)
+        store.setLabel("Ally", for: .person("a"))
+        store.setLabel("Old friends", for: .group("group"))
+        store.setHidden(true, .person("b"))
+        store.setHidden(true, .group("group"))
+
+        let relaunched = AppStore(defaults: defaults, contactAccess: { .denied }, messageLoader: { _, _ in .empty })
+        relaunched.install(fixture, from: database)
+        try await waitForStatistics(relaunched)
+        #expect(relaunched.person("a")?.name == "Ally")
+        #expect(relaunched.group("group")?.name == "Old friends")
+        #expect(relaunched.isHidden(.person("b")))
+        #expect(relaunched.isHidden(.group("group")))
+        #expect(!relaunched.isHidden(.person("a")))
+    }
+
     @Test("Sample preferences stay isolated when a real database is imported")
     func samplePreferencesAreIsolated() async throws {
         let (store, defaults, suite) = makeStore()
