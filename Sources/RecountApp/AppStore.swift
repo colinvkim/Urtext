@@ -450,7 +450,7 @@ final class AppStore {
     func refreshContactAccess() {
         let previous = contactAccess
         contactAccess = readContactAccess()
-        if previous != .authorized, contactAccess == .authorized, loaded != nil, !importState.isLoading {
+        if previous != .authorized, contactAccess == .authorized, loaded != nil {
             Task { await resolveContacts(requestAccess: false) }
         } else if previous == .authorized, contactAccess != .authorized {
             // Without access, no names, photos, or combined addresses from Contacts stay on screen.
@@ -462,25 +462,33 @@ final class AppStore {
 
     /// Matches addresses to Contacts. Only an explicit request may show the system prompt.
     func resolveContacts(requestAccess: Bool = true) async {
-        guard let loaded, contactsLookup != .resolving, !importState.isLoading || !requestAccess else { return }
-        let addresses = loaded.people.flatMap(\.addresses)
+        guard loaded != nil, contactsLookup != .resolving, !importState.isLoading || !requestAccess else { return }
         contactsLookup = .resolving
         let lookup = contactLookup
         let task = Task {
-            let result = try? await lookup(addresses, requestAccess)
-            guard !Task.isCancelled else { return }
+            var addresses: [String], result: ContactResolution?
+            repeat {
+                addresses = importedAddresses
+                result = try? await lookup(addresses, requestAccess)
+                guard !Task.isCancelled else { return }
+                // A refresh during the lookup can bring people it didn't ask about.
+            } while addresses != importedAddresses
+            contactAccess = readContactAccess()
+            // Contacts can be turned off during the lookup too.
+            if contactAccess == .denied || contactAccess == .restricted { result = nil }
             contactNames = result?.names ?? [:]
             contactPhotos = result?.thumbnails ?? [:]
             contactCards = result?.contactIdentifiers ?? [:]
             contactsLookup = result.map { .matched(names: $0.names.count, addresses: Set(addresses).count) } ?? .failed
             contactsTask = nil
-            contactAccess = readContactAccess()
             combinePeople()
             refreshStatistics()
         }
         contactsTask = task
         await task.value
     }
+
+    private var importedAddresses: [String] { loaded?.people.flatMap(\.addresses) ?? [] }
 
     /// Drops the last Contacts lookup and anything waiting on one.
     private func clearContacts() {

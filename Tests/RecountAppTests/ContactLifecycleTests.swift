@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 import CSQLite
 import RecountCore
@@ -157,6 +158,65 @@ struct ContactLifecycleTests {
         #expect(store.contactPhoto(for: "person") == photo)
         store.forgetData()
         store.install(onePerson, from: source)
+        #expect(store.contactPhoto(for: "person") == nil)
+    }
+
+    @Test("People who first appear in a refresh get names even when a lookup was already running")
+    func refreshDuringLookup() async throws {
+        let gate = LookupGate()
+        var refreshed = onePerson
+        refreshed.people.append(Person(id: "new", addresses: ["blair@example.com"]))
+        let imports = Mutex([onePerson, refreshed])
+        let store = AppStore(defaults: TestDefaults(), contactAccess: { .authorized }, contactLookup: { addresses, _ in
+            let all = await gate.resolve()
+            return ContactResolution(names: all.names.filter { addresses.contains($0.key) })
+        }, messageLoader: { _ in imports.withLock { $0.removeFirst() } })
+        let names = ContactResolution(names: [address: "Alex", "blair@example.com": "Blair"])
+        await store.load(source)
+        try await waitUntil { await gate.isWaiting }
+        await store.load(source)
+        await gate.finish(names)
+        try await waitUntil(timeout: .seconds(5)) { await gate.isWaiting }
+        await gate.finish(names)
+        try await waitUntil { store.contactsLookup == .matched(names: 2, addresses: 2) }
+        #expect(store.person("person")?.name == "Alex")
+        #expect(store.person("new")?.name == "Blair")
+    }
+
+    @Test("Contacts allowed during a refresh brings names even when the refresh is stopped")
+    func accessDuringStoppedRefresh() async throws {
+        let access = ContactAccessSwitch(.denied)
+        let imports = Mutex(0)
+        let data = onePerson
+        let names = ContactResolution(names: [address: "Alex"])
+        let store = AppStore(defaults: TestDefaults(), contactAccess: { access.value }, contactLookup: { _, _ in names }, messageLoader: { _ in
+            // Every import after the first runs until it is stopped.
+            if imports.withLock({ $0 += 1; return $0 }) > 1 { try await Task.sleep(for: .seconds(60)) }
+            return data
+        })
+        await store.load(source)
+        let refresh = Task { await store.load(source) }
+        try await waitUntil { imports.withLock { $0 } == 2 }
+        access.value = .authorized
+        store.refreshContactAccess()
+        store.cancelLoading()
+        #expect(await refresh.value == false)
+        try await waitUntil(timeout: .seconds(5)) { store.person("person")?.name == "Alex" }
+    }
+
+    @Test("Contacts turned off while names load leaves no names or photos on screen")
+    func accessLostDuringLookup() async throws {
+        let access = ContactAccessSwitch(.authorized)
+        let gate = LookupGate()
+        let store = AppStore(defaults: TestDefaults(), contactAccess: { access.value }, contactLookup: { _, _ in await gate.resolve() })
+        store.install(onePerson, from: source)
+        let lookup = Task { await store.resolveContacts(requestAccess: false) }
+        try await waitUntil { await gate.isWaiting }
+        access.value = .denied
+        await gate.finish(ContactResolution(names: [address: "Alex"], thumbnails: [address: Data([1, 2, 3])]))
+        await lookup.value
+        #expect(store.contactAccess == .denied)
+        #expect(store.person("person")?.name == address)
         #expect(store.contactPhoto(for: "person") == nil)
     }
 
