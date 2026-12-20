@@ -100,7 +100,7 @@ It matches whole words: `hello` doesn’t match `shellow` or `hello123`. Contrac
 ## Statistics
 
 - **Dates** use the Mac’s time zone from when Recount started, and weeks start on Monday. Messages stores dates as seconds or nanoseconds since 2001-01-01 UTC.
-- **Comparisons** use the same dates last year for This Year, and the period just before for the others. All Time has none. There’s also none if your history doesn’t go back far enough. If the period runs past the import date, Recount asks you to refresh.
+- **Comparisons** use the same dates last year for This Year, and the period just before for the others. All Time has none. There’s also none if your history doesn’t go back far enough. If the period runs past the import date, Recount asks you to refresh. A custom range never runs past today.
 - **Active days** have at least one message. **Days you both texted** have one from each side.
 - **Conversations** start after six hours of silence in a chat. Whoever sends the first message started it.
 - **Reply time** is the median wait, from the first unanswered message to the reply. Direct messages only.

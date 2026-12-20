@@ -38,8 +38,9 @@ public enum DatePreset: CaseIterable, Identifiable, Sendable {
             let start = calendar.startOfDay(for: availableDates.min() ?? now)
             return DateRange(start: start, end: calendar.startOfNextDay(after: availableDates.max() ?? now))
         case .custom:
-            let first = calendar.startOfDay(for: customStart ?? yearStart)
-            let last = calendar.startOfDay(for: customEnd ?? today)
+            // Days that haven't happened can't be compared with a period that has.
+            let first = min(calendar.startOfDay(for: customStart ?? yearStart), today)
+            let last = min(calendar.startOfDay(for: customEnd ?? today), today)
             let start = min(first, last)
             let end = calendar.startOfNextDay(after: max(first, last))
             // Rounded, because a clock change makes one of the days an hour longer or shorter.

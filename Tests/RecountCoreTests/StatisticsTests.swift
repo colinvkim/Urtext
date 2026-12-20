@@ -228,4 +228,17 @@ struct StatisticsTests {
         #expect(previousEnd(2028, 3, 1) == date(2027, 3, 2, 0))
         #expect(previousEnd(2029, 2, 28) == date(2028, 2, 29, 0))
     }
+
+    @Test("A custom range into the future stops today, so it still has a comparison")
+    func customRangeStopsToday() {
+        let now = date(2025, 6, 15)
+        var data = dataset([message("old", date(2025, 1, 1)), message("previous", date(2025, 5, 20)), message("now", now)])
+        data.importedAt = now
+        let selected = DatePreset.custom.resolve(now: now, customStart: date(2025, 6, 1), customEnd: date(2025, 6, 30), calendar: calendar)
+        #expect(selected.start == date(2025, 6, 1, 0))
+        #expect(selected.end == date(2025, 6, 16, 0))
+        let previous = range(date(2025, 5, 17, 0), date(2025, 6, 1, 0))
+        #expect(StatisticsEngine(dataset: data, calendar: calendar).report(in: selected).comparison
+                == .available(previousTotal: 1, previousRange: previous))
+    }
 }
