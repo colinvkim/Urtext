@@ -87,8 +87,8 @@ struct ReactionsCard: View {
     }
 
     @ViewBuilder private var lists: some View {
-        people("React to you most", summary.reactingToMe)
-        people("You react to most", summary.reactedToByMe)
+        PeopleCounts(store: store, title: "React to you most", counts: summary.reactingToMe, noun: "reaction")
+        PeopleCounts(store: store, title: "You react to most", counts: summary.reactedToByMe, noun: "reaction")
     }
 
     private func tile(_ item: TapbackCount) -> some View {
@@ -99,25 +99,6 @@ struct ReactionsCard: View {
         }
         .help("\(item.tapback.name), \(item.count.formatted())")
         .accessibilityElement(children: .combine)
-    }
-
-    private func people(_ title: String, _ counts: [PersonCount]) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.subheadline).foregroundStyle(.secondary)
-            if counts.isEmpty {
-                Text("No one yet").foregroundStyle(.tertiary).padding(.vertical, 3)
-            }
-            ForEach(counts.prefix(5)) { count in
-                PersonButton(store: store, personID: count.personID, avatarSize: 26, spacing: 10, verticalPadding: 3) { name in
-                    Text(name).lineLimit(1)
-                    Spacer()
-                    Text(count.count.formatted()).monospacedDigit().foregroundStyle(.secondary)
-                }
-                .accessibilityLabel(store.personName(count.personID))
-                .accessibilityValue(plural(count.count, "reaction"))
-            }
-        }
-        .frame(minWidth: 240, maxWidth: .infinity, alignment: .leading)
     }
 }
 

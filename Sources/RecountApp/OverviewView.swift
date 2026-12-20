@@ -38,6 +38,7 @@ struct OverviewPage: View {
                             Punchcard(cells: report.punchcard, calendar: store.calendar)
                         }
                         reactions(report)
+                        AttachmentsCard(store: store, summary: report.attachments, subtitle: "In all chats, groups included")
                         EmojiSection(store: store, report: report)
                     }
                 }

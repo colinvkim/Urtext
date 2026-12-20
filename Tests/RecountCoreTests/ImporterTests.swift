@@ -116,7 +116,7 @@ struct ImporterTests {
     func contentAuthorizer() throws {
         let fixture = try DatabaseFixture()
         try fixture.createSchema()
-        try fixture.execute("ALTER TABLE message ADD COLUMN subject TEXT; CREATE TABLE attachment (filename TEXT); CREATE TABLE other (text TEXT);")
+        try fixture.execute("ALTER TABLE message ADD COLUMN subject TEXT; CREATE TABLE other (text TEXT);")
         let database = try MetadataDatabase(url: fixture.url)
         for field in ["text", "attributedBody", "message_summary_info"] {
             try database.execute("SELECT \(field) FROM message")
@@ -124,7 +124,9 @@ struct ImporterTests {
         for field in ["subject", "payload_data"] {
             #expect(throws: MessagesImportError.self) { try database.execute("SELECT \(field) FROM message") }
         }
-        #expect(throws: MessagesImportError.self) { try database.execute("SELECT filename FROM attachment") }
+        for field in ["filename", "transfer_name"] {
+            #expect(throws: MessagesImportError.self) { try database.execute("SELECT \(field) FROM attachment") }
+        }
         #expect(throws: MessagesImportError.self) { try database.execute("SELECT text FROM other") }
         #expect(throws: MessagesImportError.self) { try database.execute("DELETE FROM message") }
         #expect(throws: MessagesImportError.self) { try database.execute("PRAGMA user_version = 1") }
@@ -472,6 +474,46 @@ struct ImporterTests {
         #expect(try MessagesImporter().load(from: fixture.url).messages.map(\.isEdited) == [false])
     }
 
+    @Test("Attachments count by type, leaving out hidden ones, and a voice message counts once without a type")
+    func attachmentKinds() throws {
+        let fixture = try DatabaseFixture()
+        try fixture.createSchema()
+        try fixture.execute("""
+            INSERT INTO chat (ROWID, style, chat_identifier) VALUES (1, 45, 'person@example.com');
+            INSERT INTO message (ROWID, guid, date, is_from_me, associated_message_type, is_audio_message) VALUES
+              (1, 'mixed', 700000000, 1, 0, 0), (2, 'voice', 700000001, 0, 0, 1), (3, 'expired-voice', 700000002, 0, 0, 1),
+              (4, 'link', 700000003, 0, 0, 0), (5, 'sticker-reaction', 700000004, 0, 1000, 0), (6, 'text', 700000005, 0, 0, 0);
+            INSERT INTO attachment (ROWID, filename, transfer_name, mime_type, is_sticker, hide_attachment) VALUES
+              (1, 'secret-name', 'secret-name', 'image/heic', 0, 0), (2, NULL, NULL, 'IMAGE/PNG', 0, 0), (3, NULL, NULL, 'image/gif', 0, 0),
+              (4, NULL, NULL, 'video/quicktime', 0, 0), (5, NULL, NULL, 'application/pdf', 0, 0), (6, NULL, NULL, 'audio/mpeg', 0, 0),
+              (7, NULL, NULL, 'image/png', 1, 0), (8, NULL, NULL, NULL, 0, 0), (9, NULL, NULL, 'image/png', 0, 1), (10, NULL, NULL, 'image/png', 1, 0);
+            INSERT INTO message_attachment_join (message_id, attachment_id) VALUES
+              (1, 1), (1, 2), (1, 3), (1, 4), (1, 5), (1, 6), (1, 7), (2, 8), (4, 9), (5, 10);
+            INSERT INTO chat_message_join SELECT 1, ROWID FROM message;
+            """)
+        let data = try MessagesImporter().load(from: fixture.url)
+        let attachments = Dictionary(uniqueKeysWithValues: data.messages.map { ($0.id, $0.attachments) })
+        #expect(attachments["mixed"] == [.photo: 2, .gif: 1, .video: 1, .file: 2, .sticker: 1])
+        #expect(attachments["voice"] == [.voiceMessage: 1])
+        #expect(attachments["expired-voice"] == [.voiceMessage: 1])
+        for id in ["link", "sticker-reaction", "text"] { #expect(attachments[id] == [:]) }
+        #expect(!String(decoding: try JSONEncoder().encode(data), as: UTF8.self).contains("secret-name"))
+    }
+
+    @Test("Databases without attachment tables or the voice message flag still import")
+    func missingAttachmentSchema() throws {
+        let fixture = try DatabaseFixture()
+        try fixture.createSchema()
+        try fixture.execute("""
+            DROP TABLE attachment; DROP TABLE message_attachment_join;
+            ALTER TABLE message DROP COLUMN is_audio_message;
+            INSERT INTO chat (ROWID, style, chat_identifier) VALUES (1, 45, 'person@example.com');
+            INSERT INTO message (ROWID, guid, date, is_from_me) VALUES (1, 'old', 700000000, 1);
+            INSERT INTO chat_message_join VALUES (1, 1);
+            """)
+        #expect(try MessagesImporter().load(from: fixture.url).messages.map(\.attachments) == [[:]])
+    }
+
     @Test("A poll creation is one message; poll updates are events")
     func pollUpdates() throws {
         let fixture = try DatabaseFixture()
@@ -545,11 +587,14 @@ final class DatabaseFixture {
               item_type INTEGER DEFAULT 0, group_action_type INTEGER DEFAULT 0, date_edited INTEGER DEFAULT 0,
               is_system_message INTEGER DEFAULT 0, is_service_message INTEGER DEFAULT 0,
               balloon_bundle_id TEXT, associated_message_guid TEXT, is_sent INTEGER, date_delivered INTEGER,
+              is_audio_message INTEGER DEFAULT 0,
               text TEXT, attributedBody BLOB, payload_data BLOB, message_summary_info BLOB);
             CREATE TABLE handle (ROWID INTEGER PRIMARY KEY, id TEXT, service TEXT);
             CREATE TABLE chat (ROWID INTEGER PRIMARY KEY, style INTEGER, chat_identifier TEXT, display_name TEXT, guid TEXT, service_name TEXT);
             CREATE TABLE chat_handle_join (chat_id INTEGER, handle_id INTEGER);
             CREATE TABLE chat_message_join (chat_id INTEGER, message_id INTEGER);
+            CREATE TABLE attachment (ROWID INTEGER PRIMARY KEY, filename TEXT, transfer_name TEXT, mime_type TEXT,
+              is_sticker INTEGER DEFAULT 0, hide_attachment INTEGER DEFAULT 0);
             CREATE TABLE message_attachment_join (message_id INTEGER, attachment_id INTEGER);
             """)
     }

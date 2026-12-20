@@ -25,6 +25,7 @@ public struct StatisticsReport: Sendable {
     /// Actual messages with readable, analyzed text, including messages that contain no emojis.
     public var emojiAnalyzedMessages: Int
     public var reactionSummary: ReactionSummary
+    public var attachments: AttachmentSummary
     /// A person's whole history, whatever the range. Person scope only, and nil without direct messages.
     public var history: PersonHistory?
     /// The scope's latest message, whatever the range. Nil without any.
@@ -163,6 +164,24 @@ public struct ReactionSummary: Sendable {
     public var reactors: [ParticipantStatistics]
 
     public var isEmpty: Bool { mine.isEmpty && theirs.isEmpty }
+}
+
+public struct AttachmentSummary: Sendable {
+    /// The kinds with at least one attachment, most first.
+    public var counts: [AttachmentCount]
+    /// Overview only: people who sent photos in any conversation, most first.
+    /// Only people with direct messages in the statistics appear.
+    public var photoSenders: [PersonCount]
+    /// Overview only: the same for voice messages.
+    public var voiceMessageSenders: [PersonCount]
+}
+
+public struct AttachmentCount: Identifiable, Sendable, Hashable {
+    public var kind: AttachmentKind
+    public var sent: Int
+    public var received: Int
+    public var total: Int { sent + received }
+    public var id: AttachmentKind { kind }
 }
 
 public struct TapbackCount: Identifiable, Sendable, Hashable {

@@ -9,7 +9,7 @@ The rest of this page contains the technical details.
 
 ## What Recount reads
 
-Recount reads `~/Library/Messages/chat.db`, or a database file you open, through a read-only SQLite connection. It reads message dates, identifiers, direction, senders, conversation membership, participant phone numbers and email addresses, group titles, and event and status flags. [Parsing](Parsing.md) lists every field.
+Recount reads `~/Library/Messages/chat.db`, or a database file you open, through a read-only SQLite connection. It reads message dates, identifiers, direction, senders, conversation membership, participant phone numbers and email addresses, group titles, attachment types, and event and status flags. [Parsing](Parsing.md) lists every field.
 
 Recount reads message text for two features and doesn't save anything. The text comes from `message.text` or, when that field is empty, from the string inside `message.attributedBody`, where recent versions of Messages store most bodies. Recount never reads formatting, attachments, or other objects in the message. The two features:
 
@@ -18,7 +18,9 @@ Recount reads message text for two features and doesn't save anything. The text 
 
 To count edited and unsent messages, Recount also reads `message.message_summary_info` for messages that have an edit date or no text. That field can hold earlier versions of the message. Recount only checks which parts were edited or unsent, then discards it.
 
-(An SQLite authorizer always blocks `subject`, `payload_data`, and attachment `filename`, and every write.)
+To count photos, voice messages, and other attachments, Recount reads each attachment’s type. It never opens attachments or reads their names.
+
+(An SQLite authorizer always blocks `subject`, `payload_data`, and attachment `filename` and `transfer_name`, and every write.)
 
 At launch, Recount checks for access to read your messages with a read-only SQLite query. If macOS refuses, the app asks you for access.
 

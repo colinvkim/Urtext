@@ -240,3 +240,27 @@ extension ConversationDynamics {
         return (Double(startedByMe) / Double(sessions)).wholePercent
     }
 }
+
+extension AttachmentKind {
+    var name: String {
+        switch self {
+        case .photo: "Photos"
+        case .video: "Videos"
+        case .gif: "GIFs"
+        case .voiceMessage: "Voice messages"
+        case .sticker: "Stickers"
+        case .file: "Files"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .photo: "photo"
+        case .video: "video"
+        case .gif: "photo.stack"
+        case .voiceMessage: "waveform"
+        case .sticker: "seal"
+        case .file: "doc"
+        }
+    }
+}

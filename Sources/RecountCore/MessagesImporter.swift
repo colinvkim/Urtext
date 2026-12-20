@@ -13,6 +13,7 @@ public struct MessagesImporter: Sendable {
             try reader.readHandles()
             try reader.readMembers()
             try reader.readConversations()
+            try reader.readAttachments()
             try Task.checkCancellation()
             try reader.readMessages()
             return reader.dataset()
@@ -21,7 +22,7 @@ public struct MessagesImporter: Sendable {
 }
 
 /// Builds a dataset from one snapshot. Each step uses what the steps before it read:
-/// handles, then each chat's members, then conversations, then messages.
+/// handles, then each chat's members, then conversations, then attachment types, then messages.
 private struct DatasetReader {
     private let database: MetadataDatabase
     private let messageColumns: Set<String>
@@ -35,6 +36,8 @@ private struct DatasetReader {
     private var conversations: [String: Conversation] = [:]
     /// Conversation IDs by chat row.
     private var conversationIDs: [Int64: String] = [:]
+    /// How many of each kind of attachment a message row has.
+    private var attachments: [Int64: [AttachmentKind: Int]] = [:]
     private var records: [MessageRecord] = []
     /// Positions in `records` by message ID.
     private var messageIndexes: [String: Int] = [:]
@@ -179,7 +182,23 @@ private struct DatasetReader {
 
     // MARK: Messages
 
-    /// Never selects * or joins attachments. The text (or the body's string) is analyzed in
+    /// Reads types only. The authorizer blocks attachment file names. Hidden attachments, such as the
+    /// images and data behind link previews, don't count.
+    mutating func readAttachments() throws {
+        let columns = try database.columns(in: "attachment")
+        guard columns.contains("mime_type"),
+              try database.columns(in: "message_attachment_join").isSuperset(of: ["message_id", "attachment_id"]) else { return }
+        try database.query("""
+            SELECT j.message_id, a.mime_type, \(columns.column("is_sticker", prefix: "a."))
+            FROM message_attachment_join AS j JOIN attachment AS a ON a.ROWID = j.attachment_id
+            WHERE COALESCE(\(columns.column("hide_attachment", prefix: "a.")), 0) = 0
+            """) { row in
+            let kind = AttachmentKind(mimeType: row.string(1), isSticker: row.integer(2) != 0)
+            attachments[row.integer(0), default: [:]][kind, default: 0] += 1
+        }
+    }
+
+    /// Never selects *. The text (or the body's string) is analyzed in
     /// memory and only its emoji counts are kept. The edit summary is read only for messages
     /// with an edit date or no text, which is where Messages records edits and Undo Send.
     /// Attachment-only and multipart bubbles use the same single message identifier.
@@ -239,7 +258,9 @@ private struct DatasetReader {
                                          senderID: sender(of: message, in: conversationID),
                                          isFromMe: message.isFromMe, kind: kind,
                                          emojiCounts: try kind == .message ? text.map(EmojiExtractor.count(in:)) : nil,
-                                         sourceRowID: message.rowID, reaction: message.reaction))
+                                         sourceRowID: message.rowID,
+                                         attachments: kind == .message ? attachments(of: message) : [:],
+                                         reaction: message.reaction))
         } else {
             duplicates += 1
         }
@@ -248,6 +269,11 @@ private struct DatasetReader {
             if edits.isEdited { records[index].isEdited = true }
             if edits.isUnsent { retractedIndexes.insert(index) }
         }
+    }
+
+    /// Messages flags voice messages but often stores their recordings without a type.
+    private func attachments(of message: RawMessage) -> [AttachmentKind: Int] {
+        message.isVoiceMessage ? [.voiceMessage: 1] : attachments[message.rowID] ?? [:]
     }
 
     /// When a message's chats disagree, prefer a group, then the lowest conversation ID.
@@ -327,7 +353,7 @@ private struct RawMessage {
     static let columns = ["guid", "date", "is_from_me", "handle_id", "associated_message_type",
                           "item_type", "group_action_type", "is_system_message", "is_service_message",
                           "balloon_bundle_id", "associated_message_guid", "is_sent", "date_delivered",
-                          "associated_message_emoji"]
+                          "associated_message_emoji", "is_audio_message"]
 
     let rowID: Int64
     let guid: String?
@@ -343,6 +369,7 @@ private struct RawMessage {
     let associatedGUID: String?
     let isSent: Int64?
     let dateDelivered: Int64?
+    let isVoiceMessage: Bool
     let reaction: Reaction?
 
     init(row: MetadataRow) {
@@ -352,6 +379,7 @@ private struct RawMessage {
         isSystem = row.integer(8) != 0; isService = row.integer(9) != 0
         balloonID = row.nonemptyString(10); associatedGUID = row.nonemptyString(11)
         isSent = row.optionalInteger(12); dateDelivered = row.optionalInteger(13)
+        isVoiceMessage = row.integer(15) != 0
         reaction = Reaction(code: associatedType, emoji: row.nonemptyString(14), target: associatedGUID)
     }
 
@@ -368,6 +396,17 @@ private struct RawMessage {
             return (.system, false)
         }
         return (.message, false)
+    }
+}
+
+private extension AttachmentKind {
+    init(mimeType: String?, isSticker: Bool) {
+        let type = mimeType?.lowercased() ?? ""
+        self = if isSticker { .sticker }
+            else if type == "image/gif" { .gif }
+            else if type.hasPrefix("image/") { .photo }
+            else if type.hasPrefix("video/") { .video }
+            else { .file }
     }
 }
 

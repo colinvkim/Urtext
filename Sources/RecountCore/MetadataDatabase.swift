@@ -46,7 +46,7 @@ final class MetadataDatabase {
                 let table = first.map { String(cString: $0).lowercased() } ?? ""
                 let field = second.map { String(cString: $0).lowercased() } ?? ""
                 if table == "message", ["text", "attributedbody", "message_summary_info"].contains(field) { return SQLITE_OK }
-                let contentFields: Set<String> = ["text", "subject", "attributedbody", "payload_data", "message_summary_info", "filename"]
+                let contentFields: Set<String> = ["text", "subject", "attributedbody", "payload_data", "message_summary_info", "filename", "transfer_name"]
                 return contentFields.contains(field) ? SQLITE_DENY : SQLITE_OK
             default: return SQLITE_DENY
             }

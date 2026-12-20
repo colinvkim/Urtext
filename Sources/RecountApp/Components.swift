@@ -241,6 +241,34 @@ struct PersonButton<Content: View>: View {
     }
 }
 
+/// The five people with the highest counts, each opening their page.
+struct PeopleCounts: View {
+    let store: AppStore
+    let title: String
+    let counts: [PersonCount]
+    /// What is counted, for VoiceOver.
+    let noun: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.subheadline).foregroundStyle(.secondary)
+            if counts.isEmpty {
+                Text("No one yet").foregroundStyle(.tertiary).padding(.vertical, 3)
+            }
+            ForEach(counts.prefix(5)) { count in
+                PersonButton(store: store, personID: count.personID, avatarSize: 26, spacing: 10, verticalPadding: 3) { name in
+                    Text(name).lineLimit(1)
+                    Spacer()
+                    Text(count.count.formatted()).monospacedDigit().foregroundStyle(.secondary)
+                }
+                .accessibilityLabel(store.personName(count.personID))
+                .accessibilityValue(plural(count.count, noun))
+            }
+        }
+        .frame(minWidth: 240, maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 /// People in a group with their counts, each measured against the largest. My bar is in the accent color.
 struct ParticipantMeters: View {
     let store: AppStore

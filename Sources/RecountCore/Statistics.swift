@@ -139,6 +139,7 @@ public struct StatisticsEngine: Sendable {
         var editedByMe = 0, editedByOthers = 0
         var emojis = EmojiTally()
         var tapbacks = ReactionTally()
+        var attachments = AttachmentTally()
         var senders: [String: Int] = [:]
         var people: [String: PersonTally] = [:]
         var groupTotals: [String: Int] = [:]
@@ -163,6 +164,7 @@ public struct StatisticsEngine: Sendable {
             punchcard[hours.cell(of: message.date, calendar: calendar)] += 1
             let replyTime = sessions.add(message, isDirect: !conversation.isGroup)
             emojis.add(message)
+            if !message.attachments.isEmpty { attachments.add(message, by: Self.author(of: message)) }
             if case .group = scope { senders[Self.author(of: message), default: 0] += 1 }
             guard isOverview else { continue }
             if conversation.isGroup {
@@ -199,6 +201,7 @@ public struct StatisticsEngine: Sendable {
             topContactsByMonth: isOverview ? monthlyLeaders(months: months.starts, contacts: monthlyContacts) : [],
             emojis: emojis.ranked, emojiAnalyzedMessages: emojis.analyzedMessages,
             reactionSummary: tapbacks.summary(for: scope, directPeople: directPeople),
+            attachments: attachments.summary(for: scope, directPeople: directPeople),
             history: { if case .person(let id) = scope { history(for: id) } else { nil } }(),
             lastMessage: messages.last { $0.kind == .message && covers($0.conversationID) }?.date,
             drifted: isOverview ? driftedPeople() : []
@@ -589,6 +592,44 @@ private struct EmojiTally {
     }
 }
 
+/// Attachments by kind and direction, and by who sent them to me.
+private struct AttachmentTally {
+    private var counts: [AttachmentKind: AttachmentCount] = [:]
+    private var senders: [AttachmentKind: [String: Int]] = [:]
+
+    mutating func add(_ message: MessageRecord, by sender: String) {
+        for (kind, count) in message.attachments {
+            var total = counts[kind] ?? AttachmentCount(kind: kind, sent: 0, received: 0)
+            if message.isFromMe {
+                total.sent += count
+            } else {
+                total.received += count
+                senders[kind, default: [:]][sender, default: 0] += count
+            }
+            counts[kind] = total
+        }
+    }
+
+    func summary(for scope: StatisticsScope, directPeople: Set<String>) -> AttachmentSummary {
+        func people(_ kind: AttachmentKind) -> [PersonCount] {
+            scope == .all ? PersonCount.ranked(senders[kind] ?? [:], within: directPeople) : []
+        }
+        // Ties keep the order the kinds are declared in.
+        let ranked = AttachmentKind.allCases.compactMap { counts[$0] }.enumerated()
+            .sorted { $0.element.total == $1.element.total ? $0.offset < $1.offset : $0.element.total > $1.element.total }
+            .map(\.element)
+        return AttachmentSummary(counts: ranked, photoSenders: people(.photo), voiceMessageSenders: people(.voiceMessage))
+    }
+}
+
+private extension PersonCount {
+    /// Most first, keeping only `people`.
+    static func ranked(_ counts: [String: Int], within people: Set<String>) -> [PersonCount] {
+        counts.filter { people.contains($0.key) }.map { PersonCount(personID: $0.key, count: $0.value) }
+            .sorted { $0.count == $1.count ? $0.personID < $1.personID : $0.count > $1.count }
+    }
+}
+
 /// A reaction that still stands. `targetAuthor` wrote the message it answers: me, a person ID,
 /// or nil when that message wasn't imported.
 private struct StandingReaction {
@@ -622,9 +663,7 @@ private struct ReactionTally {
                 .sorted { $0.count == $1.count ? $0.tapback.order < $1.tapback.order : $0.count > $1.count }
         }
         func people(_ counts: [String: Int]) -> [PersonCount] {
-            guard scope == .all else { return [] }
-            return counts.filter { directPeople.contains($0.key) }.map { PersonCount(personID: $0.key, count: $0.value) }
-                .sorted { $0.count == $1.count ? $0.personID < $1.personID : $0.count > $1.count }
+            scope == .all ? PersonCount.ranked(counts, within: directPeople) : []
         }
         var reactors: [ParticipantStatistics] = []
         if case .group = scope {

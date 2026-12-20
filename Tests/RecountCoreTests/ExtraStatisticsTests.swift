@@ -37,6 +37,33 @@ struct ExtraStatisticsTests {
         MessageDataset(messages: messages, people: people, conversations: conversations)
     }
 
+    @Test("Attachments add up by kind and direction, and Overview ranks who sends photos and voice messages")
+    func attachments() {
+        func message(_ id: String, _ day: Int, in chat: String, from sender: String?, _ attachments: [AttachmentKind: Int]) -> MessageRecord {
+            MessageRecord(id: id, date: date(1, day), conversationID: chat, senderID: sender, isFromMe: sender == nil, attachments: attachments)
+        }
+        let engine = StatisticsEngine(dataset: dataset([
+            message("mine", 1, in: "a", from: nil, [.photo: 2]),
+            message("alice", 2, in: "a", from: "alice", [.photo: 1, .video: 1]),
+            message("alice-group", 3, in: "g", from: "alice", [.photo: 3]),
+            message("bob-group", 3, in: "g", from: "bob", [.photo: 1, .voiceMessage: 1]),
+            message("stranger", 3, in: "g", from: "stranger", [.voiceMessage: 4]),
+            message("later", 20, in: "a", from: "alice", [.file: 9])
+        ]), calendar: calendar)
+        let range = DateRange(start: date(1, 1), end: date(1, 10))
+
+        let overview = engine.report(in: range).attachments
+        #expect(overview.counts == [AttachmentCount(kind: .photo, sent: 2, received: 5),
+                                    AttachmentCount(kind: .voiceMessage, sent: 0, received: 5),
+                                    AttachmentCount(kind: .video, sent: 0, received: 1)])
+        #expect(overview.photoSenders == [PersonCount(personID: "alice", count: 4), PersonCount(personID: "bob", count: 1)])
+        #expect(overview.voiceMessageSenders == [PersonCount(personID: "bob", count: 1)])
+
+        let alice = engine.report(for: .person("alice"), in: range).attachments
+        #expect(alice.counts == [AttachmentCount(kind: .photo, sent: 2, received: 1), AttachmentCount(kind: .video, sent: 0, received: 1)])
+        #expect(alice.photoSenders.isEmpty)
+    }
+
     @Test("Emoji counts separate directions, events, duplicates, and unavailable text")
     func testEmojiOccurrencesSeparateDirectionsEventsDuplicatesAndMissingText() {
         let sent = message("sent", date(1, 1, 12), sent: true, emojis: ["👍🏽": 3, "❤️": 1])

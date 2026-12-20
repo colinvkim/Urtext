@@ -4,15 +4,17 @@
 
 Recount opens `chat.db` (or the file you choose) read-only and runs the whole import in one transaction, so everything comes from the same snapshot, including records still in the write-ahead log. It never writes to the database or copies it. SQLite may still use the `-shm` file to coordinate readers.
 
-As a second guard, an SQLite authorizer blocks every write and any column named `text`, `subject`, `attributedBody`, `payload_data`, `message_summary_info`, or `filename`. The only exceptions are in `message`: `text` and `attributedBody`, which emoji and word counts need, and `message_summary_info`, which says whether a message was edited or unsent.
+As a second guard, an SQLite authorizer blocks every write and any column named `text`, `subject`, `attributedBody`, `payload_data`, `message_summary_info`, `filename`, or `transfer_name`. The only exceptions are in `message`: `text` and `attributedBody`, which emoji and word counts need, and `message_summary_info`, which says whether a message was edited or unsent.
 
 These are the fields it reads. Optional columns that an older database lacks read as `NULL`.
 
 | Table | Fields |
 |---|---|
-| `message` | row ID, `guid`, `date`, `is_from_me`, `handle_id`, `associated_message_type`, `associated_message_guid`, `associated_message_emoji`, `item_type`, `group_action_type`, `date_edited`, `date_delivered`, `is_sent`, `is_system_message`, `is_service_message`, `balloon_bundle_id`, `text`, `attributedBody`, `message_summary_info` |
+| `message` | row ID, `guid`, `date`, `is_from_me`, `handle_id`, `associated_message_type`, `associated_message_guid`, `associated_message_emoji`, `item_type`, `group_action_type`, `date_edited`, `date_delivered`, `is_sent`, `is_system_message`, `is_service_message`, `balloon_bundle_id`, `is_audio_message`, `text`, `attributedBody`, `message_summary_info` |
 | `chat` | row ID, `style`, `chat_identifier`, `display_name`, `guid` |
 | `handle` | row ID, `id` (the phone number or email address) |
+| `attachment` | row ID, `mime_type`, `is_sticker`, `hide_attachment` |
+| `message_attachment_join` | which message an attachment is in |
 | `chat_message_join` | which chats a message is in |
 | `chat_handle_join` | who is in each chat |
 | `chat_lookup` | chat rows that belong to the same conversation, in newer databases |
@@ -83,6 +85,12 @@ The text comes from `message.text`. If that’s empty, it comes from `message.at
 
 Skin tones, flags, and joined emoji count as one emoji. Plain digits, `#`, `*`, and text-style symbols don’t count. Repeats do. An import note says how many messages had no text.
 
+## Attachments
+
+Recount never opens attachments or reads their names. It sorts them by `mime_type` into photos, videos, GIFs, and files, which include documents, contacts, and audio files. Stickers have their own flag. Screenshots count as photos. Each attachment counts, so one message can add several.
+
+Voice messages come from `is_audio_message`, because their recordings often have no type. Ones that expired may be missing from the database. Attachments that Messages hides, such as link previews, don’t count.
+
 ## Word counts
 
 A word count reads the text of that person’s or group’s messages in the selected period, then discards it. Messages with no text, or that changed or were deleted since the import, are reported as having no text to search. New messages need a refresh first.
@@ -102,6 +110,7 @@ It matches whole words: `hello` doesn’t match `shellow` or `hello123`. Contrac
 - **Highlights** about a person or group only appear when there’s no tie. A streak needs at least two days, and the fastest replier at least 20 replies.
 - **Top person by month** counts direct messages and shows ties. Partial months count only the selected days.
 - **Reactions** on Overview cover every chat, but only list people you message directly. A person’s page covers your direct messages, and a group’s page ranks everyone in it.
+- **Attachments** on Overview cover every chat, but only list people you message directly.
 - **History** covers every direct message with a person, whatever period is selected. Each year starts fresh on January 1, and only appears in the table if you each replied at least 10 times.
 - **Drifted apart** compares the 90 days before the import with the 12 months before that. It lists up to five people with at least 200 direct messages in those 12 months who are now at less than a tenth of that pace.
 - **Hiding** a person removes your direct messages with them. Their group messages still count. Hiding a group removes all of it.

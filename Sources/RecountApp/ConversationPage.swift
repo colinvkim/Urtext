@@ -45,6 +45,7 @@ struct ConversationPage: View {
                     dynamics(report)
                 }
                 reactions(report)
+                AttachmentsCard(store: store, summary: report.attachments, names: names)
                 Columns {
                     WordCount(store: store, scope: scope, them: them)
                 } trailing: {
