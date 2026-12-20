@@ -6,6 +6,8 @@ struct ContentView: View {
     let onboarding: OnboardingModel
     @State private var columnVisibility = NavigationSplitViewVisibility.automatic
     @FocusState private var isSearchFocused: Bool
+    /// The section whose stack shows its pages. It trails the current section for a moment after a switch.
+    @State private var settledSection: AppSection?
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -23,10 +25,16 @@ struct ContentView: View {
                 } detail: {
                     NavigationStack(path: path(for: store.navigation.section)) {
                         root
+                            .opacity(isOpeningPages ? 0 : 1)
                             .toolbar { toolbar }
                             .navigationDestination(for: StatisticsScope.self) {
                                 ConversationPage(store: store, scope: $0).toolbar { toolbar }
                             }
+                    }
+                    .task {
+                        var transaction = Transaction()
+                        transaction.disablesAnimations = true
+                        withTransaction(transaction) { settledSection = store.navigation.section }
                     }
                     .id(store.navigation.section)
                 }
@@ -85,7 +93,18 @@ struct ContentView: View {
 
     /// Each section's stack writes only its own path, even while another section's stack replaces it.
     private func path(for section: AppSection) -> Binding<[StatisticsScope]> {
-        Binding { store.navigation.paths[section, default: []] } set: { store.navigation.paths[section] = $0 }
+        // NavigationSplitView empties the new section's stack whenever the sidebar selection changes. The stack gets
+        // its pages after that, or it would close the ones the section kept and the one a Top People row just opened.
+        Binding {
+            settledSection == section ? store.navigation.paths[section, default: []] : []
+        } set: {
+            if settledSection == section { store.navigation.paths[section] = $0 }
+        }
+    }
+
+    /// Hides a section's list for the moment before its stack shows the page on top of it.
+    private var isOpeningPages: Bool {
+        settledSection != store.navigation.section && !store.navigation.path.isEmpty
     }
 
     private var isShowingFailure: Binding<Bool> {
