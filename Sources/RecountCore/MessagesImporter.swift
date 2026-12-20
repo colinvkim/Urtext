@@ -1,15 +1,15 @@
 import Foundation
 
-/// Imports metadata and, when requested, emoji counts from a local Messages database.
+/// Imports metadata and emoji counts from a local Messages database.
 /// A read transaction includes committed WAL records and keeps every query on one snapshot.
 public struct MessagesImporter: Sendable {
     public init() {}
 
-    public func load(from url: URL, analyzeEmojis: Bool = false) throws -> MessageDataset {
-        let database = try MetadataDatabase(url: url, allowsPlainText: analyzeEmojis)
+    public func load(from url: URL) throws -> MessageDataset {
+        let database = try MetadataDatabase(url: url)
         return try database.snapshot {
             try Task.checkCancellation()
-            var reader = try DatasetReader(database: database, analyzesEmoji: analyzeEmojis)
+            var reader = try DatasetReader(database: database)
             try reader.readHandles()
             try reader.readMembers()
             try reader.readConversations()
@@ -24,7 +24,6 @@ public struct MessagesImporter: Sendable {
 /// handles, then each chat's members, then conversations, then messages.
 private struct DatasetReader {
     private let database: MetadataDatabase
-    private let analyzesEmoji: Bool
     private let messageColumns: Set<String>
     private let chatColumns: Set<String>
 
@@ -52,9 +51,8 @@ private struct DatasetReader {
     private var duplicates = 0
     private var unrecognizedEvents = 0
 
-    init(database: MetadataDatabase, analyzesEmoji: Bool) throws {
+    init(database: MetadataDatabase) throws {
         self.database = database
-        self.analyzesEmoji = analyzesEmoji
         messageColumns = try database.columns(in: "message")
         chatColumns = try database.columns(in: "chat")
         guard messageColumns.isSuperset(of: ["date", "is_from_me"]), !chatColumns.isEmpty,
@@ -183,13 +181,13 @@ private struct DatasetReader {
 
     // MARK: Messages
 
-    /// Never selects *, joins attachments, or decodes edit history. With emoji counting on, the
-    /// text (or the body's string) is analyzed in memory and only its emoji counts are kept.
+    /// Never selects *, joins attachments, or decodes edit history. The text (or the
+    /// body's string) is analyzed in memory and only its emoji counts are kept.
     /// Attachment-only and multipart bubbles use the same single message identifier.
     mutating func readMessages() throws {
         var fields = ["m.ROWID"] + RawMessage.columns.map { messageColumns.column($0, prefix: "m.") } + ["j.chat_id"]
         let chatColumn = Int32(fields.count - 1)
-        if analyzesEmoji { fields += ["text", "attributedBody"].map { messageColumns.column($0, prefix: "m.") } }
+        fields += ["text", "attributedBody"].map { messageColumns.column($0, prefix: "m.") }
         let query = """
             SELECT \(fields.joined(separator: ", "))
             FROM message AS m LEFT JOIN chat_message_join AS j ON j.message_id = m.ROWID
@@ -205,7 +203,7 @@ private struct DatasetReader {
             if pending?.message.rowID != row.integer(0) {
                 if let pending { try add(pending.message, in: chats, text: pending.text) }
                 let message = RawMessage(row: row)
-                let text = analyzesEmoji && message.classification.kind == .message
+                let text = message.classification.kind == .message
                     ? AttributedBody.text(plain: row.string(chatColumn + 1), body: row.blob(chatColumn + 2)) : nil
                 pending = (message, text)
                 chats.removeAll(keepingCapacity: true)
@@ -286,8 +284,7 @@ private struct DatasetReader {
         let usedPeople = Set(importedConversations.flatMap(\.participantIDs)).union(records.compactMap(\.senderID))
         return MessageDataset(messages: records.sorted { $0.date == $1.date ? $0.id < $1.id : $0.date < $1.date },
                               people: people.values.filter { usedPeople.contains($0.id) }.sorted { $0.id < $1.id },
-                              conversations: importedConversations, notes: notes,
-                              emojiAnalysisEnabled: analyzesEmoji)
+                              conversations: importedConversations, notes: notes)
     }
 
     private var notes: [ImportNote] {
@@ -298,7 +295,7 @@ private struct DatasetReader {
             let mine = retractedIndexes.count { records[$0].isFromMe }
             notes.append(.retractedMessages(byMe: mine, byOthers: retractedIndexes.count - mine))
         }
-        let withoutText = analyzesEmoji ? records.count { $0.kind == .message && $0.emojiCounts == nil } : 0
+        let withoutText = records.count { $0.kind == .message && $0.emojiCounts == nil }
         let counted: [(Int, (Int) -> ImportNote)] = [
             (orphans, ImportNote.orphanedRecords), (ambiguous, ImportNote.multipleConversations),
             (invalidDates, ImportNote.invalidDates), (unsent, ImportNote.unsentMessages),

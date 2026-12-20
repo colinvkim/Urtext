@@ -59,7 +59,6 @@ struct AllTimeSection<Content: View>: View {
 
     var body: some View {
         PageSection(title: "All time", subtitle: "The selected period doesn’t apply here.") { content }
-            .id("all-time")
     }
 }
 

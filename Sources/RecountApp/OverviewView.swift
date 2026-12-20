@@ -5,7 +5,7 @@ struct OverviewPage: View {
     let store: AppStore
 
     var body: some View {
-        ReportScroll(anchor: store.isCalculating ? nil : "overview") {
+        ReportScroll {
             if let report = store.overviewReport {
                 if report.total == 0 {
                     noMessages
@@ -33,19 +33,16 @@ struct OverviewPage: View {
                         }
                         MonthlyLeaders(store: store, months: report.topContactsByMonth)
                     }
-                    .id("people")
                     PageSection(title: "Habits") {
                         ReportSection(title: "When you’re messaging") {
                             Punchcard(cells: report.punchcard, calendar: store.calendar)
                         }
-                        .id("punchcard")
                         reactions(report)
                         EmojiSection(store: store, report: report)
                     }
-                    .id("habits")
                 }
                 if !report.drifted.isEmpty {
-                    AllTimeSection { DriftedSection(store: store, people: report.drifted).id("drifted") }
+                    AllTimeSection { DriftedSection(store: store, people: report.drifted) }
                 }
             } else {
                 ProgressView().frame(maxWidth: .infinity, minHeight: 300)
@@ -75,31 +72,21 @@ struct OverviewPage: View {
     }
 
     private func reactions(_ report: StatisticsReport) -> some View {
-        ReactionsCard(store: store, summary: report.reactionSummary).id("reactions")
+        ReactionsCard(store: store, summary: report.reactionSummary)
     }
 }
 
-/// The scrolling page every report uses. DEBUG builds scroll to `-RecountScrollTo <id>` for screenshots.
+/// The scrolling page every report uses.
 struct ReportScroll<Content: View>: View {
-    var anchor: String? = nil
     @ViewBuilder var content: Content
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) { content }
-                    .padding(.horizontal, 28)
-                    .padding(.vertical, 24)
-                    .frame(maxWidth: 1100)
-                    .frame(maxWidth: .infinity)
-            }
-            #if DEBUG
-            .task(id: anchor) {
-                guard anchor != nil, let target = DebugArguments.scrollTarget else { return }
-                try? await Task.sleep(for: .milliseconds(300))
-                proxy.scrollTo(target, anchor: .top)
-            }
-            #endif
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) { content }
+                .padding(.horizontal, 28)
+                .padding(.vertical, 24)
+                .frame(maxWidth: 1100)
+                .frame(maxWidth: .infinity)
         }
     }
 }

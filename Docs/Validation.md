@@ -6,7 +6,7 @@
 
 `Tests/RecountCoreTests` covers the importer, the statistics, conversations and reply times, emoji extraction, and word counts. Importer and word-count tests build small synthetic `chat.db` files in a temporary folder. They cover attachment-only and multipart messages, repeated GUIDs and chat joins, direct and group separation, reactions, edits, group events, unknown event codes, poll updates, unsent rows, invalid dates, older schemas with missing columns, read-only files and folders, committed WAL records, and the authorizer's rules for message text and writes.
 
-`Tests/RecountAppTests` covers app state with injected fakes. It tests onboarding and the Messages folder picker, SQLite access check and Settings fallback, navigation and cached statistics, hiding and undo, names you set, Contacts matching and photos, emoji counts after upgrading, word-count requests, chart dates, and **Forget All Data**. Tests that touch preferences use their own suite.
+`Tests/RecountAppTests` covers app state with injected fakes. It tests onboarding and the Messages folder picker, SQLite access check and Settings fallback, navigation and cached statistics, hiding and undo, names you set, Contacts matching and photos, emoji counts, word-count requests, chart dates, and **Forget All Data**. Tests that touch preferences use their own suite.
 
 No test reads your Messages database, your Contacts, or your preferences. Contacts results come from injected fakes.
 

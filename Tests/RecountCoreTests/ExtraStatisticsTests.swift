@@ -33,8 +33,8 @@ struct ExtraStatisticsTests {
                       isFromMe: sent, kind: kind, emojiCounts: emojis)
     }
 
-    private func dataset(_ messages: [MessageRecord], enabled: Bool = true) -> MessageDataset {
-        MessageDataset(messages: messages, people: people, conversations: conversations, emojiAnalysisEnabled: enabled)
+    private func dataset(_ messages: [MessageRecord]) -> MessageDataset {
+        MessageDataset(messages: messages, people: people, conversations: conversations)
     }
 
     @Test("Emoji counts separate directions, events, duplicates, and unavailable text")
@@ -53,17 +53,15 @@ struct ExtraStatisticsTests {
 
         #expect(report.total == 4)
         #expect(report.emojiAnalyzedMessages == 3)
-        #expect(report.emojiAnalysisEnabled)
         #expect(report.emojis.map(\.emoji) == ["👍🏽", "❤️"].sorted())
         #expect(report.emojis.map(\.total) == [4, 4])
         let thumbs = report.emojis.first { $0.emoji == "👍🏽" }
         #expect(thumbs?.sent == 3)
         #expect(thumbs?.received == 1)
-        #expect(report.reactions == 1)
     }
 
-    @Test("Emoji rankings respect scope, exclusions, and disabled analysis")
-    func testEmojiRankingsRespectScopeExclusionsAndDisabledAnalysis() {
+    @Test("Emoji rankings respect scope and exclusions")
+    func testEmojiRankingsRespectScopeAndExclusions() {
         let records = [message("a", date(1), emojis: ["😀": 2]),
                        message("b", date(1), chat: "b", sent: true, emojis: ["❤️": 3]),
                        message("g", date(1), chat: "g", emojis: ["🎉": 4])]
@@ -77,11 +75,6 @@ struct ExtraStatisticsTests {
                                         excludedConversationIDs: ["g"], calendar: calendar).report(in: range)
         #expect(excluded.emojis.map(\.emoji) == ["❤️"])
         #expect(excluded.emojiAnalyzedMessages == 1)
-
-        let disabled = StatisticsEngine(dataset: dataset(records, enabled: false), calendar: calendar).report(in: range)
-        #expect(!disabled.emojiAnalysisEnabled)
-        #expect(disabled.emojis.isEmpty)
-        #expect(disabled.emojiAnalyzedMessages == 0)
     }
 
     @Test("Sent emoji rank by how often I sent them and leave out emoji I only received")
@@ -120,7 +113,6 @@ struct ExtraStatisticsTests {
         #expect(report.topContactsByMonth[0].leaders.first?.total == 2)
         #expect(report.topContactsByMonth[0].leaders.first?.sent == 1)
         #expect(report.topContactsByMonth[0].leaders.first?.received == 1)
-        #expect(report.topContactsByMonth[0].leaders.first?.activeDays == 2)
         #expect(report.topContactsByMonth[0].leaders.first?.latestMessage == date(1, 16))
         #expect(report.topContactsByMonth[1].leaders.isEmpty)
         #expect(Set(report.topContactsByMonth[2].leaders.map(\.id)) == ["alice", "bob"])

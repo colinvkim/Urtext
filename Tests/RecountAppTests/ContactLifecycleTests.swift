@@ -96,8 +96,7 @@ struct ContactLifecycleTests {
         let task = Task { await store.resolveContacts() }
         try await waitUntil(timeout: .seconds(5)) { await gate.isWaiting }
         store.forgetData()
-        await gate.finish(ContactResolution(names: [address: "Late name"], thumbnails: [address: Data([1, 2, 3])],
-                                            unmatchedCount: 0, ambiguousCount: 0))
+        await gate.finish(ContactResolution(names: [address: "Late name"], thumbnails: [address: Data([1, 2, 3])]))
         await task.value
         #expect(store.dataset == nil)
         #expect(store.contactsLookup == .idle)
@@ -210,7 +209,7 @@ private actor LookupRecorder {
         self.addresses.append(addresses)
         requestAccessValues.append(requestAccess)
         if unavailable { throw CocoaError(.fileReadNoPermission) }
-        return ContactResolution(names: names, thumbnails: thumbnails, unmatchedCount: 0, ambiguousCount: 0)
+        return ContactResolution(names: names, thumbnails: thumbnails)
     }
 }
 

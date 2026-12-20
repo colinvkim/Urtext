@@ -7,9 +7,6 @@ struct ContactResolution: Sendable {
     var thumbnails: [String: Data] = [:]
     /// The one contact card each address matched. Addresses on the same card are one person.
     var contactIdentifiers: [String: String] = [:]
-    var matchedCount: Int { contactIdentifiers.count }
-    var unmatchedCount: Int
-    var ambiguousCount: Int
 }
 
 enum ContactLookupQuery: Hashable, Sendable {
@@ -91,47 +88,32 @@ enum ContactResolver {
 
     /// Separated from Contacts access so matching and ambiguity rules can use synthetic fixtures.
     static func matching(addresses: [String], using fetch: (ContactLookupQuery) throws -> [ContactCandidate]) throws -> ContactResolution {
-        var result = ContactResolution(names: [:], unmatchedCount: 0, ambiguousCount: 0)
-        var cached: [ContactLookupQuery: Match] = [:]
+        var result = ContactResolution(names: [:])
+        var cached: [ContactLookupQuery: ContactCandidate?] = [:]
         for address in Set(addresses).sorted() {
             try Task.checkCancellation()
-            guard let query = ContactLookupQuery(address: address) else {
-                result.unmatchedCount += 1
-                continue
-            }
-            let match: Match
+            guard let query = ContactLookupQuery(address: address) else { continue }
+            let match: ContactCandidate?
             if let previous = cached[query] { match = previous }
             else {
-                let candidates = try fetch(query)
-                let identifiers = Set(candidates.map(\.identifier))
-                if identifiers.count > 1 {
-                    // Different cards can share a number or a name. Never pick an arbitrary one.
-                    match = .ambiguous
-                } else if let identifier = identifiers.first {
-                    let name = candidates.compactMap { $0.name?.trimmingCharacters(in: .whitespacesAndNewlines) }
-                        .first(where: { !$0.isEmpty })
-                    let thumbnail = candidates.compactMap(\.thumbnailData).first(where: { !$0.isEmpty })
-                    match = .contact(identifier: identifier, name: name, thumbnail: thumbnail)
-                } else {
-                    match = .unmatched
-                }
-                cached[query] = match
+                match = oneCard(in: try fetch(query))
+                cached.updateValue(match, forKey: query)
             }
-            switch match {
-            case .contact(let identifier, let name, let thumbnail):
-                result.contactIdentifiers[address] = identifier
-                result.names[address] = name
-                result.thumbnails[address] = thumbnail
-            case .unmatched: result.unmatchedCount += 1
-            case .ambiguous: result.ambiguousCount += 1
-            }
+            guard let match else { continue }
+            result.contactIdentifiers[address] = match.identifier
+            result.names[address] = match.name
+            result.thumbnails[address] = match.thumbnailData
         }
         return result
     }
 
-    private enum Match {
-        case contact(identifier: String, name: String?, thumbnail: Data?)
-        case unmatched
-        case ambiguous
+    /// The card every candidate belongs to, with the first name and photo that aren't empty.
+    /// Different cards can share a number or a name, so nil for more than one. Never pick an arbitrary one.
+    private static func oneCard(in candidates: [ContactCandidate]) -> ContactCandidate? {
+        guard let identifier = candidates.first?.identifier, candidates.allSatisfy({ $0.identifier == identifier }) else { return nil }
+        return ContactCandidate(
+            identifier: identifier,
+            name: candidates.compactMap { $0.name?.trimmingCharacters(in: .whitespacesAndNewlines) }.first { !$0.isEmpty },
+            thumbnailData: candidates.compactMap(\.thumbnailData).first { !$0.isEmpty })
     }
 }

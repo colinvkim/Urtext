@@ -7,12 +7,11 @@ import RecountCore
 @Suite("Message text", .serialized)
 @MainActor
 struct MessageTextTests {
-    @Test("Imports count emoji even if an earlier version had counting turned off")
+    @Test("Imports count emoji")
     func emojiImport() async throws {
         let suite = "com.colinkim.Recount.emoji-state.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
-        defaults.set(false, forKey: "countsEmoji")
         let store = AppStore(defaults: defaults, contactAccess: { .denied })
         #expect(!store.hasDataToForget)
         let url = try makeDatabase(text: "hello 🎉🎉")
@@ -22,7 +21,6 @@ struct MessageTextTests {
         try await waitForStatistics(store)
         #expect(store.overviewReport?.emojis.first?.emoji == "🎉")
         #expect(store.overviewReport?.emojis.first?.sent == 2)
-        #expect(defaults.object(forKey: "countsEmoji") == nil)
     }
 
     @Test("Search follows the imported source and date changes")

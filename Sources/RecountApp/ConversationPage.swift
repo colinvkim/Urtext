@@ -21,7 +21,7 @@ struct ConversationPage: View {
 
     var body: some View {
         let report = store.report(for: scope)
-        ReportScroll(anchor: report == nil ? nil : "conversation") {
+        ReportScroll {
             header
             if store.isHidden(scope) { hiddenNotice }
             if let report, report.total == 0 {
@@ -50,7 +50,6 @@ struct ConversationPage: View {
                 } trailing: {
                     EmojiSection(store: store, report: report, limit: 18)
                 }
-                .id("words")
                 history(report)
             } else {
                 ProgressView().frame(maxWidth: .infinity, minHeight: 300)
@@ -146,14 +145,13 @@ struct ConversationPage: View {
     }
 
     private func reactions(_ report: StatisticsReport) -> some View {
-        ConversationReactions(store: store, summary: report.reactionSummary, them: them).id("reactions")
+        ConversationReactions(store: store, summary: report.reactionSummary, them: them)
     }
 
     @ViewBuilder private func history(_ report: StatisticsReport) -> some View {
         if let history = report.history {
             AllTimeSection {
                 PersonHistorySection(history: history, calendar: store.calendar, names: names, theirReplyTitle: theirReplyTitle)
-                    .id("history")
             }
         }
     }

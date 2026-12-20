@@ -119,6 +119,6 @@ private actor GroupNameLookup {
     func setNames(_ names: [String: String]) { self.names = names }
     func resolve(_ addresses: [String]) -> ContactResolution {
         lastAddresses = Set(addresses)
-        return ContactResolution(names: names, unmatchedCount: lastAddresses.subtracting(names.keys).count, ambiguousCount: 0)
+        return ContactResolution(names: names)
     }
 }

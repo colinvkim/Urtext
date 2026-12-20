@@ -45,9 +45,6 @@ struct StatisticsTests {
         #expect(report.total == 2)
         #expect(report.sent == 1)
         #expect(report.received == 1)
-        #expect(report.reactions == 1)
-        #expect(report.edits == 1)
-        #expect(report.systemEvents == 1)
         #expect(report.bothSentDays == 1)
         #expect(report.activity.reduce(0) { $0 + $1.count } == report.total)
     }
@@ -114,7 +111,6 @@ struct StatisticsTests {
         let ranks = engine.people(in: selected)
         #expect(ranks.map(\.id) == ["alice", "bob"])
         #expect(ranks.first?.total == 2)
-        #expect(ranks.first?.activeDays == 2)
         #expect(ranks.first?.sent == 1)
         #expect(engine.report(for: .person("alice"), in: selected).total == 2)
         let directShare = try #require(engine.report(for: .person("alice"), in: selected).directShare)

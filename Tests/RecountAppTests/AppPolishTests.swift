@@ -83,7 +83,7 @@ struct AppPolishTests {
         defer { defaults.removePersistentDomain(forName: suite) }
         let original = fixture
         let store = AppStore(defaults: defaults, contactAccess: { .authorized }, contactLookup: { _, _ in
-            ContactResolution(names: ["alex@example.com": "Alex"], unmatchedCount: 0, ambiguousCount: 0)
+            ContactResolution(names: ["alex@example.com": "Alex"])
         }, messageLoader: { _ in original })
         let source = URL(fileURLWithPath: "/tmp/groups.db")
         await store.load(source)
@@ -165,7 +165,7 @@ struct AppPolishTests {
         let access = ContactAccessSwitch()
         let store = AppStore(defaults: defaults, contactAccess: { access.value }, contactLookup: { _, requestAccess in
             #expect(!requestAccess)
-            return ContactResolution(names: ["alex@example.com": "Alex"], unmatchedCount: 0, ambiguousCount: 0)
+            return ContactResolution(names: ["alex@example.com": "Alex"])
         })
         store.install(fixture, from: URL(fileURLWithPath: "/tmp/contacts.db"))
         #expect(store.contactAccess == .denied)

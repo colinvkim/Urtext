@@ -23,11 +23,9 @@ struct MetadataRow {
 /// A read-only connection to a Messages database.
 final class MetadataDatabase {
     private let connection: OpaquePointer
-    private let allowsPlainText: Bool
 
-    init(url: URL, allowsPlainText: Bool) throws {
+    init(url: URL) throws {
         guard url.isFileURL else { throw MessagesImportError.notLocalFile }
-        self.allowsPlainText = allowsPlainText
         var db: OpaquePointer?
         let result = sqlite3_open_v2(url.path, &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_FULLMUTEX, nil)
         guard result == SQLITE_OK, let db else {
@@ -36,9 +34,9 @@ final class MetadataDatabase {
         }
         connection = db
         sqlite3_busy_timeout(connection, 3_000)
-        // A second guard: permit only message.text and message.attributedBody with explicit
-        // opt-in, deny every other content field and every SQL write even if a future query changes.
-        sqlite3_set_authorizer(connection, { context, action, first, second, _, _ in
+        // A second guard: of the content fields, permit only message.text and message.attributedBody.
+        // Deny the others and every SQL write even if a future query changes.
+        sqlite3_set_authorizer(connection, { _, action, first, second, _, _ in
             switch action {
             case SQLITE_SELECT, SQLITE_FUNCTION, SQLITE_TRANSACTION: return SQLITE_OK
             case SQLITE_PRAGMA:
@@ -47,15 +45,12 @@ final class MetadataDatabase {
             case SQLITE_READ:
                 let table = first.map { String(cString: $0).lowercased() } ?? ""
                 let field = second.map { String(cString: $0).lowercased() } ?? ""
-                if table == "message", field == "text" || field == "attributedbody", let context,
-                   Unmanaged<MetadataDatabase>.fromOpaque(context).takeUnretainedValue().allowsPlainText {
-                    return SQLITE_OK
-                }
+                if table == "message", field == "text" || field == "attributedbody" { return SQLITE_OK }
                 let contentFields: Set<String> = ["text", "subject", "attributedbody", "payload_data", "message_summary_info", "filename"]
                 return contentFields.contains(field) ? SQLITE_DENY : SQLITE_OK
             default: return SQLITE_DENY
             }
-        }, Unmanaged.passUnretained(self).toOpaque())
+        }, nil)
     }
 
     deinit { sqlite3_close(connection) }

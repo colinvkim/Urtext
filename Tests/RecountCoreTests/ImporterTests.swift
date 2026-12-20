@@ -31,12 +31,10 @@ struct ImporterTests {
         #expect(try Data(contentsOf: fixture.url) == before)
         let encoded = String(decoding: try JSONEncoder().encode(dataset), as: UTF8.self)
         #expect(!encoded.contains("private text"))
-        #expect(!dataset.emojiAnalysisEnabled)
-        #expect(dataset.messages.allSatisfy { $0.emojiCounts == nil })
-        #expect(dataset.notes == [.duplicateMessages(1)])
+        #expect(dataset.notes == [.duplicateMessages(1), .messagesWithoutText(1)])
     }
 
-    @Test("Optional emoji analysis counts canonical messages and retains no message text")
+    @Test("Emoji analysis counts canonical messages and retains no message text")
     func emojiAnalysis() throws {
         let fixture = try DatabaseFixture()
         try fixture.createSchema()
@@ -56,8 +54,7 @@ struct ImporterTests {
             INSERT INTO chat_message_join VALUES (1, 1);
             """)
         let before = try Data(contentsOf: fixture.url)
-        let dataset = try MessagesImporter().load(from: fixture.url, analyzeEmojis: true)
-        #expect(dataset.emojiAnalysisEnabled)
+        let dataset = try MessagesImporter().load(from: fixture.url)
         #expect(dataset.messages.count == 6)
         #expect(dataset.messages.first { $0.id == "original" }?.emojiCounts == ["😂": 2, "👩🏽‍💻": 1])
         #expect(dataset.messages.first { $0.id == "missing-text" }?.emojiCounts == nil)
@@ -84,7 +81,7 @@ struct ImporterTests {
               (2, 'damaged-body', 700000001, 0, NULL, X'FF0102');
             INSERT INTO chat_message_join SELECT 1, ROWID FROM message;
             """)
-        let dataset = try MessagesImporter().load(from: fixture.url, analyzeEmojis: true)
+        let dataset = try MessagesImporter().load(from: fixture.url)
         #expect(dataset.messages.first { $0.id == "body-only" }?.emojiCounts == ["🎉": 2])
         #expect(dataset.messages.first { $0.id == "damaged-body" }?.emojiCounts == nil)
         #expect(dataset.notes == [.messagesWithoutText(1)])
@@ -115,18 +112,14 @@ struct ImporterTests {
         #expect(dataset.messages.filter { $0.conversationID == "group:chat-imessage" }.count == 2)
     }
 
-    @Test("Database authorizer permits only opted-in message text and always blocks other content and writes", arguments: [true, false])
-    func contentAuthorizer(analyzeEmojis: Bool) throws {
+    @Test("Database authorizer permits message text and blocks other content and writes")
+    func contentAuthorizer() throws {
         let fixture = try DatabaseFixture()
         try fixture.createSchema()
         try fixture.execute("ALTER TABLE message ADD COLUMN subject TEXT; CREATE TABLE attachment (filename TEXT); CREATE TABLE other (text TEXT);")
-        let database = try MetadataDatabase(url: fixture.url, allowsPlainText: analyzeEmojis)
+        let database = try MetadataDatabase(url: fixture.url)
         for field in ["text", "attributedBody"] {
-            if analyzeEmojis {
-                try database.execute("SELECT \(field) FROM message")
-            } else {
-                #expect(throws: MessagesImportError.self) { try database.execute("SELECT \(field) FROM message") }
-            }
+            try database.execute("SELECT \(field) FROM message")
         }
         for field in ["subject", "payload_data", "message_summary_info"] {
             #expect(throws: MessagesImportError.self) { try database.execute("SELECT \(field) FROM message") }
@@ -137,7 +130,7 @@ struct ImporterTests {
         #expect(throws: MessagesImportError.self) { try database.execute("PRAGMA user_version = 1") }
     }
 
-    @Test("Emoji opt-in tolerates databases without a plain-text column")
+    @Test("Emoji analysis tolerates databases without a plain-text column")
     func emojiAnalysisWithoutTextColumn() throws {
         let fixture = try DatabaseFixture()
         try fixture.createSchema()
@@ -147,8 +140,7 @@ struct ImporterTests {
             INSERT INTO message (ROWID, guid, date, is_from_me) VALUES (1, 'no-text-column', 700000000, 1);
             INSERT INTO chat_message_join VALUES (1, 1);
             """)
-        let dataset = try MessagesImporter().load(from: fixture.url, analyzeEmojis: true)
-        #expect(dataset.emojiAnalysisEnabled)
+        let dataset = try MessagesImporter().load(from: fixture.url)
         #expect(dataset.messages.count == 1)
         #expect(dataset.messages[0].emojiCounts == nil)
         #expect(dataset.notes == [.messagesWithoutText(1)])
@@ -437,7 +429,7 @@ struct ImporterTests {
             """)
         let dataset = try MessagesImporter().load(from: fixture.url)
         #expect(dataset.messages.map(\.id) == ["delivered", "received"])
-        #expect(dataset.notes == [.invalidDates(3), .unsentMessages(1)])
+        #expect(dataset.notes == [.invalidDates(3), .unsentMessages(1), .messagesWithoutText(2)])
     }
 
     @Test("Undo Send notes count only dated retractions, once per original message and separately from failed sends")

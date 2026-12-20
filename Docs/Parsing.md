@@ -50,7 +50,7 @@ A chat with style `43` is a group even if only one member remains. A chat with s
 
 ## Emoji
 
-Recount counts emoji on every import. The app passes `analyzeEmojis: true` to `MessagesImporter.load`. Other callers of RecountCore get a metadata-only import by default.
+Recount counts emoji on every import.
 
 The app reads each original message's text. It uses `message.text` when that field has text. Otherwise it reads the string inside `message.attributedBody`, an `NSAttributedString` archived in Apple's typedstream format. Recent versions of Messages often store the body only there. `AttributedBody` finds the archived `NSString` and reads exactly its length-prefixed UTF-8 bytes. It never unarchives objects, so the blob can't run code, and a damaged body gives no text rather than a guess. On a real database, it returned the same string as `NSUnarchiver` for all 165,529 bodies. The importer reduces the text to a dictionary of emoji counts and discards it. `MessageRecord` never stores text. An empty dictionary means the text had no emoji. `nil` means no text was available or the caller requested metadata only.
 

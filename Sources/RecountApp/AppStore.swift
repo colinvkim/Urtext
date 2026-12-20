@@ -103,7 +103,6 @@ final class AppStore {
         self.statisticsCalculator = statisticsCalculator
         self.messageLoader = messageLoader
         self.contactAccess = contactAccess()
-        defaults.removeObject(forKey: "countsEmoji") // Retire the former import preference.
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .current
         calendar.firstWeekday = 2
@@ -251,7 +250,7 @@ final class AppStore {
     }
 
     @concurrent nonisolated static func importDatabase(_ url: URL) async throws -> MessageDataset {
-        try MessagesImporter().load(from: url, analyzeEmojis: true)
+        try MessagesImporter().load(from: url)
     }
 
     // MARK: Statistics

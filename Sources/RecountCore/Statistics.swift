@@ -71,7 +71,6 @@ public struct StatisticsEngine: Sendable {
     private let calendar: Calendar
     private let firstDatasetMessage: Date?
     private let importedThrough: Date
-    private let emojiAnalysisEnabled: Bool
     /// Reactions that still stand, by record ID.
     private let standingReactions: [String: StandingReaction]
     /// People with an included direct conversation.
@@ -84,7 +83,6 @@ public struct StatisticsEngine: Sendable {
     public init(dataset: MessageDataset, excludedPersonIDs: Set<String> = [],
                 excludedConversationIDs: Set<String> = [], calendar: Calendar = .current) {
         self.calendar = calendar
-        self.emojiAnalysisEnabled = dataset.emojiAnalysisEnabled
         self.importedThrough = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: dataset.importedAt))!
         self.peopleByID = Dictionary(dataset.people.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let conversations = Dictionary(dataset.conversations.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -137,7 +135,7 @@ public struct StatisticsEngine: Sendable {
         var punchcard = Array(repeating: 0, count: 7 * 24)
         var hours = HourCursor()
         var sessions = SessionTracker()
-        var total = 0, sent = 0, reactions = 0, systemEvents = 0, edits = 0, directCount = 0, allDirectCount = 0
+        var total = 0, sent = 0, directCount = 0, allDirectCount = 0
         var emojis = EmojiTally()
         var tapbacks = ReactionTally()
         var senders: [String: Int] = [:]
@@ -151,11 +149,9 @@ public struct StatisticsEngine: Sendable {
             guard covers(conversation.id) else { continue }
             switch message.kind {
             case .reaction:
-                reactions += 1
                 if let standing = standingReactions[message.id] { tapbacks.add(standing, by: Self.author(of: message)) }
                 continue
-            case .system: systemEvents += 1; continue
-            case .edit: edits += 1; continue
+            case .system, .edit: continue
             case .message: break
             }
             let day = days.index(of: message.date)
@@ -164,14 +160,14 @@ public struct StatisticsEngine: Sendable {
             if !conversation.isGroup { directCount += 1 }
             punchcard[hours.cell(of: message.date, calendar: calendar)] += 1
             let replyTime = sessions.add(message, isDirect: !conversation.isGroup)
-            if emojiAnalysisEnabled { emojis.add(message) }
+            emojis.add(message)
             if case .group = scope { senders[Self.author(of: message), default: 0] += 1 }
             guard isOverview else { continue }
             if conversation.isGroup {
                 groupTotals[conversation.id, default: 0] += 1
             } else if let personID = conversation.personID {
                 people[personID, default: PersonTally()].add(day: day, theirReplyTime: message.isFromMe ? nil : replyTime)
-                monthlyContacts[months.ofDay[day]][personID, default: ContactTally()].add(message, day: day)
+                monthlyContacts[months.ofDay[day]][personID, default: ContactTally()].add(message)
             }
         }
 
@@ -182,11 +178,7 @@ public struct StatisticsEngine: Sendable {
         case .week: buckets(daily, in: periods(of: days.starts, by: .weekOfYear))
         case .month: monthly
         }
-        let directShare: Double? = switch scope {
-        case .person: allDirectCount > 0 ? Double(total) / Double(allDirectCount) : nil
-        case .all: total > 0 ? Double(directCount) / Double(total) : nil
-        case .group: nil
-        }
+        let directShare: Double? = if case .person = scope, allDirectCount > 0 { Double(total) / Double(allDirectCount) } else { nil }
         let knownPeople = people.filter { peopleByID[$0.key] != nil }
         let comparison = comparison(covers: covers, range: range)
         var streak = StreakTracker()
@@ -196,15 +188,14 @@ public struct StatisticsEngine: Sendable {
             myReplies: ReplyTime(sessions.myReplyTimes), theirReplies: ReplyTime(sessions.theirReplyTimes),
             longestStreak: days.streak(streak))
         return StatisticsReport(
-            total: total, sent: sent, reactions: reactions, systemEvents: systemEvents, edits: edits,
-            directCount: directCount, directShare: directShare,
+            total: total, sent: sent, directCount: directCount, directShare: directShare,
             comparison: comparison, movers: isOverview ? movers(since: comparison, current: knownPeople) : nil,
             dailyActivity: daily, activity: activity, activityGranularity: granularity,
             punchcard: punchcardCells(punchcard),
             participants: participants(scope: scope, senders: senders), dynamics: dynamics,
             highlights: highlights(daily: daily, monthly: monthly, days: days, people: knownPeople, groupTotals: groupTotals),
             topContactsByMonth: isOverview ? monthlyLeaders(months: months.starts, contacts: monthlyContacts) : [],
-            emojiAnalysisEnabled: emojiAnalysisEnabled, emojis: emojis.ranked, emojiAnalyzedMessages: emojis.analyzedMessages,
+            emojis: emojis.ranked, emojiAnalyzedMessages: emojis.analyzedMessages,
             reactionSummary: tapbacks.summary(for: scope, directPeople: directPeople),
             history: { if case .person(let id) = scope { history(for: id) } else { nil } }(),
             lastMessage: messages.last { $0.kind == .message && covers($0.conversationID) }?.date,
@@ -484,13 +475,12 @@ public struct StatisticsEngine: Sendable {
         return order == .orderedSame ? id < otherID : order == .orderedAscending
     }
 
-    /// Sent, received, and active-day counts per key, for messages whose conversation has a key.
+    /// Sent and received counts per key, for messages whose conversation has a key.
     private func tallies(in range: DateRange, by key: (Conversation) -> String?) -> [String: ContactTally] {
-        var days = DayGrid(range: range, calendar: calendar)
         var result: [String: ContactTally] = [:]
         for message in messages[indices(of: range)] where message.kind == .message {
             guard let conversation = conversationsByID[message.conversationID], let key = key(conversation) else { continue }
-            result[key, default: ContactTally()].add(message, day: days.index(of: message.date))
+            result[key, default: ContactTally()].add(message)
         }
         return result
     }
@@ -563,18 +553,15 @@ private struct HourCursor {
     }
 }
 
-/// Sent, received, and active-day counts for one person or group, overall or in one month.
+/// Sent and received counts for one person or group, overall or in one month.
 private struct ContactTally {
     var sent = 0
     var received = 0
-    var activeDays = 0
-    var lastDay = -1
     var latestMessage: Date?
 
-    /// Messages arrive in date order, so a new day index means a new active day.
-    mutating func add(_ message: MessageRecord, day: Int) {
+    /// Messages arrive in date order, so the last one added is the latest.
+    mutating func add(_ message: MessageRecord) {
         if message.isFromMe { sent += 1 } else { received += 1 }
-        if day != lastDay { activeDays += 1; lastDay = day }
         latestMessage = message.date
     }
 }
@@ -675,14 +662,12 @@ private extension Tapback {
 
 private extension PersonStatistics {
     init(person: Person, tally: ContactTally) {
-        self.init(person: person, sent: tally.sent, received: tally.received,
-                  activeDays: tally.activeDays, latestMessage: tally.latestMessage)
+        self.init(person: person, sent: tally.sent, received: tally.received, latestMessage: tally.latestMessage)
     }
 }
 
 private extension GroupStatistics {
     init(conversation: Conversation, tally: ContactTally) {
-        self.init(conversation: conversation, sent: tally.sent, received: tally.received,
-                  activeDays: tally.activeDays, latestMessage: tally.latestMessage)
+        self.init(conversation: conversation, sent: tally.sent, received: tally.received, latestMessage: tally.latestMessage)
     }
 }

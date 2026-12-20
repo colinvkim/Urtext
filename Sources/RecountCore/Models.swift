@@ -13,7 +13,7 @@ public struct MessageRecord: Codable, Identifiable, Sendable, Hashable {
     public var kind: MessageKind
     /// The original SQLite row, used for explicit, on-demand text searches.
     public var sourceRowID: Int64?
-    /// Nil means text was unavailable or not analyzed; an empty dictionary means no emoji were found.
+    /// Nil means text was unavailable; an empty dictionary means no emoji were found.
     public var emojiCounts: [String: Int]?
     /// What a reaction record adds or removes. Nil for every other kind.
     public var reaction: Reaction?
@@ -76,11 +76,9 @@ public struct MessageDataset: Codable, Sendable {
     public var conversations: [Conversation]
     public var importedAt: Date
     public var notes: [ImportNote]
-    public var emojiAnalysisEnabled: Bool
-    public init(messages: [MessageRecord], people: [Person], conversations: [Conversation], importedAt: Date = .now, notes: [ImportNote] = [], emojiAnalysisEnabled: Bool = false) {
+    public init(messages: [MessageRecord], people: [Person], conversations: [Conversation], importedAt: Date = .now, notes: [ImportNote] = []) {
         self.messages = messages; self.people = people; self.conversations = conversations
         self.importedAt = importedAt; self.notes = notes
-        self.emojiAnalysisEnabled = emojiAnalysisEnabled
     }
     public static let empty = MessageDataset(messages: [], people: [], conversations: [])
 }

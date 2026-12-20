@@ -32,7 +32,7 @@ public enum MessageWordSearch {
         let messages = messages.filter { $0.kind == .message && seen.insert($0.id).inserted }
         let result = WordSearchResult(word: counter.word, totalMessages: messages.count)
         guard !messages.isEmpty else { return result }
-        let database = try MetadataDatabase(url: url, allowsPlainText: true)
+        let database = try MetadataDatabase(url: url)
         return try database.snapshot { try count(counter, in: messages, from: database, into: result) }
     }
 

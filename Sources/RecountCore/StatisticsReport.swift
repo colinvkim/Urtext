@@ -1,14 +1,11 @@
 import Foundation
 
-/// Statistics for one scope and date range. Every count covers actual messages unless named as an event.
+/// Statistics for one scope and date range. Every count covers actual messages.
 public struct StatisticsReport: Sendable {
     public var total: Int
     public var sent: Int
-    public var reactions: Int
-    public var systemEvents: Int
-    public var edits: Int
     public var directCount: Int
-    /// For a person, their fraction of all included direct messages. For all messages, the direct fraction.
+    /// Person scope only: their fraction of all included direct messages.
     public var directShare: Double?
     public var comparison: PeriodComparison
     /// People whose direct messages rose or fell most. Overview only, and only with an available comparison.
@@ -24,7 +21,6 @@ public struct StatisticsReport: Sendable {
     public var highlights: [StatisticsHighlight]
     /// Monthly direct-message leaders, available in the overview scope only.
     public var topContactsByMonth: [MonthlyTopContact]
-    public var emojiAnalysisEnabled: Bool
     public var emojis: [EmojiStatistics]
     /// Actual messages with readable, analyzed text, including messages that contain no emojis.
     public var emojiAnalyzedMessages: Int
@@ -109,7 +105,6 @@ public struct PersonStatistics: Identifiable, Sendable {
     public var person: Person
     public var sent: Int
     public var received: Int
-    public var activeDays: Int
     public var latestMessage: Date?
     public var total: Int { sent + received }
     public var id: String { person.id }
@@ -119,7 +114,6 @@ public struct GroupStatistics: Identifiable, Sendable {
     public var conversation: Conversation
     public var sent: Int
     public var received: Int
-    public var activeDays: Int
     public var latestMessage: Date?
     public var total: Int { sent + received }
     public var id: String { conversation.id }

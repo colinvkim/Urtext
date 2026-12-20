@@ -65,9 +65,6 @@ struct ContentView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { store.refreshContactAccess() }
         }
-        #if DEBUG
-        .modifier(ScreenshotArguments(store: store))
-        #endif
     }
 
     @ViewBuilder private var root: some View {
@@ -261,9 +258,6 @@ private struct DateRangeMenu: View {
                 .labelStyle(.titleAndIcon)
         }
         .help("Choose the period")
-        #if DEBUG
-        .task { if DebugArguments.opensCustomRange { isEditingCustom = true } }
-        #endif
         .onChange(of: isEditingCustom) { _, isEditing in
             // Start from the period on screen.
             guard isEditing, let range = store.range else { return }
