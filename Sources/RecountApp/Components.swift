@@ -700,7 +700,7 @@ enum HeatmapNavigation {
     static func moving(from date: Date?, byDays offset: Int, in days: [DateBucket], calendar: Calendar) -> Date? {
         guard let first = days.first?.date, let last = days.last?.date else { return nil }
         let current = date ?? last
-        let target = calendar.date(byAdding: .day, value: offset, to: current) ?? current
+        let target = calendar.startOfDay(for: calendar.date(byAdding: .day, value: offset, to: current) ?? current)
         let clamped = max(first, min(last, target))
         return days.first(where: { $0.date >= clamped })?.date ?? last
     }

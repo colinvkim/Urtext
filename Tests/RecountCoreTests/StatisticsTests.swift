@@ -194,4 +194,27 @@ struct StatisticsTests {
         #expect(medium.activeDays == 1)
         #expect(engine.report(in: range(date(2025, 1, 1), date(2025, 1, 1))).periodDays == 0)
     }
+
+    /// Clocks in these zones skip from midnight to 1 AM in spring, on September 7 in Santiago and April 25 in Cairo.
+    @Test("Messages just after midnight count on their own day after clocks skip a midnight",
+          arguments: [("America/Santiago", 9, 7), ("Africa/Cairo", 4, 25)])
+    func clocksThatSkipMidnight(zone: String, month: Int, day: Int) {
+        var calendar = calendar
+        calendar.timeZone = TimeZone(identifier: zone)!
+        func date(_ month: Int, _ day: Int, _ hour: Int = 0, _ minute: Int = 0) -> Date {
+            calendar.date(from: DateComponents(year: 2025, month: month, day: day, hour: hour, minute: minute))!
+        }
+        let records = [message("1", date(10, 1, 0, 30)), message("2", date(10, 2, 0, 30)), message("3", date(10, 3, 0, 30))]
+        let report = StatisticsEngine(dataset: dataset(records), calendar: calendar)
+            .report(in: range(date(1, 1), date(12, 1)))
+        #expect(report.dailyActivity.filter { $0.count > 0 }.map(\.date) == [date(10, 1), date(10, 2), date(10, 3)])
+        #expect(report.dynamics.longestStreak == DayStreak(start: date(10, 1), days: 3))
+        #expect(report.topContactsByMonth.filter { !$0.leaders.isEmpty }.map(\.date) == [date(10, 1)])
+        #expect(report.periodDays == 334)
+
+        // A range of only the short day leaves out the next one, and compares with the one day before it.
+        let short = DatePreset.custom.resolve(customStart: date(month, day, 12), customEnd: date(month, day, 12), calendar: calendar)
+        #expect(short.end == date(month, day + 1))
+        #expect(short.previousRange?.start == date(month, day - 1))
+    }
 }

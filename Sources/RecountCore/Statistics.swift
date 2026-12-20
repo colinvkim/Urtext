@@ -14,7 +14,7 @@ public enum DatePreset: CaseIterable, Identifiable, Sendable {
     public func resolve(now: Date = .now, availableDates: [Date] = [], customStart: Date? = nil,
                         customEnd: Date? = nil, calendar: Calendar = .current) -> DateRange {
         let today = calendar.startOfDay(for: now)
-        let tomorrow = calendar.date(byAdding: .day, value: 1, to: today)!
+        let tomorrow = calendar.startOfNextDay(after: now)
         let yearStart = calendar.dateInterval(of: .year, for: today)!.start
         switch self {
         case .thisYear:
@@ -29,24 +29,32 @@ public enum DatePreset: CaseIterable, Identifiable, Sendable {
             return DateRange(start: start, end: yearStart,
                              previousInterval: DateInterval(start: previous, end: start))
         case .past12Months:
-            let start = calendar.date(byAdding: .month, value: -12, to: tomorrow)!
-            let previous = calendar.date(byAdding: .month, value: -12, to: start)!
+            let start = calendar.startOfDay(for: calendar.date(byAdding: .month, value: -12, to: tomorrow)!)
+            let previous = calendar.startOfDay(for: calendar.date(byAdding: .month, value: -12, to: start)!)
             return DateRange(start: start, end: tomorrow,
                              previousInterval: DateInterval(start: previous, end: start))
         case .allTime:
             let start = calendar.startOfDay(for: availableDates.min() ?? now)
-            let latest = calendar.startOfDay(for: availableDates.max() ?? now)
-            return DateRange(start: start, end: calendar.date(byAdding: .day, value: 1, to: latest)!)
+            return DateRange(start: start, end: calendar.startOfNextDay(after: availableDates.max() ?? now))
         case .custom:
             let first = calendar.startOfDay(for: customStart ?? yearStart)
             let last = calendar.startOfDay(for: customEnd ?? today)
             let start = min(first, last)
-            let end = calendar.date(byAdding: .day, value: 1, to: max(first, last))!
-            let days = calendar.dateComponents([.day], from: start, to: end).day ?? 1
-            let previous = calendar.date(byAdding: .day, value: -days, to: start)!
+            let end = calendar.startOfNextDay(after: max(first, last))
+            // Rounded, because a clock change makes one of the days an hour longer or shorter.
+            let days = Int((end.timeIntervalSince(start) / 86_400).rounded())
+            let previous = calendar.startOfDay(for: calendar.date(byAdding: .day, value: -days, to: start)!)
             return DateRange(start: start, end: end,
                              previousInterval: DateInterval(start: previous, end: start))
         }
+    }
+}
+
+extension Calendar {
+    /// Adding a day to a day's start isn't enough. Where clocks skip midnight that start is 1 AM, and so would be
+    /// every day after it.
+    func startOfNextDay(after date: Date) -> Date {
+        startOfDay(for: self.date(byAdding: .day, value: 1, to: startOfDay(for: date))!)
     }
 }
 
@@ -83,7 +91,7 @@ public struct StatisticsEngine: Sendable {
     public init(dataset: MessageDataset, excludedPersonIDs: Set<String> = [],
                 excludedConversationIDs: Set<String> = [], calendar: Calendar = .current) {
         self.calendar = calendar
-        self.importedThrough = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: dataset.importedAt))!
+        self.importedThrough = calendar.startOfNextDay(after: dataset.importedAt)
         self.peopleByID = Dictionary(dataset.people.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let conversations = Dictionary(dataset.conversations.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         self.conversationsByID = conversations
@@ -512,8 +520,7 @@ private struct DayGrid {
         // An empty range has no days, even though its start falls inside one.
         while range.start < range.end, day < range.end {
             starts.append(day)
-            guard let next = calendar.date(byAdding: .day, value: 1, to: day), next > day else { break }
-            day = next
+            day = calendar.startOfNextDay(after: day)
         }
         self.starts = starts
     }

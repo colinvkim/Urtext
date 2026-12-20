@@ -101,4 +101,14 @@ struct ChartPresentationTests {
         #expect(markers.count == 1)
         #expect(calendar.component(.month, from: try #require(markers.first).date) == 2)
     }
+
+    @Test("Heatmap day navigation leaves a day that starts at 1 AM for the very next one")
+    func heatmapSkippedMidnight() throws {
+        let calendar = calendar("America/Santiago")
+        let days = try (6...9).map { DateBucket(date: calendar.startOfDay(for: try #require(
+            calendar.date(from: DateComponents(year: 2025, month: 9, day: $0, hour: 12))))) }
+        #expect(calendar.component(.hour, from: days[1].date) == 1)
+        #expect(HeatmapNavigation.moving(from: days[1].date, byDays: 1, in: days, calendar: calendar) == days[2].date)
+        #expect(HeatmapNavigation.moving(from: days[2].date, byDays: -1, in: days, calendar: calendar) == days[1].date)
+    }
 }
