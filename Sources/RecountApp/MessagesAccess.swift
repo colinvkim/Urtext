@@ -83,11 +83,11 @@ struct MessagesAccessController {
             sqlite3_finalize(statement)
             sqlite3_close(database)
         }
-        guard sqlite3_open_v2(databaseURL.path, &database, SQLITE_OPEN_READONLY, nil) == SQLITE_OK,
-              sqlite3_prepare_v2(database, "SELECT 1 FROM message LIMIT 1", -1, &statement, nil) == SQLITE_OK
-        else { return false }
-        let result = sqlite3_step(statement)
-        return result == SQLITE_ROW || result == SQLITE_DONE
+        guard sqlite3_open_v2(databaseURL.path, &database, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else { return false }
+        var result = sqlite3_prepare_v2(database, "SELECT 1 FROM message LIMIT 1", -1, &statement, nil)
+        if result == SQLITE_OK { result = sqlite3_step(statement) }
+        // A lock isn't a missing permission. The import waits for it, and says so if it lasts.
+        return [SQLITE_ROW, SQLITE_DONE, SQLITE_BUSY, SQLITE_LOCKED].contains(result)
     }
 
     func openSettings() { open(settings.settingsURL) }

@@ -192,6 +192,17 @@ struct MessagesAccessTests {
         #expect(MessagesAccessController(databaseURL: url).check() == .granted)
     }
 
+    @Test("A database another app has locked isn't reported as missing permission")
+    func lockedDatabase() throws {
+        let url = try temporaryFile(permissions: 0o644)
+        defer { try? FileManager.default.removeItem(at: url) }
+        var database: OpaquePointer?
+        defer { sqlite3_close(database) }
+        try #require(sqlite3_open(url.path, &database) == SQLITE_OK)
+        try #require(sqlite3_exec(database, "BEGIN EXCLUSIVE", nil, nil, nil) == SQLITE_OK)
+        #expect(MessagesAccessController(databaseURL: url).check() == .granted)
+    }
+
     /// macOS can allow chat.db itself while it blocks the -wal and -shm files SQLite needs.
     @Test("A file that opens but that SQLite can't query means access is denied")
     func fileOpensButSQLiteFails() throws {
