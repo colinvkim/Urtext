@@ -1,6 +1,7 @@
 import Foundation
 import Synchronization
 import Testing
+import RecountCore
 @testable import RecountApp
 
 @MainActor
@@ -41,4 +42,17 @@ final class TestDefaults: UserDefaults {
     override func object(forKey key: String) -> Any? { values[key] }
     override func set(_ value: Any?, forKey key: String) { values[key] = value }
     override func removeObject(forKey key: String) { values[key] = nil }
+}
+
+/// Holds a Contacts lookup until a test finishes it.
+actor LookupGate {
+    var continuation: CheckedContinuation<ContactResolution, Never>?
+    var isWaiting: Bool { continuation != nil }
+    func resolve() async -> ContactResolution {
+        await withCheckedContinuation { continuation = $0 }
+    }
+    func finish(_ result: ContactResolution) {
+        continuation?.resume(returning: result)
+        continuation = nil
+    }
 }

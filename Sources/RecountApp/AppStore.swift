@@ -190,7 +190,7 @@ final class AppStore {
 
     // MARK: Importing
 
-    /// Returns whether this database supplied the data on screen.
+    /// Returns whether this database supplied the data on screen. Names from Contacts follow on their own.
     @discardableResult
     func load(_ url: URL) async -> Bool {
         guard !importState.isLoading else { return false }
@@ -219,8 +219,8 @@ final class AppStore {
             install(data, from: url)
             importState = .idle
             loading = nil
-            if contactAccess == .authorized { await resolveContacts(requestAccess: false) }
-            return databaseURL == url
+            if contactAccess == .authorized { Task { await resolveContacts(requestAccess: false) } }
+            return true
         } catch is CancellationError {
             return false
         } catch {

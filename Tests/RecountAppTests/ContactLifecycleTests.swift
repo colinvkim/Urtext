@@ -31,7 +31,7 @@ struct ContactLifecycleTests {
 
         await store.load(url)
         let personID = try #require(store.dataset?.people.first?.id)
-        #expect(store.person(personID)?.name == "Alex")
+        try await waitUntil { store.person(personID)?.name == "Alex" }
         #expect(store.contactPhoto(for: personID) == firstPhoto)
         #expect(await lookup.requestAccessValues == [false])
         #expect(await lookup.addresses == [[address]])
@@ -39,7 +39,7 @@ struct ContactLifecycleTests {
         await lookup.setNames([address: "Alex Updated"])
         await lookup.setThumbnails([address: updatedPhoto])
         await store.load(url)
-        #expect(store.person(personID)?.name == "Alex Updated")
+        try await waitUntil { store.person(personID)?.name == "Alex Updated" }
         #expect(store.contactPhoto(for: personID) == updatedPhoto)
         #expect(await lookup.requestAccessValues == [false, false])
         #expect(store.dataset?.messages.count == 1)
@@ -200,17 +200,5 @@ private actor LookupRecorder {
         requestAccessValues.append(requestAccess)
         if unavailable { throw CocoaError(.fileReadNoPermission) }
         return ContactResolution(names: names, thumbnails: thumbnails)
-    }
-}
-
-private actor LookupGate {
-    var continuation: CheckedContinuation<ContactResolution, Never>?
-    var isWaiting: Bool { continuation != nil }
-    func resolve() async -> ContactResolution {
-        await withCheckedContinuation { continuation = $0 }
-    }
-    func finish(_ result: ContactResolution) {
-        continuation?.resume(returning: result)
-        continuation = nil
     }
 }

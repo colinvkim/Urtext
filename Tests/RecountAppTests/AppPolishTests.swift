@@ -81,6 +81,7 @@ struct AppPolishTests {
         }, messageLoader: { _ in original })
         let source = URL(fileURLWithPath: "/tmp/groups.db")
         await store.load(source)
+        try await waitUntil { store.person("a")?.name == "Alex" }
         store.setLabel("  Weekend plans  ", for: .group("group"))
         store.setLabel("Family", for: .group("generated"))
         await store.load(source)

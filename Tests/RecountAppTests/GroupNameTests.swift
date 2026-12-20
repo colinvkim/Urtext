@@ -51,7 +51,7 @@ struct GroupNameTests {
         let url = try fixtureDatabase()
         defer { try? FileManager.default.removeItem(at: url) }
         await store.load(url)
-        #expect(conversation("generated", in: store)?.name == "Alex, Blair, \(unknown)")
+        try await waitUntil { conversation("generated", in: store)?.name == "Alex, Blair, \(unknown)" }
         let personID = try #require(store.dataset?.people.first { $0.addresses == [phone] }?.id)
 
         store.setLabel("My label", for: .person(personID))
@@ -65,7 +65,7 @@ struct GroupNameTests {
         // Contact names are display labels; two addresses may resolve to the same name.
         await lookup.setNames([phone: "Alex", email: "Alex"])
         await store.load(url)
-        #expect(conversation("generated", in: store)?.name == "Alex, Alex, \(unknown)")
+        try await waitUntil { conversation("generated", in: store)?.name == "Alex, Alex, \(unknown)" }
         #expect(conversation("generated", in: store)?.participantIDs.count == 3)
         await lookup.setNames([:])
         await store.resolveContacts()

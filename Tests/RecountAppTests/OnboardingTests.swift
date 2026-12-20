@@ -289,12 +289,14 @@ final class OnboardingModelTests {
     }
 
     private func makeModel(contacts: ContactAccessState = .denied,
-                           chooseFolder: @escaping @MainActor (URL) async -> URL? = { $0 }) -> OnboardingModel {
+                           chooseFolder: @escaping @MainActor (URL) async -> URL? = { $0 },
+                           contactLookup: @escaping @Sendable ([String], Bool) async throws -> ContactResolution = { _, _ in .init(names: [:]) })
+        -> OnboardingModel {
         let dataset = MessageDataset(
             messages: [MessageRecord(id: "1", date: .now, conversationID: "alice", senderID: "a", isFromMe: false)],
             people: [Person(id: "a", addresses: ["alice@example.com"])],
             conversations: [Conversation(id: "alice", title: "Alice", participantIDs: ["a"], isGroup: false)])
-        let store = AppStore(defaults: defaults, contactAccess: { contacts },
+        let store = AppStore(defaults: defaults, contactAccess: { contacts }, contactLookup: contactLookup,
                              messageLoader: { [unowned self] _ in
                                  imports.withLock { $0 += 1 }
                                  return dataset
@@ -472,6 +474,25 @@ final class OnboardingModelTests {
         if asksContacts { await model.answerContacts(use: false) }
         try await waitUntil { model.step == .finished }
         #expect(imports.withLock { $0 } == 2)
+    }
+
+    @Test("Replayed onboarding stays on its step when names from the last import arrive")
+    func repeatWhileNamesLoad() async throws {
+        try setDatabase(permissions: 0o644)
+        let gate = LookupGate()
+        let model = makeModel(contacts: .authorized, contactLookup: { _, _ in await gate.resolve() })
+        model.start()
+        try await waitUntil { await gate.isWaiting }
+        model.datasetChanged(hasData: true)
+        #expect(model.step == .finished)
+
+        model.restart()
+        model.checkAccess()
+        await gate.finish(ContactResolution(names: ["alice@example.com": "Alice"]))
+        try await waitUntil { model.store.person("a")?.name == "Alice" }
+        // Gives a late result time to reach onboarding.
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(model.step == .messagesAccess(.chooseFolder))
     }
 
     @Test("A second answer while the system prompt is up asks the system nothing more")
