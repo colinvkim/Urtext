@@ -83,7 +83,7 @@ Recount reads each message’s text during import, counts the emoji, and throws 
 
 The text comes from `message.text`. If that’s empty, it comes from `message.attributedBody`, where recent versions of Messages often keep it, in Apple’s typedstream format. Recount reads only the string’s bytes and never unarchives anything, so a message can’t run code, and a damaged one gives no text.
 
-Skin tones, flags, and joined emoji count as one emoji. Plain digits, `#`, `*`, and text-style symbols don’t count. Repeats do. An import note says how many messages had no text.
+Skin tones, flags, and joined emoji count as one emoji. Some devices add an invisible character to emoji such as ⭐, and both forms count as the same one. Plain digits, `#`, `*`, and text-style symbols don’t count. Repeats do. An import note says how many messages had no text.
 
 ## Attachments
 
