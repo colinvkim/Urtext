@@ -56,6 +56,17 @@ struct ReactionTests {
         #expect(counts(summary.mine) == [.liked: 1, .emoji("🔥"): 1])
     }
 
+    @Test("A reaction keeps its target's author even when the target is an event")
+    func reactionToEvent() {
+        let event = MessageRecord(id: "event", date: date(1), conversationID: "a", senderID: "alice",
+                                  isFromMe: false, kind: .system)
+        let records = [event, message("direct", date(2), in: "a", from: "alice"),
+                       reaction("like", date(3), in: "a", from: nil, .liked, on: "event")]
+        let report = engine(records).report(in: march)
+        #expect(report.total == 1)
+        #expect(counts(report.reactionSummary.reactedToByMe) == ["alice": 1])
+    }
+
     @Test("Each photo in a message keeps its own reactions")
     func partsAreSeparate() throws {
         let fixture = try DatabaseFixture()
@@ -71,6 +82,21 @@ struct ReactionTests {
         let range = DatePreset.allTime.resolve(availableDates: data.messages.map(\.date), calendar: calendar)
         let summary = StatisticsEngine(dataset: data, calendar: calendar).report(in: range).reactionSummary
         #expect(summary.theirs == [TapbackCount(tapback: .loved, count: 1)])
+    }
+
+    @Test("Emoji additions, duplicates and removals agree across presentation variants", arguments: [
+        ("⭐", "⭐️"), ("❤", "❤️"), ("☕︎", "☕"), ("👩‍⚕", "👩‍⚕️"), ("👍🏽", "👍️🏽")
+    ])
+    func reactionVariants(first: String, second: String) {
+        let records = [
+            message("mine", date(2), in: "a", from: nil),
+            reaction("add", date(2, 1), in: "a", from: "alice", .emoji(first), on: "mine"),
+            reaction("again", date(2, 2), in: "a", from: "alice", .emoji(second), on: "mine")
+        ]
+        let standing = engine(records).report(in: march).reactionSummary.theirs
+        #expect(standing.map(\.count) == [1])
+        let removal = reaction("remove", date(2, 3), in: "a", from: "alice", .emoji(second), on: "mine", removing: true)
+        #expect(engine(records + [removal]).report(in: march).reactionSummary.isEmpty)
     }
 
     @Test("A removal with no earlier add counts nothing, and a reaction added again after removal counts once")

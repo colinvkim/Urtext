@@ -8,6 +8,9 @@ public struct StatisticsReport: Sendable {
     /// Person scope only: their fraction of all included direct messages.
     public var directShare: Double?
     public var comparison: PeriodComparison
+    /// Rankings from the same messages as the overview. Empty on detail reports.
+    public var people: [PersonStatistics]
+    public var groups: [GroupStatistics]
     /// People whose direct messages rose or fell most. Overview only, and only with an available comparison.
     public var movers: Movers?
     /// One bucket per calendar day that overlaps the range, including empty days.

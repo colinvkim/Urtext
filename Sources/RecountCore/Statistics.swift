@@ -70,6 +70,19 @@ public struct DateRange: Sendable, Hashable {
     public var previousRange: DateRange? {
         previousInterval.map { DateRange(start: $0.start, end: $0.end) }
     }
+
+    fileprivate func indices(count: Int, dateAt: (Int) -> Date) -> Range<Int> {
+        guard start < end else { return 0..<0 }
+        func lowerBound(_ date: Date) -> Int {
+            var low = 0, high = count
+            while low < high {
+                let middle = (low + high) / 2
+                if dateAt(middle) < date { low = middle + 1 } else { high = middle }
+            }
+            return low
+        }
+        return lowerBound(start)..<lowerBound(end)
+    }
 }
 
 extension MessageDataset {
@@ -84,8 +97,11 @@ extension MessageDataset {
 
 /// A pure, local statistics engine. Only canonical message records contribute to message totals.
 public struct StatisticsEngine: Sendable {
-    /// Included, deduplicated records in date order, then ID order.
+    /// Deduplicated records in date order, then ID order. Visibility lives in the indexes below.
     private let messages: [MessageRecord]
+    /// Each scope indexes the same archive in chronological order.
+    private let positions: [StatisticsScope: [Int]]
+    private let directDates: [Date]
     private let peopleByID: [String: Person]
     private let conversationsByID: [String: Conversation]
     private let calendar: Calendar
@@ -107,44 +123,79 @@ public struct StatisticsEngine: Sendable {
         self.peopleByID = Dictionary(dataset.people.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let conversations = Dictionary(dataset.conversations.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         self.conversationsByID = conversations
-        let included = dataset.includedConversationIDs(excludedPersonIDs: excludedPersonIDs, excludedConversationIDs: excludedConversationIDs)
-        // A message can appear through multiple chat joins. Count its stable identifier once.
-        var seen = Set<String>(minimumCapacity: dataset.messages.count)
-        var first: Date?
-        var kept: [MessageRecord] = []
-        kept.reserveCapacity(dataset.messages.count)
-        for message in dataset.messages where seen.insert(message.id).inserted {
-            if message.kind == .message { first = min(first ?? message.date, message.date) }
-            if included.contains(message.conversationID) { kept.append(message) }
+        let ordered: [MessageRecord]
+        if dataset.hasCanonicalMessages {
+            ordered = dataset.messages
+        } else {
+            // Public callers may supply unsorted or repeated records.
+            var seen = Set<String>(minimumCapacity: dataset.messages.count)
+            ordered = dataset.messages.filter { seen.insert($0.id).inserted }.sorted(by: MessageRecord.precedes)
         }
-        self.firstDatasetMessage = first
-        self.messages = kept.sorted { $0.date == $1.date ? $0.id < $1.id : $0.date < $1.date }
-        self.standingReactions = Self.standingReactions(in: messages)
-        var seenConversations = Set<String>()
-        let latestFirst = messages.reversed().lazy.filter { $0.kind == .message }.map(\.conversationID)
-            .filter { seenConversations.insert($0).inserted }.compactMap { conversations[$0] }
-        var people: [Person] = [], groups: [Conversation] = []
-        var seenPeople = Set<String>()
-        for conversation in latestFirst {
+        messages = ordered
+        firstDatasetMessage = ordered.first { $0.kind == .message }?.date
+        let included = dataset.includedConversationIDs(excludedPersonIDs: excludedPersonIDs,
+                                                       excludedConversationIDs: excludedConversationIDs)
+        var visible: [Int] = []
+        visible.reserveCapacity(ordered.count)
+        var positions: [StatisticsScope: [Int]] = [:]
+        var directDates: [Date] = []
+        var latest: [StatisticsScope: Int] = [:]
+        for (index, record) in ordered.enumerated() {
+            guard included.contains(record.conversationID), let conversation = conversations[record.conversationID] else { continue }
+            // A system event can still be the target of a reaction.
+            visible.append(index)
+            guard record.kind != .system else { continue }
+            let scope: StatisticsScope
             if conversation.isGroup {
-                groups.append(conversation)
-            } else if let id = conversation.personID, seenPeople.insert(id).inserted, let person = peopleByID[id] {
-                people.append(person)
+                scope = .group(conversation.id)
+            } else {
+                if record.kind == .message { directDates.append(record.date) }
+                guard let id = conversation.personID else { continue }
+                scope = .person(id)
+            }
+            positions[scope, default: []].append(index)
+            if record.kind == .message { latest[scope] = index }
+        }
+        positions[.all] = visible
+        standingReactions = Self.standingReactions(in: ordered, visible: visible)
+        self.positions = positions
+        self.directDates = directDates
+        var people: [Person] = [], groups: [Conversation] = []
+        for (scope, _) in latest.sorted(by: { $0.value > $1.value }) {
+            switch scope {
+            case .person(let id):
+                if let person = peopleByID[id] { people.append(person) }
+            case .group(let id):
+                if let group = conversations[id] { groups.append(group) }
+            case .all: break
             }
         }
-        self.directPeople = seenPeople
-        self.allPeople = people
-        self.allGroups = groups
+        directPeople = Set(people.map(\.id))
+        allPeople = people
+        allGroups = groups
+    }
+
+    /// System events and cancelled reactions cannot add empty years to All Time.
+    package var activityBounds: [Date] {
+        func counts(_ record: MessageRecord) -> Bool {
+            record.kind == .message || (record.kind == .reaction && standingReactions[record.id] != nil)
+        }
+        let visible = records()
+        return [visible.first(where: counts)?.date, visible.last(where: counts)?.date].compactMap { $0 }
     }
 
     /// Uses the same canonical records, exclusions, scope, and dates as the statistics.
     public func searchableMessages(for scope: StatisticsScope, in range: DateRange) -> [MessageRecord] {
-        let covers = coverage(of: scope)
-        return messages[indices(of: range)].filter { $0.kind == .message && covers($0.conversationID) }
+        records(for: scope, in: range).filter { $0.kind == .message }
     }
 
     public func report(for scope: StatisticsScope = .all, in range: DateRange) -> StatisticsReport {
-        let covers = coverage(of: scope)
+        report(for: scope, in: range, checkCancellation: {})
+    }
+
+    package func report(for scope: StatisticsScope = .all, in range: DateRange,
+                        checkCancellation: () throws -> Void) rethrows -> StatisticsReport {
+        try checkCancellation()
         let isOverview = scope == .all
         var days = DayGrid(range: range, calendar: calendar)
         let months = periods(of: days.starts, by: .month)
@@ -152,20 +203,19 @@ public struct StatisticsEngine: Sendable {
         var punchcard = Array(repeating: 0, count: 7 * 24)
         var hours = HourCursor()
         var sessions = SessionTracker()
-        var total = 0, sent = 0, directCount = 0, allDirectCount = 0
+        var total = 0, sent = 0, directCount = 0
         var editedByMe = 0, editedByOthers = 0
         var emojis = EmojiTally()
         var tapbacks = ReactionTally()
         var attachments = AttachmentTally()
         var senders: [String: Int] = [:]
         var people: [String: PersonTally] = [:]
-        var groupTotals: [String: Int] = [:]
+        var groups: [String: ContactTally] = [:]
         var monthlyContacts = Array(repeating: [String: ContactTally](), count: months.starts.count)
 
-        for message in messages[indices(of: range)] {
+        for (index, message) in records(for: scope, in: range).enumerated() {
+            if index.isMultiple(of: 4096) { try checkCancellation() }
             guard let conversation = conversationsByID[message.conversationID] else { continue }
-            if message.kind == .message && !conversation.isGroup { allDirectCount += 1 }
-            guard covers(conversation.id) else { continue }
             switch message.kind {
             case .reaction:
                 if let standing = standingReactions[message.id] { tapbacks.add(standing, by: Self.author(of: message)) }
@@ -185,13 +235,14 @@ public struct StatisticsEngine: Sendable {
             if case .group = scope { senders[Self.author(of: message), default: 0] += 1 }
             guard isOverview else { continue }
             if conversation.isGroup {
-                groupTotals[conversation.id, default: 0] += 1
+                groups[conversation.id, default: ContactTally()].add(message)
             } else if let personID = conversation.personID {
-                people[personID, default: PersonTally()].add(day: day, theirReplyTime: message.isFromMe ? nil : replyTime)
+                people[personID, default: PersonTally()].add(message, day: day, theirReplyTime: message.isFromMe ? nil : replyTime)
                 monthlyContacts[months.ofDay[day]][personID, default: ContactTally()].add(message)
             }
         }
 
+        try checkCancellation()
         let monthly = buckets(daily, in: months)
         let granularity: ActivityGranularity = daily.count <= 90 ? .day : (daily.count <= 730 ? .week : .month)
         let activity = switch granularity {
@@ -199,9 +250,13 @@ public struct StatisticsEngine: Sendable {
         case .week: buckets(daily, in: periods(of: days.starts, by: .weekOfYear))
         case .month: monthly
         }
-        let directShare: Double? = if case .person = scope, allDirectCount > 0 { Double(total) / Double(allDirectCount) } else { nil }
+        var directShare: Double?
+        if case .person = scope {
+            let allDirectCount = range.indices(count: directDates.count) { directDates[$0] }.count
+            if allDirectCount > 0 { directShare = Double(total) / Double(allDirectCount) }
+        }
         let knownPeople = people.filter { peopleByID[$0.key] != nil }
-        let comparison = comparison(covers: covers, range: range)
+        let comparison = comparison(scope: scope, range: range)
         var streak = StreakTracker()
         for (index, day) in daily.enumerated() where day.count > 0 { streak.add(day: index) }
         let dynamics = ConversationDynamics(
@@ -210,17 +265,18 @@ public struct StatisticsEngine: Sendable {
             longestStreak: days.streak(streak), editedByMe: editedByMe, editedByOthers: editedByOthers)
         return StatisticsReport(
             total: total, sent: sent, directCount: directCount, directShare: directShare,
-            comparison: comparison, movers: isOverview ? movers(since: comparison, current: knownPeople) : nil,
+            comparison: comparison, people: rankedPeople(knownPeople.mapValues(\.messages)), groups: rankedGroups(groups),
+            movers: isOverview ? movers(since: comparison, current: knownPeople) : nil,
             dailyActivity: daily, activity: activity, activityGranularity: granularity,
             punchcard: punchcardCells(punchcard),
             participants: participants(scope: scope, senders: senders), dynamics: dynamics,
-            highlights: highlights(daily: daily, monthly: monthly, days: days, people: knownPeople, groupTotals: groupTotals),
+            highlights: highlights(daily: daily, monthly: monthly, days: days, people: knownPeople, groupTotals: groups.mapValues(\.total)),
             topContactsByMonth: isOverview ? monthlyLeaders(months: months.starts, contacts: monthlyContacts) : [],
             emojis: emojis.ranked, emojiAnalyzedMessages: emojis.analyzedMessages,
             reactionSummary: tapbacks.summary(for: scope, directPeople: directPeople),
             attachments: attachments.summary(for: scope, directPeople: directPeople),
             history: { if case .person(let id) = scope { history(for: id) } else { nil } }(),
-            lastMessage: messages.last { $0.kind == .message && covers($0.conversationID) }?.date,
+            lastMessage: records(for: scope).last { $0.kind == .message }?.date,
             drifted: isOverview ? driftedPeople() : []
         )
     }
@@ -232,7 +288,7 @@ public struct StatisticsEngine: Sendable {
         let earlierStart = calendar.date(byAdding: .month, value: -DriftedPerson.earlierMonths, to: recentStart)!
         let earlierDays = calendar.dateComponents([.day], from: earlierStart, to: recentStart).day!
         var tallies: [String: (earlier: Int, recent: Int, last: Date)] = [:]
-        for message in messages[indices(of: DateRange(start: earlierStart, end: importedThrough))] where message.kind == .message {
+        for message in records(in: DateRange(start: earlierStart, end: importedThrough)) where message.kind == .message {
             guard let personID = conversationsByID[message.conversationID]?.personID, peopleByID[personID] != nil else { continue }
             var tally = tallies[personID] ?? (0, 0, message.date)
             if message.date < recentStart { tally.earlier += 1 } else { tally.recent += 1 }
@@ -253,8 +309,7 @@ public struct StatisticsEngine: Sendable {
     /// Every direct message with a person, whatever dates are selected. Nil without any.
     /// Each year starts fresh sessions, so its numbers match a report for that year's dates.
     public func history(for personID: String) -> PersonHistory? {
-        let covers = coverage(of: .person(personID))
-        let direct = messages.filter { $0.kind == .message && covers($0.conversationID) }
+        let direct = records(for: .person(personID)).lazy.filter { $0.kind == .message }
         guard let first = direct.first, let last = direct.last else { return nil }
         var months: [DateBucket] = []
         var monthStart = calendar.dateInterval(of: .month, for: first.date)!.start
@@ -284,16 +339,21 @@ public struct StatisticsEngine: Sendable {
     }
 
     public func people(in range: DateRange) -> [PersonStatistics] {
-        tallies(in: range, by: \.personID).compactMap { id, tally in
-            peopleByID[id].map { PersonStatistics(person: $0, tally: tally) }
-        }.sorted {
-            if $0.total != $1.total { return $0.total > $1.total }
-            return Self.precedes($0.person.sortName, $0.id, $1.person.sortName, $1.id)
-        }
+        rankedPeople(tallies(in: range, by: \.personID))
     }
 
     public func groups(in range: DateRange) -> [GroupStatistics] {
-        tallies(in: range) { $0.isGroup ? $0.id : nil }.compactMap { id, tally in
+        rankedGroups(tallies(in: range) { $0.isGroup ? $0.id : nil })
+    }
+
+    private func rankedPeople(_ tallies: [String: ContactTally]) -> [PersonStatistics] {
+        tallies.compactMap { id, tally in
+            peopleByID[id].map { PersonStatistics(person: $0, tally: tally) }
+        }.sorted(by: PersonStatistics.precedes)
+    }
+
+    private func rankedGroups(_ tallies: [String: ContactTally]) -> [GroupStatistics] {
+        tallies.compactMap { id, tally in
             conversationsByID[id].map { GroupStatistics(conversation: $0, tally: tally) }
         }.sorted {
             if $0.total != $1.total { return $0.total > $1.total }
@@ -314,12 +374,16 @@ public struct StatisticsEngine: Sendable {
     /// Records arrive in date order. A removal cancels the standing reaction with the same sender,
     /// target part, and tapback, and a repeat of a standing reaction adds nothing. A removal with no
     /// target cancels nothing, and a reaction with no target always stands.
-    private static func standingReactions(in messages: [MessageRecord]) -> [String: StandingReaction] {
+    private static func standingReactions(in archive: [MessageRecord], visible: [Int]) -> [String: StandingReaction] {
         struct Key: Hashable { var sender: String; var target: String; var part: Int; var tapback: Tapback }
+        let messages = visible.lazy.map { archive[$0] }
         var open: [Key: String] = [:]
         var standing: [String: Reaction] = [:]
         for message in messages {
-            guard let reaction = message.reaction else { continue }
+            guard var reaction = message.reaction else { continue }
+            if case .emoji(let value?) = reaction.tapback {
+                reaction.tapback = .emoji(EmojiExtractor.reaction(value))
+            }
             guard let target = reaction.targetID else {
                 if !reaction.isRemoval { standing[message.id] = reaction }
                 continue
@@ -332,37 +396,19 @@ public struct StatisticsEngine: Sendable {
                 standing[message.id] = reaction
             }
         }
+        guard !standing.isEmpty else { return [:] }
         let targets = Set(standing.values.compactMap(\.targetID))
         var authors: [String: String] = [:]
         for message in messages where targets.contains(message.id) { authors[message.id] = author(of: message) }
         return standing.mapValues { StandingReaction(tapback: $0.tapback, targetAuthor: $0.targetID.flatMap { authors[$0] }) }
     }
 
-    /// Whether a conversation ID belongs to the scope.
-    private func coverage(of scope: StatisticsScope) -> (String) -> Bool {
-        switch scope {
-        case .all:
-            return { _ in true }
-        case .person(let id):
-            let ids = conversationsByID.values.filter { $0.personID == id }.map(\.id)
-            return { ids.contains($0) }
-        case .group(let id):
-            let isGroup = conversationsByID[id]?.isGroup == true
-            return { isGroup && $0 == id }
-        }
-    }
-
-    /// The positions of the records inside a half-open date range.
-    private func indices(of range: DateRange) -> Range<Int> {
-        func firstIndex(atOrAfter date: Date) -> Int {
-            var low = 0, high = messages.count
-            while low < high {
-                let middle = (low + high) / 2
-                if messages[middle].date < date { low = middle + 1 } else { high = middle }
-            }
-            return low
-        }
-        return firstIndex(atOrAfter: range.start)..<firstIndex(atOrAfter: range.end)
+    /// Scope offsets and the archive share the same order, so both can use a binary date lookup.
+    private func records(for scope: StatisticsScope = .all, in range: DateRange? = nil) -> some RandomAccessCollection<MessageRecord> {
+        let offsets = positions[scope, default: []]
+        let messages = messages
+        let window = range?.indices(count: offsets.count) { messages[offsets[$0]].date } ?? offsets.indices
+        return offsets[window].lazy.map { messages[$0] }
     }
 
     /// For each day, the index of the week or month that contains it, plus each period's start.
@@ -391,13 +437,13 @@ public struct StatisticsEngine: Sendable {
         return result
     }
 
-    private func comparison(covers: (String) -> Bool, range: DateRange) -> PeriodComparison {
+    private func comparison(scope: StatisticsScope, range: DateRange) -> PeriodComparison {
         guard let previous = range.previousRange else { return .noPreviousPeriod }
         guard range.end <= importedThrough else { return .extendsPastImport }
         guard let earliest = firstDatasetMessage, calendar.startOfDay(for: earliest) <= previous.start else {
             return .notEnoughHistory
         }
-        let count = messages[indices(of: previous)].count { $0.kind == .message && covers($0.conversationID) }
+        let count = records(for: scope, in: previous).count { $0.kind == .message }
         return .available(previousTotal: count, previousRange: previous)
     }
 
@@ -406,7 +452,7 @@ public struct StatisticsEngine: Sendable {
     private func movers(since comparison: PeriodComparison, current: [String: PersonTally]) -> Movers? {
         guard case .available(_, let previousRange) = comparison else { return nil }
         var previous: [String: Int] = [:]
-        for message in messages[indices(of: previousRange)] where message.kind == .message {
+        for message in records(in: previousRange) where message.kind == .message {
             guard let personID = conversationsByID[message.conversationID]?.personID else { continue }
             previous[personID, default: 0] += 1
         }
@@ -439,9 +485,7 @@ public struct StatisticsEngine: Sendable {
         zip(months, contacts).map { month, tallies in
             let known = tallies.compactMap { id, tally in peopleByID[id].map { PersonStatistics(person: $0, tally: tally) } }
             let maximum = known.lazy.map(\.total).max()
-            let leaders = known.filter { $0.total == maximum }.sorted {
-                Self.precedes($0.person.sortName, $0.id, $1.person.sortName, $1.id)
-            }
+            let leaders = known.filter { $0.total == maximum }.sorted(by: PersonStatistics.precedes)
             return MonthlyTopContact(date: month, leaders: leaders)
         }
     }
@@ -492,7 +536,7 @@ public struct StatisticsEngine: Sendable {
     }
 
     /// Orders by name, then ID, so equal names sort the same way every time.
-    private static func precedes(_ name: String, _ id: String, _ otherName: String, _ otherID: String) -> Bool {
+    fileprivate static func precedes(_ name: String, _ id: String, _ otherName: String, _ otherID: String) -> Bool {
         let order = name.localizedStandardCompare(otherName)
         return order == .orderedSame ? id < otherID : order == .orderedAscending
     }
@@ -500,7 +544,7 @@ public struct StatisticsEngine: Sendable {
     /// Sent and received counts per key, for messages whose conversation has a key.
     private func tallies(in range: DateRange, by key: (Conversation) -> String?) -> [String: ContactTally] {
         var result: [String: ContactTally] = [:]
-        for message in messages[indices(of: range)] where message.kind == .message {
+        for message in records(in: range) where message.kind == .message {
             guard let conversation = conversationsByID[message.conversationID], let key = key(conversation) else { continue }
             result[key, default: ContactTally()].add(message)
         }
@@ -510,6 +554,13 @@ public struct StatisticsEngine: Sendable {
 
 private extension Person {
     var sortName: String { displayName ?? addresses.first ?? "" }
+}
+
+extension PersonStatistics {
+    package static func precedes(_ lhs: Self, _ rhs: Self) -> Bool {
+        if lhs.total != rhs.total { return lhs.total > rhs.total }
+        return StatisticsEngine.precedes(lhs.person.sortName, lhs.id, rhs.person.sortName, rhs.id)
+    }
 }
 
 extension Conversation {
@@ -547,12 +598,13 @@ private struct DayGrid {
 
 /// Direct-message total, daily streak, and reply times for one person in the overview.
 private struct PersonTally {
-    var total = 0
+    var messages = ContactTally()
+    var total: Int { messages.total }
     var streak = StreakTracker()
     var replyTimes: [TimeInterval] = []
 
-    mutating func add(day: Int, theirReplyTime: TimeInterval?) {
-        total += 1
+    mutating func add(_ message: MessageRecord, day: Int, theirReplyTime: TimeInterval?) {
+        messages.add(message)
         streak.add(day: day)
         if let theirReplyTime { replyTimes.append(theirReplyTime) }
     }
@@ -578,6 +630,7 @@ private struct HourCursor {
 private struct ContactTally {
     var sent = 0
     var received = 0
+    var total: Int { sent + received }
     var latestMessage: Date?
 
     /// Messages arrive in date order, so the last one added is the latest.

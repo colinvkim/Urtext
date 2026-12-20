@@ -32,6 +32,79 @@ struct StatisticsTests {
     }
     private func range(_ start: Date, _ end: Date) -> DateRange { DateRange(start: start, end: end) }
 
+    @Test("A cancelled scan stops without returning partial counts or changing the next report")
+    func cancelReport() {
+        let start = date(2025, 1, 1)
+        let records = (0..<10_000).map { message(String($0), start.addingTimeInterval(Double($0))) }
+        let engine = StatisticsEngine(dataset: dataset(records), calendar: calendar)
+        let selected = range(start, date(2025, 1, 2))
+        var checks = 0
+        #expect(throws: CancellationError.self) {
+            try engine.report(in: selected) {
+                checks += 1
+                if checks == 3 { throw CancellationError() }
+            }
+        }
+        #expect(engine.report(in: selected).total == records.count)
+    }
+
+    @Test("An imported dataset is revalidated after mutation or decoding")
+    func revalidatesImportedRecords() throws {
+        let fixture = try DatabaseFixture()
+        try fixture.createSchema()
+        try fixture.execute("""
+            INSERT INTO chat (ROWID, style, chat_identifier) VALUES (1, 45, 'a@example.com'), (2, 43, 'group');
+            INSERT INTO message (ROWID, guid, date) VALUES (1, 'later', 700000001), (2, 'first', 700000000);
+            INSERT INTO chat_message_join VALUES (1, 1), (2, 2);
+            """)
+        let imported = try MessagesImporter().load(from: fixture.url)
+        let selected = range(Date(timeIntervalSinceReferenceDate: 700000000), Date(timeIntervalSinceReferenceDate: 700000002))
+        func ids(_ data: MessageDataset) -> [String] {
+            StatisticsEngine(dataset: data).searchableMessages(for: .all, in: selected).map(\.id)
+        }
+        #expect(ids(imported) == ["first", "later"])
+        var edited = imported
+        edited.messages.reverse()
+        edited.messages.append(imported.messages[0])
+        #expect(ids(edited) == ["first", "later"])
+        var missing = imported
+        missing.conversations.removeAll(where: \.isGroup)
+        #expect(ids(missing) == ["later"])
+        let decoded = try JSONDecoder().decode(MessageDataset.self, from: JSONEncoder().encode(imported))
+        #expect(!decoded.hasCanonicalMessages)
+        #expect(ids(decoded) == ids(imported))
+    }
+
+    @Test("Overview rankings and scoped dates agree at tied boundaries across services and exclusions")
+    func rankingsAndScopedDates() {
+        let start = date(2025, 3, 9, 0)
+        let end = date(2025, 3, 10, 0)
+        let first = message("first", start)
+        let last = message("last", end.addingTimeInterval(-1), chat: "a2", me: true)
+        let data = dataset([last, message("before", start.addingTimeInterval(-1)),
+                            message("group", start, chat: "g"), message("bob", start, chat: "b", sender: "bob"),
+                            message("after", end), first, first, message("event", start, kind: .system)])
+        let selected = range(start, end)
+        for hidden: Set<String> in [[], ["bob"], ["alice"]] {
+            let engine = StatisticsEngine(dataset: data, excludedPersonIDs: hidden, calendar: calendar)
+            let report = engine.report(in: selected)
+            let people = engine.people(in: selected)
+            #expect(report.people.map(\.id) == people.map(\.id))
+            #expect(report.people.map(\.sent) == people.map(\.sent))
+            #expect(report.people.map(\.received) == people.map(\.received))
+            #expect(report.people.map(\.latestMessage) == people.map(\.latestMessage))
+            #expect(report.groups.map(\.id) == engine.groups(in: selected).map(\.id))
+            #expect(report.groups.first?.received == 1)
+            #expect(report.groups.first?.latestMessage == start)
+            let direct = engine.report(for: .person("alice"), in: selected)
+            let expected = hidden.contains("alice") ? [] : [first, last]
+            #expect(engine.searchableMessages(for: .person("alice"), in: selected) == expected)
+            #expect(direct.total == expected.count)
+            #expect(direct.directShare == Double(expected.count) / Double(report.directCount))
+            #expect(direct.people.isEmpty && direct.groups.isEmpty)
+        }
+    }
+
     @Test("Canonical messages count once and events remain separate")
     func testCountsCanonicalMessagesOnceAndSeparatesEvents() {
         let sent = message("sent", date(2025, 3, 8), me: true)

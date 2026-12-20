@@ -14,9 +14,15 @@ enum EmojiExtractor {
         return counts
     }
 
-    /// The emoji in its standard form, or nil for any other character. Some devices add an invisible U+FE0F to an
-    /// emoji and others leave it out, which would otherwise split one emoji's count in two.
-    private static func emoji(_ character: Character) -> String? {
+    /// A reaction is explicitly an emoji even if the glyph defaults to text (e.g. a bare heart).
+    static func reaction(_ value: String) -> String {
+        let glyph = value.replacingOccurrences(of: "\u{FE0E}", with: "")
+        guard let character = glyph.first, glyph.count == 1 else { return value }
+        return emoji(character, asReaction: true) ?? value
+    }
+
+    /// Some devices add an invisible U+FE0F and others leave it out.
+    private static func emoji(_ character: Character, asReaction: Bool = false) -> String? {
         guard character.unicodeScalars.first?.properties.isEmoji == true else { return nil }
         let scalars = Array(character.unicodeScalars)
         guard let first = scalars.first, !scalars.contains(where: { $0.value == 0xFE0E }) else { return nil }
@@ -35,7 +41,7 @@ enum EmojiExtractor {
         }
 
         let components = scalars.split(separator: "\u{200D}", omittingEmptySubsequences: false)
-        var hasEmojiPresentation = false
+        var hasEmojiPresentation = asReaction
         var standard = String.UnicodeScalarView()
         for component in components {
             guard let base = component.first, base.properties.isEmoji,
