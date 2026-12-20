@@ -148,6 +148,15 @@ private struct Sidebar: View {
 
     var body: some View {
         let results = store.searchResults
+        VStack(spacing: 0) {
+            list(results: results)
+            if store.isImporting || results == nil {
+                footer
+            }
+        }
+    }
+
+    private func list(results: SearchResults?) -> some View {
         // Only sections are selectable. NavigationSplitView resets the detail stack whenever the sidebar
         // selection changes, so a person or group row that became selected would close the page it opened.
         List(selection: Binding<AppSection?> { store.navigation.section } set: { if let section = $0 { store.navigation.section = section } }) {
@@ -186,7 +195,6 @@ private struct Sidebar: View {
                 }
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { footer }
     }
 
     private func row(_ person: Person, notes: [String] = []) -> some View {
@@ -220,10 +228,9 @@ private struct Sidebar: View {
     private var footer: some View {
         VStack(alignment: .leading, spacing: 2) {
             if store.isImporting {
-                HStack(spacing: 8) {
+                HStack(spacing: 6) {
                     ProgressView().controlSize(.small)
-                    Text("Reading messages…")
-                    Spacer(minLength: 0)
+                    Text("Reading messages…").frame(maxWidth: .infinity, alignment: .leading)
                     Button("Stop", systemImage: "xmark.circle.fill", action: store.cancelLoading)
                         .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
                 }
