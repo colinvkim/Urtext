@@ -113,8 +113,7 @@
           "package": ".",
           "product-name": "RecountApp",
           "build-phase": { "build-phase": "frameworks" },
-        },
-        {
+        }, {
           "package": ".",
           "product-name": "RecountCore",
           "build-phase": { "build-phase": "frameworks" },
@@ -186,10 +185,11 @@
     "MACOSX_DEPLOYMENT_TARGET": "26.0",
     "ONLY_ACTIVE_ARCH[config=Debug]": "YES",
     "SDKROOT": "macosx",
+    "STRING_CATALOG_GENERATE_SYMBOLS": "YES",
     "SWIFT_ACTIVE_COMPILATION_CONDITIONS[config=Debug]": "DEBUG $(inherited)",
     "SWIFT_COMPILATION_MODE[config=Release]": "wholemodule",
     "SWIFT_OPTIMIZATION_LEVEL[config=Debug]": "-Onone",
   },
-  "last-upgrade": "27.2",
+  "last-upgrade": "27.3",
   "last-swift-update": "27.2",
 }
