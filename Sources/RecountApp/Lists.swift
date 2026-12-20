@@ -61,9 +61,23 @@ private struct ConversationTable<Row: ConversationRow>: View {
     @Environment(\.undoManager) private var undoManager
 
     var body: some View {
+        Group {
+            if !rows.isEmpty {
+                table
+            } else if store.isCalculating {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ContentUnavailableView(emptyTitle, systemImage: emptySymbol,
+                                       description: store.preset == .allTime ? nil : Text("Try a different date range."))
+            }
+        }
+        .navigationSubtitle(store.periodDescription ?? "")
+    }
+
+    private var table: some View {
         let rows = rows.sorted(using: sortOrder + [KeyPathComparator(\Row.name), KeyPathComparator(\Row.id)])
         let most = rows.map(\.total).max() ?? 0
-        Table(rows, selection: $selection, sortOrder: $sortOrder) {
+        return Table(rows, selection: $selection, sortOrder: $sortOrder) {
             TableColumn("Name", value: \.name) { row in
                 HStack(spacing: 10) {
                     Avatar(name: row.name, size: 28, isGroup: row.isGroup, photo: store.contactPhoto(for: row.id))
@@ -100,13 +114,6 @@ private struct ConversationTable<Row: ConversationRow>: View {
             store.open(row.scope)
             return .handled
         }
-        .overlay {
-            if rows.isEmpty {
-                if store.isCalculating { ProgressView() }
-                else { ContentUnavailableView(emptyTitle, systemImage: emptySymbol, description: Text("Try a different date range.")) }
-            }
-        }
-        .navigationSubtitle(store.periodDescription ?? "")
     }
 
     private func row(_ id: String?) -> Row? { rows.first { $0.id == id } }

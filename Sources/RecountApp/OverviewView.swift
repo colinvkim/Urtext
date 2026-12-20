@@ -7,38 +7,43 @@ struct OverviewPage: View {
     var body: some View {
         ReportScroll(anchor: store.isCalculating ? nil : "overview") {
             if let report = store.overviewReport {
-                PageSection(title: "Summary") {
-                    Summary(report: report, calendar: store.calendar, stats: [
-                        StatView(title: "Active days", value: report.activeDays.formatted(),
-                                 detail: "of \(report.periodDays.formatted()) days"),
-                        StatView(title: "Per active day", value: report.perActiveDay, detail: "messages on average"),
-                        StatView(title: "Conversations you started", value: report.dynamics.startShare,
-                                 detail: report.dynamics.sessions > 0
-                                    ? "\(report.dynamics.startedByMe.formatted()) of \(report.dynamics.sessions.formatted())" : nil)
-                    ])
-                    ActivityChart(report: report, calendar: store.calendar)
-                    Highlights(store: store, report: report)
-                }
-                PageSection(title: "People") {
-                    Columns {
-                        TopPeople(store: store)
-                    } trailing: {
-                        if let movers = report.movers, !movers.rising.isEmpty || !movers.falling.isEmpty {
-                            MoversSection(store: store, movers: movers, comparison: report.comparison)
+                if report.total == 0 {
+                    noMessages
+                    if !report.reactionSummary.isEmpty { reactions(report) }
+                } else {
+                    PageSection(title: "Summary") {
+                        Summary(report: report, calendar: store.calendar, stats: [
+                            StatView(title: "Active days", value: report.activeDays.formatted(),
+                                     detail: "of \(report.periodDays.formatted()) days"),
+                            StatView(title: "Per active day", value: report.perActiveDay, detail: "messages on average"),
+                            StatView(title: "Conversations you started", value: report.dynamics.startShare,
+                                     detail: report.dynamics.sessions > 0
+                                        ? "\(report.dynamics.startedByMe.formatted()) of \(report.dynamics.sessions.formatted())" : nil)
+                        ])
+                        ActivityChart(report: report, calendar: store.calendar)
+                        Highlights(store: store, report: report)
+                    }
+                    PageSection(title: "People") {
+                        Columns {
+                            TopPeople(store: store)
+                        } trailing: {
+                            if let movers = report.movers, !movers.rising.isEmpty || !movers.falling.isEmpty {
+                                MoversSection(store: store, movers: movers, comparison: report.comparison)
+                            }
                         }
+                        MonthlyLeaders(store: store, months: report.topContactsByMonth)
                     }
-                    MonthlyLeaders(store: store, months: report.topContactsByMonth)
-                }
-                .id("people")
-                PageSection(title: "Habits") {
-                    ReportSection(title: "When you’re messaging") {
-                        Punchcard(cells: report.punchcard, calendar: store.calendar)
+                    .id("people")
+                    PageSection(title: "Habits") {
+                        ReportSection(title: "When you’re messaging") {
+                            Punchcard(cells: report.punchcard, calendar: store.calendar)
+                        }
+                        .id("punchcard")
+                        reactions(report)
+                        EmojiSection(store: store, report: report)
                     }
-                    .id("punchcard")
-                    ReactionsCard(store: store, summary: report.reactionSummary).id("reactions")
-                    EmojiSection(store: store, report: report)
+                    .id("habits")
                 }
-                .id("habits")
                 if !report.drifted.isEmpty {
                     AllTimeSection { DriftedSection(store: store, people: report.drifted).id("drifted") }
                 }
@@ -46,8 +51,31 @@ struct OverviewPage: View {
                 ProgressView().frame(maxWidth: .infinity, minHeight: 300)
             }
         }
+        .defaultScrollAnchor(showsOnlyNoMessages ? .center : .top, for: .alignment)
         .navigationTitle("Overview")
         .navigationSubtitle(store.periodDescription ?? "")
+    }
+
+    private var showsOnlyNoMessages: Bool {
+        guard let report = store.overviewReport else { return false }
+        return report.total == 0 && report.reactionSummary.isEmpty && report.drifted.isEmpty
+    }
+
+    /// Stands in for the page's numbers when the period has none.
+    private var noMessages: some View {
+        ContentUnavailableView {
+            Label(store.preset == .allTime ? "No messages" : "No messages in this period",
+                  systemImage: "bubble.left.and.bubble.right")
+        } actions: {
+            if store.preset != .allTime {
+                Button("Show All Time") { store.choose(.allTime) }
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func reactions(_ report: StatisticsReport) -> some View {
+        ReactionsCard(store: store, summary: report.reactionSummary).id("reactions")
     }
 }
 
