@@ -313,7 +313,7 @@ final class AppStore {
     }
 
     func countWord(_ word: String, for scope: StatisticsScope) async throws -> WordSearchResult {
-        guard let url = databaseURL, !importState.isLoading, let engine, let range else { throw CancellationError() }
+        guard let url = databaseURL, let engine, let range else { throw CancellationError() }
         let revision = revision
         let messages = engine.searchableMessages(for: scope, in: range)
         let result = try await Self.countWord(word, in: messages, from: url)

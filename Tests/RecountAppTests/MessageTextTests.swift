@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 import CSQLite
 import RecountCore
@@ -53,6 +54,28 @@ struct MessageTextTests {
 
         store.forgetData()
         await #expect(throws: CancellationError.self) { try await store.countWord("hello", for: scope) }
+    }
+
+    @Test("Words can be counted while a refresh runs")
+    func countDuringRefresh() async throws {
+        let url = try makeDatabase()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let imports = Mutex(0)
+        let store = AppStore(defaults: TestDefaults(), contactAccess: { .denied }, messageLoader: { url in
+            // Every import after the first runs until it is stopped.
+            if imports.withLock({ $0 += 1; return $0 }) > 1 { try await Task.sleep(for: .seconds(60)) }
+            return try await AppStore.importDatabase(url)
+        })
+        store.preset = .allTime
+        await store.load(url)
+        try await waitForStatistics(store)
+        let person = try #require(store.dataset?.people.first)
+        let refresh = Task { await store.load(url) }
+        try await waitUntil { imports.withLock { $0 } == 2 }
+        #expect(store.importState.isLoading)
+        #expect(try await store.countWord("hello", for: .person(person.id)).totalOccurrences == 3)
+        store.cancelLoading()
+        #expect(await refresh.value == false)
     }
 
     @Test("A count that can't read the database says why")
