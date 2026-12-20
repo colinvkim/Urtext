@@ -11,7 +11,7 @@ public enum DatePreset: CaseIterable, Identifiable, Sendable {
     public var id: Self { self }
 
     /// Custom end dates include the selected calendar day. All stored ranges are half-open.
-    public func resolve(now: Date = .now, availableDates: [Date] = [], customStart: Date? = nil,
+    public func resolve(now: Date = .now, availableDates: @autoclosure () -> [Date] = [], customStart: Date? = nil,
                         customEnd: Date? = nil, calendar: Calendar = .current) -> DateRange {
         let today = calendar.startOfDay(for: now)
         let tomorrow = calendar.startOfNextDay(after: now)
@@ -35,8 +35,8 @@ public enum DatePreset: CaseIterable, Identifiable, Sendable {
             return DateRange(start: start, end: tomorrow,
                              previousInterval: DateInterval(start: previous, end: start))
         case .allTime:
-            let start = calendar.startOfDay(for: availableDates.min() ?? now)
-            return DateRange(start: start, end: calendar.startOfNextDay(after: availableDates.max() ?? now))
+            let dates = availableDates()
+            return DateRange(start: calendar.startOfDay(for: dates.min() ?? now), end: calendar.startOfNextDay(after: dates.max() ?? now))
         case .custom:
             // Days that haven't happened can't be compared with a period that has.
             let first = min(calendar.startOfDay(for: customStart ?? yearStart), today)
@@ -72,6 +72,16 @@ public struct DateRange: Sendable, Hashable {
     }
 }
 
+extension MessageDataset {
+    /// The conversations that count while these people and groups are hidden. A hidden person's groups still do.
+    public func includedConversationIDs(excludedPersonIDs: Set<String>, excludedConversationIDs: Set<String>) -> Set<String> {
+        Set(conversations.lazy.filter { conversation in
+            !excludedConversationIDs.contains(conversation.id) &&
+            (conversation.isGroup || excludedPersonIDs.isDisjoint(with: conversation.participantIDs))
+        }.map(\.id))
+    }
+}
+
 /// A pure, local statistics engine. Only canonical message records contribute to message totals.
 public struct StatisticsEngine: Sendable {
     /// Included, deduplicated records in date order, then ID order.
@@ -97,10 +107,7 @@ public struct StatisticsEngine: Sendable {
         self.peopleByID = Dictionary(dataset.people.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let conversations = Dictionary(dataset.conversations.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         self.conversationsByID = conversations
-        let included = Set(conversations.values.lazy.filter { conversation in
-            !excludedConversationIDs.contains(conversation.id) &&
-            (conversation.isGroup || excludedPersonIDs.isDisjoint(with: conversation.participantIDs))
-        }.map(\.id))
+        let included = dataset.includedConversationIDs(excludedPersonIDs: excludedPersonIDs, excludedConversationIDs: excludedConversationIDs)
         // A message can appear through multiple chat joins. Count its stable identifier once.
         var seen = Set<String>(minimumCapacity: dataset.messages.count)
         var first: Date?

@@ -266,7 +266,8 @@ final class AppStore {
         guard let dataset else { return }
         revision += 1
         cancelCalculations()
-        let range = preset.resolve(now: .now, availableDates: dataset.messages.map(\.date),
+        let included = dataset.includedConversationIDs(excludedPersonIDs: hiddenPersonIDs, excludedConversationIDs: choices.hiddenGroups)
+        let range = preset.resolve(now: .now, availableDates: dataset.messages.filter { included.contains($0.conversationID) }.map(\.date),
                                    customStart: customStart, customEnd: customEnd, calendar: calendar)
         self.range = range
         let input = StatisticsCalculationInput(dataset: dataset, calendar: calendar, range: range,

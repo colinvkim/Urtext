@@ -103,4 +103,20 @@ struct AppStoreTests {
         #expect(!store.isCalculating)
         #expect(store.navigation.emojiSource == .all)
     }
+
+    @Test("All Time starts with the first message that counts, not a hidden person's")
+    func allTimeSkipsHiddenPeople() async throws {
+        let (store, _) = makeStore()
+        var data = fixture
+        data.messages[0].date = Calendar.current.date(byAdding: .year, value: -9, to: .now)!
+        store.install(data, from: database)
+        store.choose(.allTime)
+        try await waitForStatistics(store)
+        #expect(store.range?.start == store.calendar.startOfDay(for: data.messages[0].date))
+
+        store.setHidden(true, .person("a"))
+        try await waitForStatistics(store)
+        #expect(store.range?.start == store.calendar.startOfDay(for: data.messages[1].date))
+        #expect(store.overviewReport?.periodDays == 1)
+    }
 }
