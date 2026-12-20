@@ -4,6 +4,57 @@ import RecountCore
 
 @Suite("Conversation word counts")
 struct WordSearchTests {
+    @Test("An edit after import invalidates both plain and archived text until refresh")
+    func editsAfterImport() throws {
+        let fixture = try DatabaseFixture()
+        try fixture.createSchema()
+        let body = archivedBody("updated").map { String(format: "%02X", $0) }.joined()
+        try fixture.execute("""
+            INSERT INTO chat (ROWID, style, chat_identifier) VALUES (1, 45, 'friend@example.com');
+            INSERT INTO message (ROWID, guid, date, date_edited, text) VALUES
+              (1, 'first-edit', 700000000, 0, 'original'), (2, 'another-edit', 700000001, 700000002, 'original'),
+              (3, 'unchanged', 700000003, 700000004, 'updated');
+            INSERT INTO chat_message_join SELECT 1, ROWID FROM message;
+            """)
+        let original = try MessagesImporter().load(from: fixture.url)
+        try fixture.execute("""
+            UPDATE message SET text = 'updated', date_edited = 700000005 WHERE ROWID = 1;
+            UPDATE message SET text = NULL, attributedBody = X'\(body)', date_edited = 700000006 WHERE ROWID = 2;
+            """)
+        let stale = try MessageWordSearch.count("updated", in: original.messages, from: fixture.url)
+        #expect(stale.totalOccurrences == 1)
+        #expect(stale.unavailableMessages == 2)
+        let refreshed = try MessagesImporter().load(from: fixture.url)
+        let current = try MessageWordSearch.count("updated", in: refreshed.messages, from: fixture.url)
+        #expect(current.totalOccurrences == 3)
+        #expect(current.unavailableMessages == 0)
+    }
+
+    @Test("Only unique messages count toward search coverage on an older schema")
+    func searchCoverageWithoutEditMetadata() throws {
+        let fixture = try DatabaseFixture()
+        try fixture.execute("""
+            CREATE TABLE message (date INTEGER, is_from_me INTEGER, text TEXT);
+            CREATE TABLE chat (style INTEGER, chat_identifier TEXT);
+            CREATE TABLE chat_message_join (chat_id INTEGER, message_id INTEGER);
+            INSERT INTO chat VALUES (45, 'a@example.com');
+            INSERT INTO message VALUES (700000000, 1, 'hello');
+            INSERT INTO chat_message_join VALUES (1, 1);
+            """)
+        let data = try MessagesImporter().load(from: fixture.url)
+        let first = try #require(data.messages.first)
+        var missing = first
+        missing.id = "missing"
+        missing.sourceRowID = nil
+        var event = first
+        event.id = "event"
+        event.kind = .system
+        let result = try MessageWordSearch.count("hello", in: [event, first, first, missing], from: fixture.url)
+        #expect(result.totalMessages == 2)
+        #expect(result.unavailableMessages == 1)
+        #expect(result.sentOccurrences == 1)
+    }
+
     @Test("Counts occurrences and matching messages using imported scope, dates, and exclusions")
     func conversationCounts() throws {
         let fixture = try DatabaseFixture()

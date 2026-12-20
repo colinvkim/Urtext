@@ -5,6 +5,30 @@ import CSQLite
 
 @Suite("Messages metadata import")
 struct ImporterTests {
+    @Test("Group preference spans all copies of a GUID and is reported once", arguments: [true, false])
+    func duplicateGUIDInDifferentChats(groupFirst: Bool) throws {
+        let fixture = try DatabaseFixture()
+        try fixture.createSchema()
+        try fixture.execute("""
+            INSERT INTO chat (ROWID, style, chat_identifier) VALUES (1, 45, 'a@example.com'), (2, 43, 'group');
+            INSERT INTO handle (ROWID, id) VALUES (3, 'b@example.com');
+            INSERT INTO message (ROWID, guid, date, handle_id, date_edited, message_summary_info) VALUES
+              (1, 'same', 700000000, \(groupFirst ? 3 : 0), 0, NULL),
+              (2, 'SAME', 700000001, \(groupFirst ? 0 : 3), 700000002, \(try summary(edited: ["0"]))),
+              (3, 'same', 700000003, 0, 0, NULL);
+            INSERT INTO chat_message_join VALUES (\(groupFirst ? 2 : 1), 1), (\(groupFirst ? 1 : 2), 2), (1, 3), (2, 3);
+            """)
+        let data = try MessagesImporter().load(from: fixture.url)
+        #expect(data.messages.count == 1)
+        #expect(data.messages.first?.conversationID == "group:group")
+        #expect(data.messages.first?.senderID == "address:b@example.com")
+        #expect(data.messages.first?.sourceRowID == 1)
+        #expect(data.messages.first?.isEdited == true)
+        #expect(data.notes.contains(.multipleConversations(1)))
+        #expect(data.notes.contains(.duplicateMessages(2)))
+        #expect(StatisticsEngine(dataset: data).allPeople.isEmpty)
+    }
+
     @Test("Counts real messages once, including attachment-only and multipart messages")
     func messageDeduplication() throws {
         let fixture = try DatabaseFixture()
@@ -110,6 +134,24 @@ struct ImporterTests {
         #expect(groups.map(\.id).sorted() == ["group:chat-imessage", "group:chat-other"])
         #expect(groups.first { $0.id == "group:chat-imessage" }?.title == "Climbing")
         #expect(dataset.messages.filter { $0.conversationID == "group:chat-imessage" }.count == 2)
+    }
+
+    @Test("Only group rows anchor links, even when older direct or missing rows share the identifier")
+    func linkedGroupsIgnoreNonGroups() throws {
+        let fixture = try DatabaseFixture()
+        try fixture.createSchema()
+        try fixture.execute("""
+            CREATE TABLE chat_lookup (identifier TEXT, chat INTEGER);
+            INSERT INTO chat (ROWID, style, chat_identifier) VALUES
+              (1, 45, 'a@example.com'), (2, 43, 'g1'), (3, 43, 'g2'), (4, 43, 'g2'), (5, 43, 'g3'), (6, 43, 'other');
+            INSERT INTO chat_lookup VALUES ('shared', 0), ('shared', 1), ('shared', 2), ('shared', 3),
+              ('another', 4), ('another', 5), ('unrelated', 1), ('unrelated', 6);
+            INSERT INTO message (ROWID, guid, date, is_from_me) SELECT ROWID, 'm' || ROWID, 700000000 + ROWID, 1 FROM chat;
+            INSERT INTO chat_message_join SELECT ROWID, ROWID FROM chat;
+            """)
+        let data = try MessagesImporter().load(from: fixture.url)
+        #expect(data.conversations.map(\.id) == ["direct:address:a@example.com", "group:g1", "group:other"])
+        #expect(data.messages.count { $0.conversationID == "group:g1" } == 4)
     }
 
     @Test("Database authorizer permits message text and blocks other content and writes")

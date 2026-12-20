@@ -101,6 +101,13 @@ extension Set<String> {
     func column(_ name: String, prefix: String = "") -> String {
         contains(name.lowercased()) ? "\(prefix)\"\(name)\"" : "NULL"
     }
+
+    /// Leave the (often much larger) archive in SQLite when the plain text is usable.
+    func messageTextColumns(prefix: String = "") -> String {
+        let plain = column("text", prefix: prefix)
+        guard contains("attributedbody") else { return "\(plain), NULL" }
+        return "\(plain), CASE WHEN COALESCE(\(plain), '') = '' THEN \(column("attributedBody", prefix: prefix)) END"
+    }
 }
 
 extension Date {

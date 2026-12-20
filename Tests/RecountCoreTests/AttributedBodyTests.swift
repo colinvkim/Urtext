@@ -41,4 +41,13 @@ struct AttributedBodyTests {
         #expect(AttributedBody.text(plain: "", body: nil) == "")
         #expect(AttributedBody.text(plain: nil, body: Data([1, 2])) == nil)
     }
+
+    @Test("Plain text avoids copying the attributed body")
+    func lazyBody() {
+        func readBody() -> Data? {
+            Issue.record("Unexpected archive read")
+            return nil
+        }
+        #expect(AttributedBody.text(plain: "plain", body: readBody()) == "plain")
+    }
 }

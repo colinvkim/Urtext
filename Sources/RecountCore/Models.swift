@@ -16,24 +16,29 @@ public struct MessageRecord: Codable, Identifiable, Sendable, Hashable {
     public var date: Date
     public var conversationID: String
     public var senderID: String?
-    public var isFromMe: Bool
-    public var kind: MessageKind
     /// The original SQLite row, used for explicit, on-demand text searches.
     public var sourceRowID: Int64?
+    /// Preserve the exact database timestamp. An edit or Undo Send can leave the GUID and send date unchanged.
+    public var sourceEditDate: Int64?
+    // Group the flags in the padding after the optional timestamp.
+    public var isFromMe: Bool
+    public var kind: MessageKind
+    /// Whether the sender edited the message after sending it, however many times.
+    public var isEdited: Bool
     /// Nil means text was unavailable; an empty dictionary means no emoji were found.
     public var emojiCounts: [String: Int]?
     /// How many of each kind of attachment the message has. A voice message counts as one.
     public var attachments: [AttachmentKind: Int]
-    /// Whether the sender edited the message after sending it, however many times.
-    public var isEdited: Bool
     /// What a reaction record adds or removes. Nil for every other kind.
     public var reaction: Reaction?
     public init(id: String, date: Date, conversationID: String, senderID: String?, isFromMe: Bool, kind: MessageKind = .message,
-                emojiCounts: [String: Int]? = nil, sourceRowID: Int64? = nil, attachments: [AttachmentKind: Int] = [:], isEdited: Bool = false, reaction: Reaction? = nil) {
+                emojiCounts: [String: Int]? = nil, sourceRowID: Int64? = nil, sourceEditDate: Int64? = nil,
+                attachments: [AttachmentKind: Int] = [:], isEdited: Bool = false, reaction: Reaction? = nil) {
         self.id = id; self.date = date; self.conversationID = conversationID
         self.senderID = senderID; self.isFromMe = isFromMe; self.kind = kind
         self.emojiCounts = emojiCounts
         self.sourceRowID = sourceRowID
+        self.sourceEditDate = sourceEditDate
         self.attachments = attachments
         self.isEdited = isEdited
         self.reaction = reaction
@@ -49,7 +54,10 @@ public struct Reaction: Codable, Sendable, Hashable {
     /// Which part of that message, such as the second of several photos. The first is 0.
     public var targetPart: Int
     public init(tapback: Tapback, isRemoval: Bool = false, targetID: String?, targetPart: Int = 0) {
-        self.tapback = tapback; self.isRemoval = isRemoval; self.targetID = targetID; self.targetPart = targetPart
+        self.tapback = tapback
+        self.isRemoval = isRemoval
+        self.targetID = targetID
+        self.targetPart = targetPart
     }
 }
 
@@ -86,7 +94,12 @@ public struct Conversation: Codable, Identifiable, Sendable, Hashable {
 }
 
 public struct MessageDataset: Codable, Sendable {
-    public var messages: [MessageRecord]
+    public var messages: [MessageRecord] {
+        didSet { hasCanonicalMessages = false }
+    }
+    // Only the importer guarantees unique IDs in date order. Revalidate after mutation or decoding.
+    var hasCanonicalMessages = false
+    private enum CodingKeys: CodingKey { case messages, people, conversations, importedAt, notes }
     public var people: [Person]
     public var conversations: [Conversation]
     public var importedAt: Date
@@ -96,6 +109,12 @@ public struct MessageDataset: Codable, Sendable {
         self.importedAt = importedAt; self.notes = notes
     }
     public static let empty = MessageDataset(messages: [], people: [], conversations: [])
+}
+
+extension MessageRecord {
+    static func precedes(_ lhs: Self, _ rhs: Self) -> Bool {
+        lhs.date == rhs.date ? lhs.id < rhs.id : lhs.date < rhs.date
+    }
 }
 
 /// Something the importer skipped, merged, or could not classify. Counts are records unless named otherwise.

@@ -8,9 +8,9 @@ import Foundation
 /// objects, so it can't run code from the blob, and it ignores attributes and attachments.
 enum AttributedBody {
     /// The message's text: the `text` column when it has any, otherwise the decoded body.
-    static func text(plain: String?, body: Data?) -> String? {
+    static func text(plain: String?, body: @autoclosure () -> Data?) -> String? {
         if let plain, !plain.isEmpty { return plain }
-        return body.flatMap(string(from:)) ?? plain
+        return body().flatMap(string(from:)) ?? plain
     }
 
     static func string(from blob: Data) -> String? {

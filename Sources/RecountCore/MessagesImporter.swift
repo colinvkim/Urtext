@@ -45,7 +45,7 @@ private struct DatasetReader {
     private var unknownHandles = Set<Int64>()
     private var uncertainChats = 0
     private var orphans = 0
-    private var ambiguous = 0
+    private var ambiguousIndexes = Set<Int>()
     private var invalidDates = 0
     private var unsent = 0
     private var retractedIndexes = Set<Int>()
@@ -117,66 +117,63 @@ private struct DatasetReader {
     // MARK: Conversations
 
     mutating func readConversations() throws {
-        let oldestLinkedChat = try readLinkedChats()
         let fields = ["ROWID", chatColumns.column("style"), chatColumns.column("chat_identifier"),
                       chatColumns.column("display_name"), chatColumns.column("guid")]
+        var groups: [RawChat] = []
         try database.query("SELECT \(fields.joined(separator: ", ")) FROM chat ORDER BY ROWID") { row in
-            addChat(RawChat(row: row), oldestLinkedChat: oldestLinkedChat)
-        }
-    }
-
-    /// chat_lookup ties one conversation's chat rows across services (iMessage, SMS, RCS).
-    /// Rows sharing an identifier are one conversation. Maps each linked row to its oldest row.
-    private func readLinkedChats() throws -> [Int64: Int64] {
-        guard try database.columns(in: "chat_lookup").isSuperset(of: ["identifier", "chat"]) else { return [:] }
-        var chatsByIdentifier: [String: Set<Int64>] = [:]
-        try database.query("SELECT identifier, chat FROM chat_lookup") { row in
-            if let identifier = row.string(0) { chatsByIdentifier[identifier, default: []].insert(row.integer(1)) }
-        }
-        var oldestLinkedChat: [Int64: Int64] = [:]
-        func oldest(_ chat: Int64) -> Int64 {
-            var chat = chat
-            while let next = oldestLinkedChat[chat], next != chat { chat = next }
-            return chat
-        }
-        for chats in chatsByIdentifier.values where chats.count > 1 {
-            let roots = Set(chats.map(oldest))
-            let root = roots.min()!
-            for chat in roots { oldestLinkedChat[chat] = root }
-        }
-        for chat in oldestLinkedChat.keys { oldestLinkedChat[chat] = oldest(chat) }
-        return oldestLinkedChat
-    }
-
-    private mutating func addChat(_ chat: RawChat, oldestLinkedChat: [Int64: Int64]) {
-        var members = members[chat.rowID, default: []]
-        // A group can have only one remaining member. Multiple distinct addresses are
-        // kept out of People even when a damaged database labels that chat as direct.
-        let isGroup = chat.style == 43 || members.count > 1 || (chat.style != 45 && chat.guid?.contains(";+;") == true)
-        if chat.style == 45 && members.count > 1 { uncertainChats += 1 }
-        if members.isEmpty && !isGroup {
-            if let identifier = chat.identifier, Self.isAddress(identifier) {
-                let personID = Self.personID(for: identifier)
-                people[personID] = people[personID] ?? Person(id: personID, addresses: [identifier])
-                members.insert(personID)
+            let chat = RawChat(row: row)
+            let multiple = members[chat.rowID, default: []].count > 1
+            if chat.style == 45 && multiple { uncertainChats += 1 }
+            // A group may have only one remaining member. Conversely, a damaged direct chat
+            // with several participants must stay out of People.
+            if chat.style == 43 || multiple || (chat.style != 45 && chat.guid?.contains(";+;") == true) {
+                groups.append(chat)
             } else {
-                members.insert(addUnknownPerson("unknown:chat:\(chat.rowID)"))
-                uncertainChats += 1
+                addDirectChat(chat)
             }
         }
-        let id: String
-        if isGroup, let oldest = oldestLinkedChat[chat.rowID], oldest != chat.rowID, let linked = conversationIDs[oldest],
-           conversations[linked]?.isGroup == true {
-            id = linked
-        } else if isGroup {
-            id = "group:\(chat.identifier ?? chat.guid ?? String(chat.rowID))"
-        } else {
-            id = "direct:\(members.first!)" // A direct chat has exactly one member by now.
+        let linked = try readLinkedChats(groups)
+        for chat in groups {
+            let id = linked[chat.rowID].flatMap { conversationIDs[$0] } ?? "group:\(chat.identifier ?? chat.guid ?? String(chat.rowID))"
+            var group = conversations[id] ?? Conversation(id: id, participantIDs: [], isGroup: true)
+            group.participantIDs = members[chat.rowID, default: []].union(group.participantIDs).sorted()
+            if let title = chat.displayName { group.title = title }
+            conversations[id] = group
+            conversationIDs[chat.rowID] = id
         }
-        var conversation = conversations[id] ?? Conversation(id: id, participantIDs: [], isGroup: isGroup)
-        conversation.participantIDs = members.union(conversation.participantIDs).sorted()
-        if isGroup, let title = chat.displayName { conversation.title = title }
-        conversations[id] = conversation
+    }
+
+    /// Only an existing group can anchor a link across iMessage, SMS and RCS.
+    private func readLinkedChats(_ groups: [RawChat]) throws -> [Int64: Int64] {
+        guard groups.count > 1, try database.columns(in: "chat_lookup").isSuperset(of: ["identifier", "chat"]) else { return [:] }
+        let groupIDs = Set(groups.map(\.rowID))
+        var links: [String: Set<Int64>] = [:]
+        try database.query("SELECT identifier, chat FROM chat_lookup") { row in
+            let chat = row.integer(1)
+            if groupIDs.contains(chat), let identifier = row.nonemptyString(0) {
+                links[identifier, default: []].insert(chat)
+            }
+        }
+        var byIdentifier: [String: Set<Int64>] = [:]
+        for group in groups {
+            if let identifier = group.identifier { byIdentifier[identifier, default: []].insert(group.rowID) }
+        }
+        return linkedIDs(Array(links.values) + byIdentifier.values)
+    }
+
+    private mutating func addDirectChat(_ chat: RawChat) {
+        let person: String
+        if let member = members[chat.rowID]?.first {
+            person = member
+        } else if let address = chat.identifier, Self.isAddress(address) {
+            person = Self.personID(for: address)
+            people[person] = people[person] ?? Person(id: person, addresses: [address])
+        } else {
+            person = addUnknownPerson("unknown:chat:\(chat.rowID)")
+            uncertainChats += 1
+        }
+        let id = "direct:\(person)"
+        conversations[id] = Conversation(id: id, participantIDs: [person], isGroup: false)
         conversationIDs[chat.rowID] = id
     }
 
@@ -198,15 +195,11 @@ private struct DatasetReader {
         }
     }
 
-    /// Never selects *. The text (or the body's string) is analyzed in
-    /// memory and only its emoji counts are kept. The edit summary is read only for messages
-    /// with an edit date or no text, which is where Messages records edits and Undo Send.
-    /// Attachment-only and multipart bubbles use the same single message identifier.
     mutating func readMessages() throws {
-        var fields = ["m.ROWID"] + RawMessage.columns.map { messageColumns.column($0, prefix: "m.") } + ["j.chat_id"]
-        let chatColumn = Int32(fields.count - 1)
-        fields += ["text", "attributedBody"].map { messageColumns.column($0, prefix: "m.") }
         let column = { [messageColumns] in messageColumns.column($0, prefix: "m.") }
+        var fields = ["m.ROWID"] + RawMessage.columns.map(column) + ["j.chat_id"]
+        let chatColumn = Int32(fields.count - 1)
+        fields.append(messageColumns.messageTextColumns(prefix: "m."))
         fields.append("""
             CASE WHEN \(column("date_edited")) > 0 OR (COALESCE(\(column("text")), '') = '' AND \(column("attributedBody")) IS NULL)
             THEN \(column("message_summary_info")) END
@@ -214,11 +207,11 @@ private struct DatasetReader {
         let query = """
             SELECT \(fields.joined(separator: ", "))
             FROM message AS m LEFT JOIN chat_message_join AS j ON j.message_id = m.ROWID
-            ORDER BY m.ROWID, j.chat_id
+            ORDER BY m.ROWID
             """
         // A message has one row for each chat it is in, so add it once its last row is read.
         var pending: (message: RawMessage, text: String?, edits: EditSummary?)?
-        var chats = Set<Int64>()
+        var chats: [String] = []
         var scannedRows = 0
         try database.query(query) { row in
             scannedRows += 1
@@ -232,12 +225,12 @@ private struct DatasetReader {
                            isMessage ? row.blob(chatColumn + 3).flatMap(EditSummary.init) : nil)
                 chats.removeAll(keepingCapacity: true)
             }
-            if let chat = row.optionalInteger(chatColumn) { chats.insert(chat) }
+            if let chat = row.optionalInteger(chatColumn), let id = conversationIDs[chat] { chats.append(id) }
         }
         if let pending { try add(pending.message, in: chats, text: pending.text, edits: pending.edits) }
     }
 
-    private mutating func add(_ message: RawMessage, in chats: Set<Int64>, text: String?, edits: EditSummary?) throws {
+    private mutating func add(_ message: RawMessage, in chats: [String], text: String?, edits: EditSummary?) throws {
         guard let date = Date(messagesTimestamp: message.date) else { invalidDates += 1; return }
         if message.isFromMe && message.isSent == 0 && (message.dateDelivered ?? 0) <= 0 {
             unsent += 1
@@ -245,27 +238,47 @@ private struct DatasetReader {
         }
         // Orphan rows can be deleted/recoverable history. Do not guess a direct chat
         // using their sender, which would incorrectly pull group messages into People.
-        let candidates = Set(chats.compactMap { conversationIDs[$0] })
-        guard let conversationID = preferredConversation(candidates) else { orphans += 1; return }
-        if candidates.count > 1 { ambiguous += 1 }
-
+        guard let first = chats.first else { orphans += 1; return }
         let id = message.guid?.lowercased() ?? "row:\(message.rowID)"
-        let (kind, isUnrecognized) = message.classification
-        if messageIndexes[id] == nil {
+        let existing = messageIndexes[id]
+        // Resolve chat joins and duplicate GUIDs together. Groups win, then the smallest ID.
+        var conversationID = existing.map { records[$0].conversationID } ?? first
+        var ambiguous = false
+        for candidate in chats where candidate != conversationID {
+            ambiguous = true
+            let group = conversations[candidate]?.isGroup == true
+            let currentGroup = conversations[conversationID]?.isGroup == true
+            if group == currentGroup {
+                conversationID = min(candidate, conversationID)
+            } else if group {
+                conversationID = candidate
+            }
+        }
+        let index: Int
+        if let existing {
+            index = existing
+            duplicates += 1
+            // Keep the original date and text source, but never carry a guessed direct sender into a group.
+            if conversationID != records[index].conversationID {
+                records[index].conversationID = conversationID
+                if !records[index].isFromMe { records[index].senderID = sender(of: message, in: conversationID) }
+            }
+        } else {
+            let (kind, isUnrecognized) = message.classification
             if isUnrecognized { unrecognizedEvents += 1 }
-            messageIndexes[id] = records.count
+            index = records.count
+            messageIndexes[id] = index
             records.append(MessageRecord(id: id, date: date, conversationID: conversationID,
                                          senderID: sender(of: message, in: conversationID),
                                          isFromMe: message.isFromMe, kind: kind,
                                          emojiCounts: try kind == .message ? text.map(EmojiExtractor.count(in:)) : nil,
-                                         sourceRowID: message.rowID,
+                                         sourceRowID: message.rowID, sourceEditDate: message.editDate,
                                          attachments: kind == .message ? attachments(of: message) : [:],
                                          reaction: message.reaction))
-        } else {
-            duplicates += 1
         }
+        if ambiguous { ambiguousIndexes.insert(index) }
         // A later duplicate can carry the edit or Undo Send. Count the original once.
-        if let edits, let index = messageIndexes[id], records[index].kind == .message {
+        if let edits, records[index].kind == .message {
             if edits.isEdited { records[index].isEdited = true }
             if edits.isUnsent { retractedIndexes.insert(index) }
         }
@@ -274,12 +287,6 @@ private struct DatasetReader {
     /// Messages flags voice messages but often stores their recordings without a type.
     private func attachments(of message: RawMessage) -> [AttachmentKind: Int] {
         message.isVoiceMessage ? [.voiceMessage: 1] : attachments[message.rowID] ?? [:]
-    }
-
-    /// When a message's chats disagree, prefer a group, then the lowest conversation ID.
-    private func preferredConversation(_ candidates: Set<String>) -> String? {
-        candidates.count < 2 ? candidates.first
-            : candidates.filter { conversations[$0]?.isGroup == true }.min() ?? candidates.min()
     }
 
     /// Nil for my own messages. An unknown sender in a direct conversation is its one participant.
@@ -292,12 +299,14 @@ private struct DatasetReader {
     // MARK: Result
 
     func dataset() -> MessageDataset {
-        let usedConversations = Set(records.map(\.conversationID))
+        let usedConversations = Set(records.lazy.map(\.conversationID))
         let importedConversations = conversations.values.filter { usedConversations.contains($0.id) }.sorted { $0.id < $1.id }
-        let usedPeople = Set(importedConversations.flatMap(\.participantIDs)).union(records.compactMap(\.senderID))
-        return MessageDataset(messages: records.sorted { $0.date == $1.date ? $0.id < $1.id : $0.date < $1.date },
-                              people: people.values.filter { usedPeople.contains($0.id) }.sorted { $0.id < $1.id },
-                              conversations: importedConversations, notes: notes)
+        let usedPeople = Set(importedConversations.flatMap(\.participantIDs)).union(records.lazy.compactMap(\.senderID))
+        var data = MessageDataset(messages: records.sorted(by: MessageRecord.precedes),
+                                  people: people.values.filter { usedPeople.contains($0.id) }.sorted { $0.id < $1.id },
+                                  conversations: importedConversations, notes: notes)
+        data.hasCanonicalMessages = true
+        return data
     }
 
     private var notes: [ImportNote] {
@@ -310,7 +319,7 @@ private struct DatasetReader {
         }
         let withoutText = records.count { $0.kind == .message && $0.emojiCounts == nil }
         let counted: [(Int, (Int) -> ImportNote)] = [
-            (orphans, ImportNote.orphanedRecords), (ambiguous, ImportNote.multipleConversations),
+            (orphans, ImportNote.orphanedRecords), (ambiguousIndexes.count, ImportNote.multipleConversations),
             (invalidDates, ImportNote.invalidDates), (unsent, ImportNote.unsentMessages),
             (duplicates, ImportNote.duplicateMessages), (unknownHandles.count, ImportNote.unknownSenders),
             (uncertainChats, ImportNote.uncertainConversations), (unrecognizedEvents, ImportNote.unrecognizedEvents),
@@ -353,7 +362,7 @@ private struct RawMessage {
     static let columns = ["guid", "date", "is_from_me", "handle_id", "associated_message_type",
                           "item_type", "group_action_type", "is_system_message", "is_service_message",
                           "balloon_bundle_id", "associated_message_guid", "is_sent", "date_delivered",
-                          "associated_message_emoji", "is_audio_message"]
+                          "associated_message_emoji", "is_audio_message", "date_edited"]
 
     let rowID: Int64
     let guid: String?
@@ -370,6 +379,7 @@ private struct RawMessage {
     let isSent: Int64?
     let dateDelivered: Int64?
     let isVoiceMessage: Bool
+    let editDate: Int64?
     let reaction: Reaction?
 
     init(row: MetadataRow) {
@@ -380,6 +390,7 @@ private struct RawMessage {
         balloonID = row.nonemptyString(10); associatedGUID = row.nonemptyString(11)
         isSent = row.optionalInteger(12); dateDelivered = row.optionalInteger(13)
         isVoiceMessage = row.integer(15) != 0
+        editDate = row.optionalInteger(16)
         reaction = Reaction(code: associatedType, emoji: row.nonemptyString(14), target: associatedGUID)
     }
 

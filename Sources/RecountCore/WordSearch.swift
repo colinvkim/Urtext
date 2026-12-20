@@ -29,39 +29,42 @@ public enum MessageWordSearch {
         let counter = try WordCounter(word)
         try Task.checkCancellation()
         var seen = Set<String>()
-        let messages = messages.filter { $0.kind == .message && seen.insert($0.id).inserted }
-        let result = WordSearchResult(word: counter.word, totalMessages: messages.count)
-        guard !messages.isEmpty else { return result }
+        var byRow: [Int64: Int] = [:]
+        for (index, message) in messages.enumerated() {
+            if index.isMultiple(of: 4096) { try Task.checkCancellation() }
+            guard message.kind == .message, seen.insert(message.id).inserted else { continue }
+            if let row = message.sourceRowID, byRow[row] == nil { byRow[row] = index }
+        }
+        let result = WordSearchResult(word: counter.word, totalMessages: seen.count)
+        guard !byRow.isEmpty else { return result }
         let database = try MetadataDatabase(url: url)
-        return try database.snapshot { try count(counter, in: messages, from: database, into: result) }
+        return try database.snapshot { try count(counter, in: messages, byRow: byRow, from: database, into: result) }
     }
 
-    private static func count(_ counter: WordCounter, in messages: [MessageRecord], from db: MetadataDatabase,
-                              into empty: WordSearchResult) throws -> WordSearchResult {
+    private static func count(_ counter: WordCounter, in messages: [MessageRecord], byRow: [Int64: Int],
+                              from db: MetadataDatabase, into empty: WordSearchResult) throws -> WordSearchResult {
         var result = empty
         let columns = try db.columns(in: "message")
         guard columns.contains("date"), columns.contains("is_from_me") else {
             throw MessagesImportError.unsupportedSchema
         }
         guard columns.contains("text") || columns.contains("attributedbody") else { return result }
-        let byRow = Dictionary(messages.compactMap { message in
-            message.sourceRowID.map { ($0, message) }
-        }, uniquingKeysWith: { first, _ in first })
         let rows = byRow.keys.sorted()
-        let fields = ["guid", "text", "date", "is_from_me", "attributedBody"].map { columns.column($0) }.joined(separator: ", ")
+        let fields = ["guid", "date", "is_from_me", "date_edited"].map { columns.column($0) }.joined(separator: ", ")
         // Bounded primary-key lookups read text only for the selected imported records.
         // The query contains numeric row IDs; the user's word never enters SQL.
         for start in stride(from: 0, to: rows.count, by: 500) {
             try Task.checkCancellation()
             let ids = rows[start..<min(start + 500, rows.count)].map(String.init).joined(separator: ",")
-            try db.query("SELECT ROWID, \(fields) FROM message WHERE ROWID IN (\(ids))") { row in
+            try db.query("SELECT ROWID, \(fields), \(columns.messageTextColumns()) FROM message WHERE ROWID IN (\(ids))") { row in
                 try Task.checkCancellation()
-                guard let message = byRow[row.integer(0)] else { return }
+                guard let index = byRow[row.integer(0)] else { return }
+                let message = messages[index]
                 let id = row.nonemptyString(1)?.lowercased() ?? "row:\(row.integer(0))"
                 // A database can change after import. Do not search a replacement row.
-                guard message.id == id, message.date == Date(messagesTimestamp: row.integer(3)),
-                      message.isFromMe == (row.integer(4) != 0),
-                      let text = AttributedBody.text(plain: row.string(2), body: row.blob(5)) else { return }
+                guard message.id == id, message.date == Date(messagesTimestamp: row.integer(2)),
+                      message.isFromMe == (row.integer(3) != 0), message.sourceEditDate == row.optionalInteger(4),
+                      let text = AttributedBody.text(plain: row.string(5), body: row.blob(6)) else { return }
                 try result.include(text, fromMe: message.isFromMe, counter: counter)
             }
         }
