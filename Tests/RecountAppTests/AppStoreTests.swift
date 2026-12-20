@@ -98,6 +98,7 @@ struct AppStoreTests {
         let (store, defaults, suite) = makeStore()
         defer { defaults.removePersistentDomain(forName: suite) }
         store.install(fixture, from: database)
+        store.navigation.emojiSource = .sent
         store.forgetData()
         try await Task.sleep(for: .milliseconds(100))
         #expect(store.dataset == nil)
@@ -105,5 +106,6 @@ struct AppStoreTests {
         #expect(store.overviewReport == nil)
         #expect(store.people.isEmpty)
         #expect(!store.isCalculating)
+        #expect(store.navigation.emojiSource == .all)
     }
 }

@@ -36,7 +36,7 @@ struct OverviewPage: View {
                     }
                     .id("punchcard")
                     ReactionsCard(store: store, summary: report.reactionSummary).id("reactions")
-                    EmojiSection(report: report)
+                    EmojiSection(store: store, report: report)
                 }
                 .id("habits")
                 if !report.drifted.isEmpty {
@@ -285,21 +285,34 @@ private struct MonthlyLeaders: View {
 }
 
 struct EmojiSection: View {
+    let store: AppStore
     let report: StatisticsReport
     var limit = 24
 
     var body: some View {
+        let source = store.navigation.emojiSource
+        let emojis = report.emojis(for: source)
         ReportSection(title: "Emoji") {
+            if !report.emojis.isEmpty {
+                Picker("Emoji to show", selection: Bindable(store.navigation).emojiSource) {
+                    Text("All").tag(EmojiSource.all)
+                    Text("Sent").tag(EmojiSource.sent)
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+            }
+        } content: {
             if report.total > 0 && report.emojiAnalyzedMessages == 0 {
                 Text("No message text available for this period.").foregroundStyle(.secondary)
             } else if report.emojis.isEmpty {
                 Text("No emoji in this period.").foregroundStyle(.secondary)
+            } else if emojis.isEmpty {
+                Text("You sent no emoji in this period.").foregroundStyle(.secondary)
             } else {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 52), spacing: 6)], spacing: 10) {
-                    ForEach(report.emojis.prefix(limit)) { emoji in
+                    ForEach(emojis.prefix(limit)) { emoji in
                         VStack(spacing: 2) {
                             Text(emoji.emoji).font(.system(size: 30))
-                            Text(emoji.total.formatted(.number.notation(.compactName)))
+                            Text(emoji.count(for: source).formatted(.number.notation(.compactName)))
                                 .font(.caption).monospacedDigit().foregroundStyle(.secondary)
                         }
                         .help("\(emoji.sent.formatted()) sent, \(emoji.received.formatted()) received")

@@ -84,6 +84,19 @@ struct ExtraStatisticsTests {
         #expect(disabled.emojiAnalyzedMessages == 0)
     }
 
+    @Test("Sent emoji rank by how often I sent them and leave out emoji I only received")
+    func testSentEmojiRankBySentCount() {
+        let records = [message("sent", date(1), sent: true, emojis: ["😂": 1, "👍": 3, "🎉": 3]),
+                       message("received", date(1), emojis: ["😂": 10, "❤️": 5, "👍": 1])]
+        let report = StatisticsEngine(dataset: dataset(records), calendar: calendar)
+            .report(in: DateRange(start: date(1), end: date(2)))
+
+        #expect(report.emojis(for: .all).map(\.emoji) == ["😂", "❤️", "👍", "🎉"])
+        #expect(report.emojis(for: .all).map { $0.count(for: .all) } == [11, 5, 4, 3])
+        #expect(report.emojis(for: .sent).map(\.emoji) == ["🎉", "👍", "😂"])
+        #expect(report.emojis(for: .sent).map { $0.count(for: .sent) } == [3, 3, 1])
+    }
+
     @Test("Monthly leaders use local dates, combine services, and retain ties and empty months")
     func testMonthlyDirectLeadersUseSelectedLocalDatesCombineServicesAndKeepTiesAndEmptyMonths() {
         let january = message("january", date(1, 15, 12))

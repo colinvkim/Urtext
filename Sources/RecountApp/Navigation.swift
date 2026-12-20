@@ -6,7 +6,8 @@ enum AppSection: String, CaseIterable, Identifiable {
     var id: Self { self }
 }
 
-/// Where the user is: the section, the pages open in each one, the sidebar search, and the selected rows.
+/// Where the user is: the section, the pages open in each one, the sidebar search, the selected rows, and whose
+/// emoji every page shows.
 @MainActor @Observable
 final class Navigation {
     var section: AppSection = .overview
@@ -15,6 +16,7 @@ final class Navigation {
     var search = ""
     var peopleSelection: String?
     var groupSelection: String?
+    var emojiSource: EmojiSource = .all
 
     /// The pages pushed onto the current section.
     var path: [StatisticsScope] {
@@ -61,5 +63,6 @@ final class Navigation {
         search = ""
         peopleSelection = nil
         groupSelection = nil
+        emojiSource = .all
     }
 }
