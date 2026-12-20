@@ -95,7 +95,7 @@ Voice messages come from `is_audio_message`, because their recordings often have
 
 A word count reads the text of that person’s or group’s messages in the selected period, then discards it. Messages with no text, or that changed or were deleted since the import, are reported as having no text to search. New messages need a refresh first.
 
-It matches whole words: `hello` doesn’t match `shellow` or `hello123`. Contractions and hyphenated words are one word. Case and curly apostrophes don’t matter, but accents do. The word you type never goes into an SQL query.
+It matches whole words: `hello` doesn’t match `shellow` or `hello123`. Contractions and hyphenated words are one word. Case and curly apostrophes don’t matter, but accents do. Chinese, Japanese, Thai, Lao, Khmer, and Burmese are written without spaces, so their words count wherever they appear. The word you type never goes into an SQL query.
 
 ## Statistics
 

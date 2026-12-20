@@ -71,22 +71,28 @@ public enum MessageWordSearch {
 
 struct WordCounter {
     let word: String
-    private let tokens: NSRegularExpression
+    /// Finds every word in a text, or only this one in a language written without spaces.
+    private let candidates: NSRegularExpression
 
     init(_ input: String) throws {
         word = Self.normalize(input.trimmingCharacters(in: .whitespacesAndNewlines))
-        tokens = try NSRegularExpression(pattern: "[\\p{L}\\p{N}_][\\p{L}\\p{M}\\p{N}_]*(?:['-][\\p{L}\\p{N}_][\\p{L}\\p{M}\\p{N}_]*)*")
+        // Persian joins some words with the invisible U+200C, the way English does with a hyphen.
+        let words = try NSRegularExpression(pattern: "[\\p{L}\\p{N}_][\\p{L}\\p{M}\\p{N}_]*(?:['\\x{200C}\\x{200D}-][\\p{L}\\p{N}_][\\p{L}\\p{M}\\p{N}_]*)*")
         let range = NSRange(word.startIndex..., in: word)
-        guard !word.isEmpty, tokens.firstMatch(in: word, range: range)?.range == range else {
+        guard !word.isEmpty, words.firstMatch(in: word, range: range)?.range == range else {
             throw WordSearchError.invalidWord
         }
+        // These scripts run a whole sentence together, so the word counts wherever it appears.
+        let unspaced = "[\\p{Han}\\p{Hiragana}\\p{Katakana}\\p{Thai}\\p{Lao}\\p{Khmer}\\p{Myanmar}]"
+        candidates = word.range(of: unspaced, options: .regularExpression) == nil ? words
+            : try NSRegularExpression(pattern: NSRegularExpression.escapedPattern(for: word) + "(?!\\p{M})")
     }
 
     func occurrences(in text: String) throws -> Int {
         let text = Self.normalize(text)
         var count = 0
         var cancelled = false
-        tokens.enumerateMatches(in: text, range: NSRange(text.startIndex..., in: text)) { match, _, stop in
+        candidates.enumerateMatches(in: text, range: NSRange(text.startIndex..., in: text)) { match, _, stop in
             if Task.isCancelled { cancelled = true; stop.pointee = true; return }
             if let match, let range = Range(match.range, in: text), text[range] == word { count += 1 }
         }

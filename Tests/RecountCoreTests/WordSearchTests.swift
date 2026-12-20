@@ -127,4 +127,23 @@ struct WordSearchTests {
         }
         await #expect(throws: CancellationError.self) { try await cancelled.value }
     }
+
+    @Test("Words count in languages written without spaces or with invisible joiners")
+    func otherWritingSystems() throws {
+        let fixture = try DatabaseFixture()
+        try fixture.createSchema()
+        try fixture.execute("""
+            INSERT INTO chat (ROWID, style, chat_identifier) VALUES (1, 45, 'friend@example.com');
+            INSERT INTO message (ROWID, guid, date, is_from_me, text) VALUES
+              (1, 'chinese', 700000000, 1, '你好吗？你好'), (2, 'japanese', 700000001, 1, '明日は東京に行く'),
+              (3, 'thai', 700000002, 1, 'ขอบคุณมาก'), (4, 'persian', 700000003, 1, 'من می\u{200C}خواهم'),
+              (5, 'korean', 700000004, 1, '안녕 친구야');
+            INSERT INTO chat_message_join SELECT 1, ROWID FROM message;
+            """)
+        let messages = try MessagesImporter().load(from: fixture.url).messages
+        for (word, expected) in [("你好", 2), ("東京", 1), ("ขอบคุณ", 1), ("می\u{200C}خواهم", 1), ("می", 0), ("안녕", 1), ("친구", 0)] {
+            let result = try MessageWordSearch.count(word, in: messages, from: fixture.url)
+            #expect(result.totalOccurrences == expected, "Incorrect count for \(word)")
+        }
+    }
 }
