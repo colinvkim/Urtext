@@ -45,6 +45,7 @@ struct ExtraStatisticsTests {
         let engine = StatisticsEngine(dataset: dataset([
             message("mine", 1, in: "a", from: nil, [.photo: 2]),
             message("alice", 2, in: "a", from: "alice", [.photo: 1, .video: 1]),
+            message("bob", 2, in: "b", from: "bob", [:]),
             message("alice-group", 3, in: "g", from: "alice", [.photo: 3]),
             message("bob-group", 3, in: "g", from: "bob", [.photo: 1, .voiceMessage: 1]),
             message("stranger", 3, in: "g", from: "stranger", [.voiceMessage: 4]),

@@ -93,7 +93,7 @@ public struct StatisticsEngine: Sendable {
     private let importedThrough: Date
     /// Reactions that still stand, by record ID.
     private let standingReactions: [String: StandingReaction]
-    /// People with an included direct conversation.
+    /// People with an included direct message.
     private let directPeople: Set<String>
     /// Everyone with an included direct message, whatever dates are selected, the latest message first.
     public let allPeople: [Person]
@@ -120,7 +120,6 @@ public struct StatisticsEngine: Sendable {
         self.firstDatasetMessage = first
         self.messages = kept.sorted { $0.date == $1.date ? $0.id < $1.id : $0.date < $1.date }
         self.standingReactions = Self.standingReactions(in: messages)
-        self.directPeople = Set(included.compactMap { conversations[$0]?.personID })
         var seenConversations = Set<String>()
         let latestFirst = messages.reversed().lazy.filter { $0.kind == .message }.map(\.conversationID)
             .filter { seenConversations.insert($0).inserted }.compactMap { conversations[$0] }
@@ -133,6 +132,7 @@ public struct StatisticsEngine: Sendable {
                 people.append(person)
             }
         }
+        self.directPeople = seenPeople
         self.allPeople = people
         self.allGroups = groups
     }

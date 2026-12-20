@@ -70,7 +70,8 @@ struct ReactionTests {
 
     @Test("Reactions to my messages and my reactions to theirs land on separate lists, groups included")
     func reactionsToMeAndFromMe() {
-        let records = [message("to-alice", date(3), in: "a", from: nil),
+        let records = [message("to-bob", date(3), in: "b", from: nil),
+                       message("to-alice", date(3), in: "a", from: nil),
                        message("from-alice", date(3, 1), in: "a", from: "alice"),
                        message("to-group", date(3, 2), in: "g", from: nil),
                        message("from-bob", date(3, 3), in: "g", from: "bob"),
@@ -120,7 +121,8 @@ struct ReactionTests {
 
     @Test("Hiding a person drops their direct reactions and keeps them off the lists")
     func hiddenPeopleAreExcluded() {
-        let records = [message("to-alice", date(4), in: "a", from: nil),
+        let records = [message("to-bob", date(4), in: "b", from: nil),
+                       message("to-alice", date(4), in: "a", from: nil),
                        message("to-group", date(4, 1), in: "g", from: nil),
                        reaction("direct", date(4, 2), in: "a", from: "alice", .loved, on: "to-alice"),
                        reaction("in-group", date(4, 3), in: "g", from: "alice", .liked, on: "to-group"),
@@ -130,5 +132,14 @@ struct ReactionTests {
         #expect(summary.reactingToMe == [PersonCount(personID: "bob", count: 1)])
         #expect(counts(summary.theirs) == [.liked: 2])
         #expect(hidden.report(for: .person("alice"), in: march).reactionSummary.isEmpty)
+    }
+
+    @Test("Someone whose direct chat has only events stays off Overview's lists")
+    func eventsAreNotDirectMessages() {
+        let location = MessageRecord(id: "location", date: date(5), conversationID: "b", senderID: "bob", isFromMe: false, kind: .system)
+        let records = [location, message("to-alice", date(5), in: "a", from: nil), message("to-group", date(5), in: "g", from: nil),
+                       reaction("alice", date(5, 1), in: "g", from: "alice", .loved, on: "to-group"),
+                       reaction("bob", date(5, 2), in: "g", from: "bob", .loved, on: "to-group")]
+        #expect(engine(records).report(in: march).reactionSummary.reactingToMe == [PersonCount(personID: "alice", count: 1)])
     }
 }
