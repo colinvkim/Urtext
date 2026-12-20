@@ -51,8 +51,6 @@ struct OnboardingView: View {
             Text("See who you text most and how your conversations change over time.")
         } actions: {
             ActionButton(title: "Get Started", isPrimary: true, action: model.checkAccess)
-        } footnote: {
-            Label("Your messages stay on your Mac.", systemImage: "lock.fill")
         }
     }
 
@@ -69,10 +67,11 @@ struct OnboardingView: View {
                 cancelButton
             } footnote: {
                 if step == .wrongFolder {
-                    Text("That’s a different folder. Click Continue to reopen ~/Library/Messages.")
-                        .foregroundStyle(.orange)
-                } else {
-                    Label("Each time you open Recount, it reads your message history on this Mac. It never changes your messages.", systemImage: "lock.fill")
+                    Label {
+                        Text("That wasn’t the Messages folder. Click Continue to try again.").foregroundStyle(.primary)
+                    } icon: {
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    }
                 }
             }
         } else {
