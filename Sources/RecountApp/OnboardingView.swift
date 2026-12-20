@@ -27,6 +27,9 @@ struct OnboardingView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .animation(.smooth(duration: 0.4), value: model.step)
+        // With at most a Back or Cancel button in it, the title bar would look like an empty toolbar.
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        .toolbar(removing: .title)
         .toolbar {
             if model.flow.exit == .back {
                 ToolbarItem(placement: .navigation) {
