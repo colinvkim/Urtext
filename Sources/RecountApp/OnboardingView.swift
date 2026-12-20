@@ -1,10 +1,8 @@
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// First run. Each screen asks for one thing and reads in a few seconds.
 struct OnboardingView: View {
     let model: OnboardingModel
-    @State private var isChoosingDatabase = false
 
     var body: some View {
         ZStack {
@@ -41,14 +39,6 @@ struct OnboardingView: View {
                 }
             }
         }
-        .fileImporter(isPresented: $isChoosingDatabase, allowedContentTypes: [.data]) { result in
-            switch result {
-            case .success(let url):
-                Task { await model.openDatabase(url) }
-            case .failure(let error):
-                if (error as? CocoaError)?.code != .userCancelled { model.store.importState = .failed(error.localizedDescription) }
-            }
-        }
     }
 
     private var welcome: some View {
@@ -58,7 +48,6 @@ struct OnboardingView: View {
             Text("See who you text most and how your conversations change over time.")
         } actions: {
             ActionButton(title: "Get Started", isPrimary: true, action: model.checkAccess)
-            ActionButton(title: "Try with Sample Data", action: model.loadSample)
         } footnote: {
             Label("Your messages stay on your Mac.", systemImage: "lock.fill")
         }
@@ -134,11 +123,10 @@ struct OnboardingView: View {
         ContentUnavailableView {
             Label("No Messages history on this Mac", systemImage: "bubble.left.and.bubble.right")
         } description: {
-            Text("Open a copy from another Mac, or try sample data.")
+            Text("Open a copy of the Messages database from another Mac.")
         } actions: {
             ActionStack {
-                ActionButton(title: "Open a Database File…", isPrimary: true) { isChoosingDatabase = true }
-                ActionButton(title: "Try with Sample Data", action: model.loadSample)
+                ActionButton(title: "Open Database…", isPrimary: true) { model.store.isChoosingDatabase = true }
             }
         }
     }

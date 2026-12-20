@@ -290,11 +290,8 @@ struct EmojiSection: View {
 
     var body: some View {
         ReportSection(title: "Emoji") {
-            if !report.emojiAnalysisEnabled {
-                HStack {
-                    Text("Emoji counting is off.").foregroundStyle(.secondary)
-                    SettingsLink { Text("Settings…") }.buttonStyle(.link)
-                }
+            if report.total > 0 && report.emojiAnalyzedMessages == 0 {
+                Text("No message text available for this period.").foregroundStyle(.secondary)
             } else if report.emojis.isEmpty {
                 Text("No emoji in this period.").foregroundStyle(.secondary)
             } else {

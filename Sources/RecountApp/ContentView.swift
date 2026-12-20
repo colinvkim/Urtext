@@ -12,7 +12,7 @@ struct ContentView: View {
         Group {
             if onboarding.step == .finished, store.dataset != nil {
                 NavigationSplitView(columnVisibility: $columnVisibility) {
-                    Sidebar(store: store, onboarding: onboarding)
+                    Sidebar(store: store)
                         .searchable(text: Bindable(store.navigation).search, placement: .sidebar, prompt: "Search")
                         .searchFocused($isSearchFocused)
                         .onSubmit(of: .search) {
@@ -45,8 +45,12 @@ struct ContentView: View {
             if case .failed(let message) = store.importState { Text(message) }
         }
         .fileImporter(isPresented: $store.isChoosingDatabase, allowedContentTypes: [.data]) { result in
-            guard case .success(let url) = result else { return }
-            Task { await onboarding.openDatabase(url) }
+            switch result {
+            case .success(let url):
+                Task { await onboarding.openDatabase(url) }
+            case .failure(let error):
+                if (error as? CocoaError)?.code != .userCancelled { store.importState = .failed(error.localizedDescription) }
+            }
         }
         .environment(\.calendar, store.calendar)
         .environment(\.timeZone, store.calendar.timeZone)
@@ -75,7 +79,7 @@ struct ContentView: View {
         ToolbarItem(placement: .primaryAction) {
             Button("Refresh", systemImage: "arrow.clockwise", action: store.reload)
                 .disabled(store.importState.isLoading)
-                .help("Read \(store.source?.name ?? "messages") again")
+                .help("Read \(store.databaseURL?.databaseName ?? "messages") again")
         }
     }
 
@@ -126,8 +130,7 @@ extension AppSection {
 }
 
 private struct Sidebar: View {
-    @Bindable var store: AppStore
-    let onboarding: OnboardingModel
+    let store: AppStore
 
     var body: some View {
         let results = store.searchResults
@@ -190,23 +193,18 @@ private struct Sidebar: View {
 
     private var footer: some View {
         VStack(alignment: .leading, spacing: 2) {
-            if case .loading(let source) = store.importState {
+            if store.importState.isLoading {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text(source == .sample ? "Making sample data…" : "Reading messages…")
+                    Text("Reading messages…")
                     Spacer(minLength: 0)
                     Button("Stop", systemImage: "xmark.circle.fill", action: store.cancelLoading)
                         .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
                 }
-            } else if let source = store.source, let dataset = store.dataset {
-                Text(source.name).lineLimit(1).truncationMode(.middle)
-                if source == .sample {
-                    Button("Use My Messages") { Task { await onboarding.importMessages() } }
-                        .buttonStyle(.link)
-                } else {
-                    Text("Imported \(dataset.importedAt, format: .relative(presentation: .named))")
-                        .foregroundStyle(.secondary)
-                }
+            } else if let url = store.databaseURL, let dataset = store.dataset {
+                Text(url.databaseName).lineLimit(1).truncationMode(.middle)
+                Text("Imported \(dataset.importedAt, format: .relative(presentation: .named))")
+                    .foregroundStyle(.secondary)
             }
         }
         .font(.caption)

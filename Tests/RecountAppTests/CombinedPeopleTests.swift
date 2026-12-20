@@ -9,7 +9,7 @@ struct CombinedPeopleTests {
     private let phone = "address:+14155550101"
     private let email = "address:sam@example.com"
     private let bob = "address:bob@example.com"
-    private let source = DataSource.database(URL(fileURLWithPath: "/tmp/recount-combined.db"))
+    private let source = URL(fileURLWithPath: "/tmp/recount-combined.db")
 
     /// Sam texts from a phone and an email, and Bob from an email. All three are in one group.
     private var data: MessageDataset {
@@ -161,6 +161,27 @@ struct CombinedPeopleTests {
         #expect(store.overviewReport?.directCount == 1)
     }
 
+    @Test("Settings lists a combined person once and can restore entries missing from a later import")
+    func hiddenEntries() async throws {
+        let (defaults, suite) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = makeStore(defaults)
+        try await load(store)
+        store.setHidden(true, .person(phone))
+        store.setHidden(true, .group("group:friends"))
+        #expect(store.hiddenPeople.map(\.name) == ["Sam"])
+        #expect(store.hiddenGroups.map(\.name) == ["Sam, Bob"])
+
+        store.setLabel("Friends", for: .group("group:friends"))
+        store.install(.empty, from: URL(fileURLWithPath: "/tmp/other.db"))
+        #expect(store.hiddenPeople.map(\.name) == ["+14155550101", "sam@example.com"])
+        #expect(store.hiddenGroups.map(\.name) == ["Friends"])
+        for person in store.hiddenPeople { store.setHidden(false, .person(person.id)) }
+        for group in store.hiddenGroups { store.setHidden(false, .group(group.id)) }
+        #expect(SavedChoices(from: defaults).hiddenPeople.isEmpty)
+        #expect(SavedChoices(from: defaults).hiddenGroups.isEmpty)
+    }
+
     @Test("A name set on any address names the combined person, and renaming it names every address")
     func renamingAcrossCombining() async throws {
         let (defaults, suite) = makeDefaults()
@@ -211,24 +232,6 @@ struct CombinedPeopleTests {
         #expect(Set(store.people.map(\.id)) == [phone, email, bob])
         #expect(store.person(phone)?.name == "+1 (415) 555-0101")
         #expect(store.contactsLookup == .idle)
-    }
-
-    @Test("Sample data combines its own contact card and saves nothing")
-    func sampleDataCombines() async throws {
-        let (defaults, suite) = makeDefaults()
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let store = makeStore(defaults, access: ContactAccessSwitch(.denied))
-        await store.load(.sample)
-        try await waitForStatistics(store)
-        let maya = try #require(store.person("demo-person-0"))
-        #expect(maya.addresses == ["maya.chen@example.com", "+1 (555) 010-0123"])
-        #expect(store.person("demo-phone-0") == nil)
-        #expect(store.people.filter { $0.person.name == "Maya Chen" }.count == 1)
-
-        store.setAddressesSeparate(true, for: maya.id)
-        try await waitForStatistics(store)
-        #expect(store.people.filter { $0.person.name == "Maya Chen" }.count == 2)
-        #expect(defaults.object(forKey: "separatedContacts") == nil)
     }
 
     @Test("An address that matches more than one card stays its own person")

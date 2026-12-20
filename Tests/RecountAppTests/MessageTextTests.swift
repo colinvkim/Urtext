@@ -4,9 +4,27 @@ import CSQLite
 import RecountCore
 @testable import RecountApp
 
-@Suite("Word search source lifecycle", .serialized)
+@Suite("Message text", .serialized)
 @MainActor
-struct WordSearchStateTests {
+struct MessageTextTests {
+    @Test("Imports count emoji even if an earlier version had counting turned off")
+    func emojiImport() async throws {
+        let suite = "com.colinkim.Recount.emoji-state.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(false, forKey: "countsEmoji")
+        let store = AppStore(defaults: defaults, contactAccess: { .denied })
+        #expect(!store.hasDataToForget)
+        let url = try makeDatabase(text: "hello 🎉🎉")
+        defer { try? FileManager.default.removeItem(at: url) }
+        store.preset = .allTime
+        #expect(await store.load(url))
+        try await waitForStatistics(store)
+        #expect(store.overviewReport?.emojis.first?.emoji == "🎉")
+        #expect(store.overviewReport?.emojis.first?.sent == 2)
+        #expect(defaults.object(forKey: "countsEmoji") == nil)
+    }
+
     @Test("Search follows the imported source and date changes")
     func importedSource() async throws {
         let suite = "com.colinkim.Recount.word-search.\(UUID().uuidString)"
@@ -15,7 +33,7 @@ struct WordSearchStateTests {
         let url = try makeDatabase()
         defer { try? FileManager.default.removeItem(at: url) }
         let store = AppStore(defaults: defaults, contactAccess: { .denied })
-        await store.load(.database(url))
+        await store.load(url)
         store.preset = .allTime
         store.refreshStatistics()
         try await waitForStatistics(store)
@@ -31,9 +49,14 @@ struct WordSearchStateTests {
         try await waitForStatistics(store)
         #expect(try await store.countWord("hello", for: scope).totalOccurrences == 1)
 
-        // A submitted search must not read the previous source once sample data shows.
-        store.install(.empty, from: .sample)
-        await #expect(throws: CancellationError.self) { try await store.countWord("hello", for: scope) }
+        // The second file has the same message IDs and dates but different text.
+        let other = try makeDatabase(text: "goodbye")
+        defer { try? FileManager.default.removeItem(at: other) }
+        await store.load(other)
+        try await waitForStatistics(store)
+        #expect(try await store.countWord("hello", for: scope).totalOccurrences == 0)
+        #expect(try await store.countWord("goodbye", for: scope).totalOccurrences == 1)
+
         store.forgetData()
         await #expect(throws: CancellationError.self) { try await store.countWord("hello", for: scope) }
     }
@@ -45,7 +68,7 @@ struct WordSearchStateTests {
         defer { defaults.removePersistentDomain(forName: suite) }
         let url = try makeDatabase()
         let store = AppStore(defaults: defaults, contactAccess: { .denied })
-        await store.load(.database(url))
+        await store.load(url)
         store.preset = .allTime
         store.refreshStatistics()
         try await waitForStatistics(store)
@@ -59,8 +82,8 @@ struct WordSearchStateTests {
         #expect(errorMessage(WordSearchError.invalidWord) == "Enter one word.")
     }
 
-    private func makeDatabase() throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("recount-word-search-\(UUID().uuidString).db")
+    private func makeDatabase(text: String = "hello") throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("recount-message-text-\(UUID().uuidString).db")
         var connection: OpaquePointer?
         guard sqlite3_open(url.path, &connection) == SQLITE_OK else { throw CocoaError(.fileWriteUnknown) }
         defer { sqlite3_close(connection) }
@@ -73,7 +96,7 @@ struct WordSearchStateTests {
             INSERT INTO handle VALUES ('friend@example.com');
             INSERT INTO chat VALUES (45, 'friend@example.com');
             INSERT INTO chat_handle_join VALUES (1, 1);
-            INSERT INTO message VALUES ('first', 700000000, 1, 'hello'), ('second', 700086400, 0, 'hello hello');
+            INSERT INTO message VALUES ('first', 700000000, 1, '\(text)'), ('second', 700086400, 0, 'hello hello');
             INSERT INTO chat_message_join VALUES (1, 1), (1, 2);
             """
         guard sqlite3_exec(connection, sql, nil, nil, nil) == SQLITE_OK else { throw CocoaError(.fileWriteUnknown) }

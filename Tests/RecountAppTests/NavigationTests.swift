@@ -7,7 +7,7 @@ import RecountCore
 @Suite("Navigation and statistics cache", .serialized)
 @MainActor
 struct NavigationTests {
-    private let source = DataSource.database(URL(fileURLWithPath: "/tmp/recount-navigation.db"))
+    private let source = URL(fileURLWithPath: "/tmp/recount-navigation.db")
 
     private var fixture: MessageDataset {
         MessageDataset(messages: [
@@ -408,7 +408,7 @@ struct NavigationTests {
         let first = try fixtureDatabase()
         let second = try fixtureDatabase()
         defer { try? FileManager.default.removeItem(at: first); try? FileManager.default.removeItem(at: second) }
-        await store.load(.database(first))
+        await store.load(first)
         try await waitForStatistics(store)
         let person = try #require(store.dataset?.people.first)
         store.navigation.section = .people
@@ -416,7 +416,7 @@ struct NavigationTests {
         store.navigation.peopleSelection = person.id
         store.open(.person(person.id))
 
-        await store.load(.database(first))
+        await store.load(first)
         try await waitForStatistics(store)
         #expect(store.navigation.section == .people)
         #expect(store.navigation.path == [.person(person.id)])
@@ -425,7 +425,7 @@ struct NavigationTests {
         await store.loadReport(for: .person(person.id))
         #expect(store.report(for: .person(person.id))?.total == 1)
 
-        await store.load(.database(second))
+        await store.load(second)
         try await waitForStatistics(store)
         #expect(store.navigation.section == .overview)
         #expect(store.navigation.paths.isEmpty)

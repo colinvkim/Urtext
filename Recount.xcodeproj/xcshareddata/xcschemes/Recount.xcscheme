@@ -22,7 +22,6 @@
          <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="A00000000000000000000001" BuildableName="Recount.app" BlueprintName="Recount" ReferencedContainer="container:Recount.xcodeproj"/>
       </BuildableProductRunnable>
       <CommandLineArguments>
-         <CommandLineArgument argument="--demo" isEnabled="NO"/>
          <CommandLineArgument argument="-RecountOnboardingStep welcome" isEnabled="NO"/>
       </CommandLineArguments>
    </LaunchAction>

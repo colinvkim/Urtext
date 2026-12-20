@@ -16,19 +16,13 @@ enum ContactAccessState: Sendable {
     }
 }
 
-/// Where the shown messages came from.
-enum DataSource: Hashable, Sendable {
-    case sample
-    case database(URL)
-}
-
 /// The import in flight, or how the last one ended.
 enum ImportState: Equatable {
     case idle
-    case loading(DataSource)
+    case loading
     case failed(String)
 
-    var isLoading: Bool { if case .loading = self { true } else { false } }
+    var isLoading: Bool { self == .loading }
 }
 
 /// The last Contacts lookup.
@@ -43,22 +37,11 @@ enum ContactsLookup: Equatable {
 final class AppStore {
     // MARK: Data
 
-    private(set) var source: DataSource?
+    private(set) var databaseURL: URL?
     /// The loaded data with contact names, labels, and generated group names applied.
     private(set) var dataset: MessageDataset?
     var importState: ImportState = .idle
     var isChoosingDatabase = false
-    var countsEmoji: Bool {
-        didSet {
-            defaults.set(countsEmoji, forKey: Self.countsEmojiKey)
-            // Read again with the new choice, replacing a read already under way.
-            if case .database = source {
-                cancelLoading()
-                reload()
-            }
-        }
-    }
-
     // MARK: Statistics
 
     var preset: DatePreset = .thisYear
@@ -107,29 +90,25 @@ final class AppStore {
     private let readContactAccess: @Sendable () -> ContactAccessState
     private let contactLookup: @Sendable ([String], Bool) async throws -> ContactResolution
     private let statisticsCalculator: any StatisticsCalculating
-    private let messageLoader: @Sendable (URL, Bool) async throws -> MessageDataset
-
-    private static let countsEmojiKey = "countsEmoji"
+    private let messageLoader: @Sendable (URL) async throws -> MessageDataset
 
     init(defaults: UserDefaults = .standard,
          contactAccess: @escaping @Sendable () -> ContactAccessState = { .current },
          contactLookup: @escaping @Sendable ([String], Bool) async throws -> ContactResolution = ContactResolver.names(for:requestAccess:),
          statisticsCalculator: any StatisticsCalculating = LocalStatisticsCalculator(),
-         messageLoader: @escaping @Sendable (URL, Bool) async throws -> MessageDataset = AppStore.importDatabase(_:countsEmoji:)) {
+         messageLoader: @escaping @Sendable (URL) async throws -> MessageDataset = AppStore.importDatabase) {
         self.defaults = defaults
         self.readContactAccess = contactAccess
         self.contactLookup = contactLookup
         self.statisticsCalculator = statisticsCalculator
         self.messageLoader = messageLoader
         self.contactAccess = contactAccess()
-        self.countsEmoji = defaults.object(forKey: Self.countsEmojiKey) as? Bool ?? true
+        defaults.removeObject(forKey: "countsEmoji") // Retire the former import preference.
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .current
         calendar.firstWeekday = 2
         self.calendar = calendar
     }
-
-    var isSample: Bool { source == .sample }
 
     func report(for scope: StatisticsScope) -> StatisticsReport? {
         scope == .all ? overviewReport : detailReports[scope]
@@ -212,19 +191,19 @@ final class AppStore {
 
     // MARK: Importing
 
-    /// Reads a source and shows it. Returns whether the data on screen came from it.
+    /// Returns whether this database supplied the data on screen.
     @discardableResult
-    func load(_ source: DataSource) async -> Bool {
+    func load(_ url: URL) async -> Bool {
         guard !importState.isLoading else { return false }
-        importState = .loading(source)
-        let task = Task { await read(source) }
+        importState = .loading
+        let task = Task { await read(url) }
         loading = task
         return await task.value
     }
 
     func reload() {
-        guard let source else { return }
-        Task { await load(source) }
+        guard let databaseURL else { return }
+        Task { await load(databaseURL) }
     }
 
     func cancelLoading() {
@@ -234,18 +213,15 @@ final class AppStore {
         importState = .idle
     }
 
-    private func read(_ source: DataSource) async -> Bool {
+    private func read(_ url: URL) async -> Bool {
         do {
-            let data = switch source {
-            case .sample: await Self.makeSample(calendar: calendar)
-            case .database(let url): try await messageLoader(url, countsEmoji)
-            }
+            let data = try await messageLoader(url)
             try Task.checkCancellation()
-            install(data, from: source)
+            install(data, from: url)
             importState = .idle
             loading = nil
-            if contactAccess == .authorized, !isSample { await resolveContacts(requestAccess: false) }
-            return self.source == source
+            if contactAccess == .authorized { await resolveContacts(requestAccess: false) }
+            return databaseURL == url
         } catch is CancellationError {
             return false
         } catch {
@@ -257,16 +233,14 @@ final class AppStore {
     }
 
     /// Shows a dataset. A new source resets browsing; a refresh of the same one keeps it.
-    func install(_ data: MessageDataset, from source: DataSource) {
-        let isRefresh = self.source == source
+    func install(_ data: MessageDataset, from url: URL) {
+        let isRefresh = databaseURL == url
         // A refresh keeps the names on screen until the next Contacts lookup replaces them.
         if !isRefresh {
-            // Sample data starts clean and saves nothing.
-            choices = source == .sample ? SavedChoices() : SavedChoices(from: defaults)
+            choices = SavedChoices(from: defaults)
             clearContacts()
-            if source == .sample { contactCards = DemoData.contactCards }
         }
-        self.source = source
+        databaseURL = url
         loaded = data
         combinePeople()
         if !isRefresh {
@@ -276,16 +250,8 @@ final class AppStore {
         refreshStatistics()
     }
 
-    private func saveChoices() {
-        if !isSample { choices.save(to: defaults) }
-    }
-
-    @concurrent nonisolated static func importDatabase(_ url: URL, countsEmoji: Bool) async throws -> MessageDataset {
-        try MessagesImporter().load(from: url, analyzeEmojis: countsEmoji)
-    }
-
-    @concurrent private nonisolated static func makeSample(calendar: Calendar) async -> MessageDataset {
-        DemoData.make(calendar: calendar)
+    @concurrent nonisolated static func importDatabase(_ url: URL) async throws -> MessageDataset {
+        try MessagesImporter().load(from: url, analyzeEmojis: true)
     }
 
     // MARK: Statistics
@@ -345,11 +311,11 @@ final class AppStore {
     }
 
     func countWord(_ word: String, for scope: StatisticsScope) async throws -> WordSearchResult {
-        guard case .database(let url) = source, !importState.isLoading, let engine, let range else { throw CancellationError() }
+        guard let url = databaseURL, !importState.isLoading, let engine, let range else { throw CancellationError() }
         let revision = revision
         let messages = engine.searchableMessages(for: scope, in: range)
         let result = try await Self.countWord(word, in: messages, from: url)
-        guard revision == self.revision, source == .database(url) else { throw CancellationError() }
+        guard revision == self.revision, databaseURL == url else { throw CancellationError() }
         return result
     }
 
@@ -380,7 +346,7 @@ final class AppStore {
             for member in members(of: id) { if hidden { choices.hiddenPeople.insert(member) } else { choices.hiddenPeople.remove(member) } }
         case .group(let id): if hidden { choices.hiddenGroups.insert(id) } else { choices.hiddenGroups.remove(id) }
         }
-        saveChoices()
+        choices.save(to: defaults)
         registerUndo(undoManager, named: hidden ? "Hide" : "Show") { $0.setHidden(!hidden, scope, undoManager: undoManager) }
         engine = nil
         refreshStatistics()
@@ -407,7 +373,7 @@ final class AppStore {
             guard group(id) != nil else { return }
             choices.groupLabels[id] = value
         }
-        saveChoices()
+        choices.save(to: defaults)
         applyNames()
         refreshStatistics()
     }
@@ -423,7 +389,7 @@ final class AppStore {
     func setAddressesSeparate(_ separate: Bool, for personID: String, undoManager: UndoManager? = nil) {
         guard let card = sharedCards[personID], choices.separatedCards.contains(card) != separate else { return }
         if separate { choices.separatedCards.insert(card) } else { choices.separatedCards.remove(card) }
-        saveChoices()
+        choices.save(to: defaults)
         registerUndo(undoManager, named: separate ? "Show Addresses Separately" : "Combine Addresses") {
             $0.setAddressesSeparate(!separate, for: personID, undoManager: undoManager)
         }
@@ -484,9 +450,9 @@ final class AppStore {
     func refreshContactAccess() {
         let previous = contactAccess
         contactAccess = readContactAccess()
-        if previous != .authorized, contactAccess == .authorized, loaded != nil, !isSample, !importState.isLoading {
+        if previous != .authorized, contactAccess == .authorized, loaded != nil, !importState.isLoading {
             Task { await resolveContacts(requestAccess: false) }
-        } else if previous == .authorized, contactAccess != .authorized, !isSample {
+        } else if previous == .authorized, contactAccess != .authorized {
             // Without access, no names, photos, or combined addresses from Contacts stay on screen.
             clearContacts()
             combinePeople()
@@ -496,7 +462,7 @@ final class AppStore {
 
     /// Matches addresses to Contacts. Only an explicit request may show the system prompt.
     func resolveContacts(requestAccess: Bool = true) async {
-        guard !isSample, let loaded, contactsLookup != .resolving, !importState.isLoading || !requestAccess else { return }
+        guard let loaded, contactsLookup != .resolving, !importState.isLoading || !requestAccess else { return }
         let addresses = loaded.people.flatMap(\.addresses)
         contactsLookup = .resolving
         let lookup = contactLookup
@@ -523,13 +489,13 @@ final class AppStore {
         contactNames = [:]; contactPhotos = [:]; contactCards = [:]
     }
 
-    /// Undo applies only to the data it was registered against, not after Forget All Data or a new source.
+    /// Undo applies only to the database it was registered against.
     private func registerUndo(_ undoManager: UndoManager?, named name: String, _ undo: @escaping @MainActor (AppStore) -> Void) {
         guard let undoManager else { return }
-        let source = source
+        let url = databaseURL
         undoManager.registerUndo(withTarget: self) { store in
             MainActor.assumeIsolated {
-                guard store.source == source else { return }
+                guard store.databaseURL == url else { return }
                 undo(store)
             }
         }
@@ -538,20 +504,22 @@ final class AppStore {
 
     // MARK: Forgetting
 
-    /// Clears the loaded data and every saved choice. Messages and Contacts are untouched.
+    var hasDataToForget: Bool {
+        databaseURL != nil || SavedChoices(from: defaults) != SavedChoices()
+    }
+
+    /// Clears imported data and saved choices without changing Messages or Contacts.
     func forgetData() {
         loading?.cancel(); loading = nil
         clearContacts()
         cancelCalculations()
         revision += 1
-        source = nil; loaded = nil; engine = nil
+        databaseURL = nil; loaded = nil; engine = nil
         combinePeople()
         importState = .idle
         overviewReport = nil; people = []; groups = []; range = nil
         choices = SavedChoices()
         navigation.reset()
-        countsEmoji = true
-        defaults.removeObject(forKey: Self.countsEmojiKey)
         SavedChoices.remove(from: defaults)
     }
 }

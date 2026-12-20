@@ -8,7 +8,7 @@ import RecountCore
 @MainActor
 struct ContactLifecycleTests {
     private let address = "+1 (415) 555-0123"
-    private let source = DataSource.database(URL(fileURLWithPath: "/tmp/recount-contacts.db"))
+    private let source = URL(fileURLWithPath: "/tmp/recount-contacts.db")
     private var onePerson: MessageDataset {
         MessageDataset(messages: [], people: [Person(id: "person", addresses: [address])], conversations: [])
     }
@@ -31,7 +31,7 @@ struct ContactLifecycleTests {
         let url = try fixtureDatabase()
         defer { try? FileManager.default.removeItem(at: url) }
 
-        await store.load(.database(url))
+        await store.load(url)
         let personID = try #require(store.dataset?.people.first?.id)
         #expect(store.person(personID)?.name == "Alex")
         #expect(store.contactPhoto(for: personID) == firstPhoto)
@@ -40,7 +40,7 @@ struct ContactLifecycleTests {
 
         await lookup.setNames([address: "Alex Updated"])
         await lookup.setThumbnails([address: updatedPhoto])
-        await store.load(.database(url))
+        await store.load(url)
         #expect(store.person(personID)?.name == "Alex Updated")
         #expect(store.contactPhoto(for: personID) == updatedPhoto)
         #expect(await lookup.requestAccessValues == [false, false])
@@ -58,14 +58,14 @@ struct ContactLifecycleTests {
         let store = makeStore(defaults, access: .notDetermined, lookup: lookup)
         let url = try fixtureDatabase()
         defer { try? FileManager.default.removeItem(at: url) }
-        await store.load(.database(url))
+        await store.load(url)
         #expect(await lookup.requestAccessValues.isEmpty)
         let personID = try #require(store.dataset?.people.first?.id)
         #expect(store.person(personID)?.name == address)
         #expect(store.contactPhoto(for: personID) == nil)
 
         // An import in progress blocks the request.
-        store.importState = .loading(.database(url))
+        store.importState = .loading
         await store.resolveContacts()
         #expect(await lookup.requestAccessValues.isEmpty)
         store.importState = .idle
@@ -142,7 +142,7 @@ struct ContactLifecycleTests {
         #expect(store.person("person")?.name == "My label")
     }
 
-    @Test("Photos stay in memory and are cleared for sample data and Forget All Data")
+    @Test("Photos stay in memory and are cleared when switching databases or forgetting data")
     func photosAreIsolatedAndForgotten() async throws {
         let suite = "com.colinkim.Recount.contacts-tests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
@@ -158,14 +158,9 @@ struct ContactLifecycleTests {
         anotherSession.install(onePerson, from: source)
         #expect(anotherSession.contactPhoto(for: "person") == nil)
 
-        await store.load(.sample)
-        #expect(store.isSample)
+        store.install(onePerson, from: URL(fileURLWithPath: "/tmp/other-contacts.db"))
         #expect(store.contactPhoto(for: "person") == nil)
-        let samplePeople = try #require(store.dataset?.people)
-        #expect(samplePeople.allSatisfy { store.contactPhoto(for: $0.id) == nil })
-        let lookupCount = await lookup.requestAccessValues.count
-        await store.resolveContacts()
-        #expect(await lookup.requestAccessValues.count == lookupCount)
+        #expect(store.contactsLookup == .idle)
 
         store.install(onePerson, from: source)
         #expect(store.contactPhoto(for: "person") == nil)

@@ -29,8 +29,7 @@ enum OnboardingEvent: Equatable, Sendable {
     case back
     case celebrationEnded
     case contactsAnswered
-    /// Sample data, a database file, or Messages started loading.
-    case loadStarted(DataSource)
+    case loadStarted
     case loadFinished(succeeded: Bool)
     case dataCleared
 }
@@ -88,10 +87,9 @@ struct OnboardingFlow: Equatable, Sendable {
         case (.contacts, .contactsAnswered):
             asksContacts = false
             step = afterAccess
-        case (_, .loadStarted(let source)):
+        case (_, .loadStarted):
             isLoading = true
-            // Real messages bring the Contacts question first while it is due. Sample people aren't in Contacts.
-            step = source == .sample ? .importing : afterAccess
+            step = afterAccess
         case (_, .loadFinished(succeeded: true)):
             isLoading = false
             hasData = true
@@ -155,7 +153,7 @@ final class OnboardingModel {
     }
 
     /// Launch. With access the import starts right away, otherwise the welcome screen shows.
-    func start(arguments: [String] = CommandLine.arguments) {
+    func start() {
         guard step == .launching else { return }
         #if DEBUG
         if let pinned = OnboardingStep.pinned(by: defaults) {
@@ -165,7 +163,7 @@ final class OnboardingModel {
             return
         }
         #endif
-        if arguments.contains("--demo") { loadSample() } else { checkAccess() }
+        checkAccess()
     }
 
     func checkAccess() { send(.access(access.check())) }
@@ -202,29 +200,20 @@ final class OnboardingModel {
         send(.contactsAnswered)
     }
 
-    func loadSample() {
-        send(.loadStarted(.sample))
-        Task { await store.load(.sample) }
-    }
-
+    /// Keep the current report visible when switching databases after onboarding.
     func openDatabase(_ url: URL) async {
-        await load(.database(url))
+        if step != .finished { send(.loadStarted) }
+        send(.loadFinished(succeeded: await store.load(url)))
     }
 
     /// The app's route to Messages on this Mac. Without access it leads into the access step.
     func importMessages() async {
         let result = access.check()
         if result == .granted {
-            await load(.database(access.databaseURL))
+            await openDatabase(access.databaseURL)
         } else {
             send(.access(result))
         }
-    }
-
-    /// Inside the app the current data stays on screen while real messages load, unless the Contacts question is due.
-    private func load(_ source: DataSource) async {
-        if step != .finished || flow.asksContacts { send(.loadStarted(source)) }
-        send(.loadFinished(succeeded: await store.load(source)))
     }
 
     /// The store gained or lost its dataset, whoever caused it.
@@ -237,7 +226,7 @@ final class OnboardingModel {
         let effect = flow.send(event)
         if step != previous { stepChanged() }
         if effect == .importMessages {
-            Task { send(.loadFinished(succeeded: await store.load(.database(access.databaseURL)))) }
+            Task { send(.loadFinished(succeeded: await store.load(access.databaseURL))) }
         }
     }
 

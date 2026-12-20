@@ -49,7 +49,7 @@ struct OnboardingFlowTests {
         #expect(flow.exit == nil)
         flow.send(.back)
         #expect(flow.step == .missingDatabase)
-        flow.send(.loadStarted(.database(.messagesDatabase)))
+        flow.send(.loadStarted)
         #expect(flow.step == .importing)
         flow.send(.loadFinished(succeeded: true))
         #expect(flow.step == .finished)
@@ -88,7 +88,7 @@ struct OnboardingFlowTests {
 
     @Test("A database file asks the Contacts question before it shows")
     func contactsBeforeDatabaseFile() {
-        var flow = flow(asksContacts: true, .access(.missing), .loadStarted(.database(.messagesDatabase)))
+        var flow = flow(asksContacts: true, .access(.missing), .loadStarted)
         #expect(flow.step == .contacts)
         flow.send(.contactsAnswered)
         #expect(flow.step == .importing)
@@ -104,7 +104,7 @@ struct OnboardingFlowTests {
 
     @Test("Asking for Messages from inside the app detours through Messages access and returns to the app")
     func detourFromTheApp() {
-        var flow = flow(.access(.denied), .loadStarted(.sample), .loadFinished(succeeded: true), .access(.denied))
+        var flow = flow(.access(.denied), .loadStarted, .loadFinished(succeeded: true), .access(.denied))
         #expect(flow.step == .messagesAccess(.chooseFolder))
         #expect(flow.exit == .cancel)
         flow.send(.back)
@@ -120,7 +120,7 @@ struct OnboardingFlowTests {
 
     @Test("Asking for Messages from inside the app on a Mac without them can cancel back to the app")
     func missingDatabaseOverData() {
-        var flow = flow(.access(.missing), .loadStarted(.sample), .loadFinished(succeeded: true), .access(.missing))
+        var flow = flow(.access(.missing), .loadStarted, .loadFinished(succeeded: true), .access(.missing))
         #expect(flow.step == .missingDatabase)
         #expect(flow.exit == .cancel)
         flow.send(.back)
@@ -135,8 +135,7 @@ struct OnboardingFlowTests {
 
     @Test("A late timer or access check changes nothing once the step has moved on")
     func staleEvents() {
-        // Sample data leaves the Contacts question due, so a late event could bring it up.
-        var flow = flow(asksContacts: true, .access(.denied), .loadStarted(.sample), .loadFinished(succeeded: true))
+        var flow = flow(asksContacts: true, .access(.granted), .loadFinished(succeeded: true), .contactsAnswered)
         let finished = flow
         #expect(finished.step == .finished)
         for event in [OnboardingEvent.access(.granted), .celebrationEnded, .settingsOpened, .contactsAnswered, .back] {
@@ -281,7 +280,7 @@ final class OnboardingModelTests {
             people: [Person(id: "a", addresses: ["alice@example.com"])],
             conversations: [Conversation(id: "alice", title: "Alice", participantIDs: ["a"], isGroup: false)])
         let store = AppStore(defaults: defaults, contactAccess: { contacts },
-                             messageLoader: { [unowned self] _, _ in
+                             messageLoader: { [unowned self] _ in
                                  imports.withLock { $0 += 1 }
                                  return dataset
                              })
@@ -299,7 +298,7 @@ final class OnboardingModelTests {
     func launchWithAccess() async throws {
         try setDatabase(permissions: 0o644)
         let model = makeModel()
-        model.start(arguments: [])
+        model.start()
         #expect(model.step == .importing)
         try await waitUntil { model.step == .finished }
         #expect(model.store.dataset?.messages.count == 1)
@@ -313,7 +312,7 @@ final class OnboardingModelTests {
             #expect(folder == self.database.deletingLastPathComponent())
             return nil
         }
-        model.start(arguments: [])
+        model.start()
         model.checkAccess()
         await model.chooseFolder()
         #expect(model.step == .messagesAccess(.chooseFolder))
@@ -330,7 +329,7 @@ final class OnboardingModelTests {
             defer { first = false }
             return first ? folder.appending(path: "Other") : folder
         }
-        model.start(arguments: [])
+        model.start()
         model.checkAccess()
         await model.chooseFolder()
         #expect(model.step == .messagesAccess(.wrongFolder))
@@ -339,11 +338,11 @@ final class OnboardingModelTests {
         #expect(imports.withLock { $0 } == 0)
     }
 
-    @Test("If choosing the folder reveals a missing database, offer a copy or sample data")
+    @Test("If choosing the folder reveals a missing database, offer to open a database file")
     func missingAfterChoosing() async throws {
         try setDatabase(permissions: 0o000)
         let model = makeModel()
-        model.start(arguments: [])
+        model.start()
         model.checkAccess()
         try FileManager.default.removeItem(at: database)
         await model.chooseFolder()
@@ -355,7 +354,7 @@ final class OnboardingModelTests {
     func accessAppearsWhileWaiting() async throws {
         try setDatabase(permissions: 0o000)
         let model = makeModel()
-        model.start(arguments: [])
+        model.start()
         model.checkAccess()
         await model.chooseFolder()
         model.openSettings()
@@ -371,7 +370,7 @@ final class OnboardingModelTests {
     func accessAfterChoosing() async throws {
         try setDatabase(permissions: 0o000)
         let model = makeModel()
-        model.start(arguments: [])
+        model.start()
         #expect(model.step == .welcome)
         model.checkAccess()
         #expect(model.step == .messagesAccess(.chooseFolder))
@@ -386,74 +385,54 @@ final class OnboardingModelTests {
         #expect(imports.withLock { $0 } == 1)
     }
 
-    @Test("Sample data ends onboarding once the store has it")
-    func sampleData() async throws {
-        let model = makeModel()
-        model.start(arguments: ["Recount", "--demo"])
-        #expect(model.step == .importing)
-        try await waitUntil { model.store.dataset != nil }
-        model.datasetChanged(hasData: true)
-        #expect(model.step == .finished)
-        #expect(model.store.isSample)
-    }
-
-    @Test("Importing Messages from the app leads into Messages access when Messages can't be read")
+    @Test("Cancelling Messages access returns to the open database")
     func importWithoutAccess() async throws {
         try setDatabase(permissions: 0o000)
         let model = makeModel()
-        model.start(arguments: ["Recount", "--demo"])
-        try await waitUntil { model.store.dataset != nil }
-        model.datasetChanged(hasData: true)
+        model.start()
+        let copy = database.appendingPathExtension("copy")
+        await model.openDatabase(copy)
+        #expect(model.step == .finished)
 
         await model.importMessages()
         #expect(model.step == .messagesAccess(.chooseFolder))
-        #expect(model.store.isSample)
         model.back()
         #expect(model.step == .finished)
+        #expect(model.store.databaseURL == copy)
+        #expect(imports.withLock { $0 } == 1)
     }
 
-    @Test("Importing Messages after sample data asks the Contacts question it skipped")
-    func contactsAfterSample() async throws {
-        try setDatabase(permissions: 0o644)
+    @Test("A database copy asks about Contacts once, even when this Mac has no history")
+    func openDatabaseWithoutLocalHistory() async throws {
         let model = makeModel(contacts: .notDetermined)
-        model.start(arguments: ["Recount", "--demo"])
-        try await waitUntil { model.store.dataset != nil }
-        model.datasetChanged(hasData: true)
-        #expect(model.step == .finished)
-
-        await model.importMessages()
+        model.start()
+        #expect(model.step == .missingDatabase)
+        let copy = database.appendingPathExtension("copy")
+        await model.openDatabase(copy)
         #expect(model.step == .contacts)
-        #expect(!model.store.isSample)
+        #expect(model.store.databaseURL == copy)
         await model.answerContacts(use: false)
         #expect(model.step == .finished)
-    }
 
-    @Test("Opening a database inside the app keeps the app on screen once Contacts has an answer")
-    func databaseInsideApp() async throws {
         try setDatabase(permissions: 0o644)
-        let model = makeModel()
-        model.start(arguments: ["Recount", "--demo"])
-        try await waitUntil { model.store.dataset != nil }
-        model.datasetChanged(hasData: true)
-
-        await model.openDatabase(database)
+        await model.importMessages()
         #expect(model.step == .finished)
-        #expect(!model.store.isSample)
-        #expect(imports.withLock { $0 } == 1)
+        #expect(model.store.databaseURL == database)
+        #expect(imports.withLock { $0 } == 2)
     }
 
     @Test("Declining Contacts asks nothing of the system and is remembered")
     func contactsAskedOnce() async throws {
         try setDatabase(permissions: 0o644)
         let first = makeModel(contacts: .notDetermined)
-        first.start(arguments: [])
+        first.start()
         #expect(first.step == .contacts)
         await first.answerContacts(use: false)
         #expect(contactRequests.withLock { $0 } == 0)
         try await waitUntil { first.step == .finished }
 
         let second = makeModel(contacts: .notDetermined)
-        second.start(arguments: [])
+        second.start()
         #expect(second.step == .importing)
     }
 
@@ -461,7 +440,7 @@ final class OnboardingModelTests {
     func contactsAnsweredTwice() async throws {
         try setDatabase(permissions: 0o644)
         let model = makeModel(contacts: .notDetermined)
-        model.start(arguments: [])
+        model.start()
         async let first: Void = model.answerContacts(use: true)
         async let second: Void = model.answerContacts(use: true)
         _ = await (first, second)
@@ -474,7 +453,7 @@ final class OnboardingModelTests {
     func contactsAlreadyDecided(state: ContactAccessState) throws {
         try setDatabase(permissions: 0o644)
         let model = makeModel(contacts: state)
-        model.start(arguments: [])
+        model.start()
         #expect(model.step == .importing)
     }
 }

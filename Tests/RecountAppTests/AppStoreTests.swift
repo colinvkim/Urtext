@@ -6,12 +6,12 @@ import RecountCore
 @Suite("Application state", .serialized)
 @MainActor
 struct AppStoreTests {
-    private let database = DataSource.database(URL(fileURLWithPath: "/tmp/recount-store.db"))
+    private let database = URL(fileURLWithPath: "/tmp/recount-store.db")
 
     private func makeStore() -> (AppStore, UserDefaults, String) {
         let suite = "com.colinkim.Recount.tests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
-        let store = AppStore(defaults: defaults, contactAccess: { .denied }, messageLoader: { _, _ in .empty })
+        let store = AppStore(defaults: defaults, contactAccess: { .denied }, messageLoader: { _ in .empty })
         return (store, defaults, suite)
     }
 
@@ -83,7 +83,7 @@ struct AppStoreTests {
         store.setHidden(true, .person("b"))
         store.setHidden(true, .group("group"))
 
-        let relaunched = AppStore(defaults: defaults, contactAccess: { .denied }, messageLoader: { _, _ in .empty })
+        let relaunched = AppStore(defaults: defaults, contactAccess: { .denied }, messageLoader: { _ in .empty })
         relaunched.install(fixture, from: database)
         try await waitForStatistics(relaunched)
         #expect(relaunched.person("a")?.name == "Ally")
@@ -91,32 +91,6 @@ struct AppStoreTests {
         #expect(relaunched.isHidden(.person("b")))
         #expect(relaunched.isHidden(.group("group")))
         #expect(!relaunched.isHidden(.person("a")))
-    }
-
-    @Test("Sample preferences stay isolated when a real database is imported")
-    func samplePreferencesAreIsolated() async throws {
-        let (store, defaults, suite) = makeStore()
-        defer { defaults.removePersistentDomain(forName: suite) }
-        defaults.set(["real-person"], forKey: "excludedPeople")
-        defaults.set(["real-person": "A saved label"], forKey: "localLabels")
-        await store.load(.sample)
-        try await waitForStatistics(store)
-        #expect(store.isSample)
-        #expect(store.choices.hiddenPeople.isEmpty)
-        let person = try #require(store.dataset?.people.first)
-        store.setLabel("Test label", for: .person(person.id))
-        store.setLabel("", for: .person(person.id))
-        #expect(store.person(person.id)?.name == person.name)
-        store.setHidden(true, .person(person.id))
-        #expect(defaults.stringArray(forKey: "excludedPeople") == ["real-person"])
-        #expect(defaults.dictionary(forKey: "localLabels") as? [String: String] == ["real-person": "A saved label"])
-
-        await store.load(database)
-        try await waitForStatistics(store)
-        #expect(!store.isSample)
-        #expect(store.choices.hiddenPeople == ["real-person"])
-        #expect(store.choices.personLabels == ["real-person": "A saved label"])
-        #expect(store.overviewReport?.total == 0)
     }
 
     @Test("Forgetting data invalidates pending work and releases displayed statistics")
@@ -127,16 +101,9 @@ struct AppStoreTests {
         store.forgetData()
         try await Task.sleep(for: .milliseconds(100))
         #expect(store.dataset == nil)
-        #expect(store.source == nil)
+        #expect(store.databaseURL == nil)
         #expect(store.overviewReport == nil)
         #expect(store.people.isEmpty)
         #expect(!store.isCalculating)
-
-        let loading = Task { await store.load(.sample) }
-        try await waitUntil { store.importState.isLoading }
-        store.forgetData()
-        #expect(await loading.value == false)
-        #expect(store.dataset == nil)
-        #expect(store.importState == .idle)
     }
 }

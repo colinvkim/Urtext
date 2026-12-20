@@ -249,19 +249,15 @@ private struct WordCount: View {
 
     var body: some View {
         ReportSection(title: "Word count") {
-            if store.isSample {
-                Text("Sample data has no message text.").foregroundStyle(.secondary)
-            } else {
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        TextField("Word", text: $query, prompt: Text("Type a word"))
-                            .textFieldStyle(.roundedBorder)
-                            .onSubmit(count)
-                        Button("Count", action: count)
-                            .disabled(query.trimmingCharacters(in: .whitespaces).isEmpty)
-                    }
-                    resultView
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    TextField("Word", text: $query, prompt: Text("Type a word"))
+                        .textFieldStyle(.roundedBorder)
+                        .onSubmit(count)
+                    Button("Count", action: count)
+                        .disabled(query.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
+                resultView
             }
         }
         .onChange(of: query) { phase = .idle }

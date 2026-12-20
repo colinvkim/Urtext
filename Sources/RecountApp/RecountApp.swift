@@ -20,14 +20,21 @@ public struct RecountApp: App {
         .defaultSize(width: 1180, height: 840)
         .commands { RecountCommands(store: store, onboarding: onboarding) }
         Settings {
-            SettingsView(store: store, onboarding: onboarding)
+            SettingsView(store: store)
         }
+        Window("How Recount Counts", id: "counting") {
+            CountingGuide(store: store)
+        }
+        .defaultSize(width: 520, height: 560)
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
     }
 }
 
 private struct RecountCommands: Commands {
     let store: AppStore
     let onboarding: OnboardingModel
+    @Environment(\.openWindow) private var openWindow
     @FocusedValue(\.find) private var find
 
     var body: some Commands {
@@ -40,7 +47,7 @@ private struct RecountCommands: Commands {
                 Divider()
                 Button("Refresh") { store.reload() }
                     .keyboardShortcut("r")
-                    .disabled(store.source == nil)
+                    .disabled(store.databaseURL == nil)
             }
             .disabled(store.importState.isLoading)
         }
@@ -61,20 +68,7 @@ private struct RecountCommands: Commands {
             Divider()
         }
         CommandGroup(replacing: .help) {
-            HowRecountCounts()
-        }
-    }
-}
-
-/// Opens Settings on the tab that explains the numbers.
-private struct HowRecountCounts: View {
-    @Environment(\.openSettings) private var openSettings
-    @AppStorage("settingsTab") private var tab = SettingsTab.general
-
-    var body: some View {
-        Button("How Recount Counts") {
-            tab = .numbers
-            openSettings()
+            Button("How Recount Counts") { openWindow(id: "counting") }
         }
     }
 }

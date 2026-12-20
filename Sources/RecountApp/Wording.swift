@@ -43,13 +43,9 @@ private extension SearchResults {
     static let outsidePeriod = "No messages in this period"
 }
 
-extension DataSource {
-    var name: String {
-        switch self {
-        case .sample: "Sample data"
-        case .database(let url):
-            url.standardizedFileURL == URL.messagesDatabase.standardizedFileURL ? "Messages on this Mac" : url.lastPathComponent
-        }
+extension URL {
+    var databaseName: String {
+        standardizedFileURL == URL.messagesDatabase.standardizedFileURL ? "Messages on this Mac" : lastPathComponent
     }
 }
 

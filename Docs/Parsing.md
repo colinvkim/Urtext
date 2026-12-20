@@ -4,11 +4,11 @@
 
 `MessagesImporter` opens `chat.db`, or the file you choose, with `SQLITE_OPEN_READONLY`. It turns on `PRAGMA query_only` and runs every query inside one read transaction, so the import sees one snapshot. That snapshot includes committed records still in the write-ahead log. Recount does not use SQLite's `immutable` option. It never writes the database or its WAL, and it makes no copy. SQLite may still use the `-shm` file to coordinate readers.
 
-An SQLite authorizer is a second guard. It allows reads, transactions, and the `query_only` and `table_info` pragmas, and it denies everything else, including every write. It denies reads of any column named `text`, `subject`, `attributedBody`, `payload_data`, `message_summary_info`, or `filename`. The exceptions are `message.text` and `message.attributedBody`, which a connection may read when emoji counting is on or when you run a word count.
+An SQLite authorizer is a second guard. It allows reads, transactions, and the `query_only` and `table_info` pragmas, and it denies everything else, including every write. It denies reads of any column named `text`, `subject`, `attributedBody`, `payload_data`, `message_summary_info`, or `filename`. The exceptions are `message.text` and `message.attributedBody`, which a connection may read during an app import or a word count.
 
 Columns are discovered with `PRAGMA table_info`. A missing optional column reads as `NULL`. The importer never uses `SELECT *`, never joins attachments, and never reads edit history. It reads these fields:
 
-- The `message` row ID, `guid`, `date`, `is_from_me`, `handle_id`, `associated_message_type`, `item_type`, `group_action_type`, `date_edited`, `is_system_message`, `is_service_message`, `balloon_bundle_id`, `associated_message_guid`, `is_sent`, `date_delivered`, and `associated_message_emoji`, plus `text` and `attributedBody` when emoji counting is on.
+- The `message` row ID, `guid`, `date`, `is_from_me`, `handle_id`, `associated_message_type`, `item_type`, `group_action_type`, `date_edited`, `date_retracted`, `is_system_message`, `is_service_message`, `balloon_bundle_id`, `associated_message_guid`, `is_sent`, `date_delivered`, and `associated_message_emoji`, plus `text` and `attributedBody` for emoji counts.
 - `chat_message_join`, which links each message to its chats.
 - The `handle` row ID and `id`, which holds the address.
 - The `chat` row ID, `style`, `chat_identifier`, `display_name`, and `guid`.
@@ -26,12 +26,13 @@ Import errors are fixed messages. They never include database contents or SQL va
 - Group membership and title changes, location-sharing notices, kept-audio notices, SharePlay, stopped transcript sharing, emergency location notices, poll votes and updates, and rows flagged as system or service messages are system events. An unrecognized event code also becomes a system event, with an import note.
 - An edited message stays one message at its original date. A separate edit event records its latest edit date. Recount counts edited messages, not edit revisions.
 - An outgoing row marked as neither sent nor delivered is skipped. Incoming rows, and older databases without send-status columns, are unaffected.
+- **Undo Send.** Import notes separately count original messages with a valid `date_retracted` at or after the send date. Each message counts once, even when a duplicate row supplies the date. The note covers the whole import and separates your messages from everyone else’s. The original message still counts toward the historical total. Recount never infers a retraction from an edit or an empty message.
 - A row with no conversation is skipped and counted in an import note. Recount does not recover deleted conversations or guess a direct chat from the sender.
 - A row with a missing or impossible date is skipped and counted in an import note.
 
 These classifications were checked against [imessage-exporter's message model and classification code](https://github.com/ReagentX/imessage-exporter/blob/develop/imessage-database/src/tables/messages/message.rs). Recount has its own Swift implementation and uses none of that project's code or its body parser.
 
-Import notes appear in Settings › About the Numbers.
+Import notes appear in Help › How Recount Counts.
 
 ## People and groups
 
@@ -41,7 +42,7 @@ Recount does not read a service column. iMessage, SMS, MMS, and RCS messages all
 
 Names come from Contacts separately from these identities. Recount uses Apple's [phone-number matching predicate](https://developer.apple.com/documentation/contacts/cncontact/predicateforcontacts(matching:)), which tries to match numbers written with and without a country code, and its case-insensitive email predicate. It passes the full phone number and never matches on trailing digits alone. An address that matches more than one unified contact card gets no name or photo, even if the names agree. A name you set with **Rename…** comes first. Recount never changes or merges contact cards.
 
-With Contacts access, addresses that match the same unified contact card are one person. Recount groups them by the card's identifier, and `MessageDataset.combiningPeople(_:)` combines them after the import. The combined person keeps the smallest member ID, so the same addresses get the same ID on every launch. Senders and group participants take that ID. The members' direct conversations become one conversation, so sessions and reply times run across all of them. No message is added or removed. An address that matches more than one card never combines. **Show Addresses Separately** in the person's ⋯ menu counts the addresses apart again, and Recount saves that choice by contact identifier. A combined person is hidden if any of their addresses was hidden, and a name set on any address names them. When two addresses have different names, the name on the smallest ID wins. Without Contacts access, nothing combines. Sample data combines one invented card the same way.
+With Contacts access, addresses that match the same unified contact card are one person. Recount groups them by the card's identifier, and `MessageDataset.combiningPeople(_:)` combines them after the import. The combined person keeps the smallest member ID, so the same addresses get the same ID on every launch. Senders and group participants take that ID. The members' direct conversations become one conversation, so sessions and reply times run across all of them. No message is added or removed. An address that matches more than one card never combines. **Show Addresses Separately** in the person's ⋯ menu counts the addresses apart again, and Recount saves that choice by contact identifier. A combined person is hidden if any of their addresses was hidden, and a name set on any address names them. When two addresses have different names, the name on the smallest ID wins. Without Contacts access, nothing combines.
 
 A group's name comes from, in order, a name you set with **Rename…**, the group's own title, and a title built from participant names. A nonblank `chat.display_name` is the group's title and stays literal, even when it looks like a phone number, an email address, or a list of addresses. A built title lists participant names, which update when Contacts or your names change. A participant without a name shows their address. A group with no known participants is "Unnamed group." When two chat rows share an identifier, their participants merge, and a title from either row wins over no title. Newer databases can split one group into chat rows for iMessage, SMS, and RCS, linked through `chat_lookup`. Recount counts linked group rows as one group, kept under the oldest row. Two groups that only share members are not merged.
 
@@ -49,15 +50,13 @@ A chat with style `43` is a group even if only one member remains. A chat with s
 
 ## Emoji
 
-Emoji counting is on by default. The **Count emoji** setting in Settings › General turns it off, and changing it reads the database again. `MessagesImporter.load(from:analyzeEmojis:)` defaults `analyzeEmojis` to `false`, and the app passes the setting's value.
+Recount counts emoji on every import. The app passes `analyzeEmojis: true` to `MessagesImporter.load`. Other callers of RecountCore get a metadata-only import by default.
 
-With counting on, the importer reads each original message's text. It uses `message.text` when that field has text. Otherwise it reads the string inside `message.attributedBody`, an `NSAttributedString` archived in Apple's typedstream format. Recent versions of Messages often store the body only there. `AttributedBody` finds the archived `NSString` and reads exactly its length-prefixed UTF-8 bytes. It never unarchives objects, so the blob can't run code, and a damaged body gives no text rather than a guess. On a real database, it returned the same string as `NSUnarchiver` for all 165,529 bodies. The importer reduces the text to a dictionary of emoji counts and discards it. `MessageRecord` never stores text. An empty dictionary means the text had no emoji. `nil` means no text was available or counting was off.
+The app reads each original message's text. It uses `message.text` when that field has text. Otherwise it reads the string inside `message.attributedBody`, an `NSAttributedString` archived in Apple's typedstream format. Recent versions of Messages often store the body only there. `AttributedBody` finds the archived `NSString` and reads exactly its length-prefixed UTF-8 bytes. It never unarchives objects, so the blob can't run code, and a damaged body gives no text rather than a guess. On a real database, it returned the same string as `NSUnarchiver` for all 165,529 bodies. The importer reduces the text to a dictionary of emoji counts and discards it. `MessageRecord` never stores text. An empty dictionary means the text had no emoji. `nil` means no text was available or the caller requested metadata only.
 
 An attachment-only message, or one whose body can't be read, has no emoji count. An import note gives how many messages had no text.
 
 Emoji are counted as extended grapheme clusters, so joined sequences, flags, keycaps, and skin-tone variants stay whole. Plain digits, `#`, `*`, and symbols with text presentation are not emoji. Each repeat in a message counts. Reactions, system events, edit events, and duplicate rows never add to the counts. Edits are not reconstructed. Counts come from the text available at import, at the message's original date.
-
-Sample data has its own made-up emoji counts and ignores the setting.
 
 ## Word counts
 
@@ -65,7 +64,7 @@ Imported messages keep their source row IDs but no text. `MessageWordSearch.coun
 
 A word is a run of letters, numbers, and underscores. Apostrophes and hyphens inside a word belong to it, so contractions and hyphenated words are one word. Matching ignores case and treats straight and curly apostrophes the same. Unicode text is compared after canonical composition. Accents still matter. `hello` does not match `shellow` or `hello123`. Each occurrence counts, and the result also gives how many messages matched.
 
-The query must be one word, and it never enters SQL. Text is discarded after counting, and only the word and the counts stay in memory. A message with no text counts as unavailable, and an empty text field counts as searched with no match. Searches run off the main actor and stop when cancelled. Sample data has no text, so word counts are off there.
+The query must be one word, and it never enters SQL. Text is discarded after counting, and only the word and the counts stay in memory. A message with no text counts as unavailable, and an empty text field counts as searched with no match. Searches run off the main actor and stop when cancelled.
 
 ## Statistics
 
@@ -85,7 +84,7 @@ The query must be one word, and it never enters SQL. Text is discarded after cou
 
 ## Limits
 
-Apple does not publish a stable schema for `chat.db`. Older databases without event or GUID columns produce import notes. Recount does not parse `message_summary_info`, which can hold original and edited content. Emoji and word counts use the latest text. So it cannot rebuild edit histories, tell apart every partly or fully unsent part, or read event formats that live only in the body. A fully unsent message whose original row remains can still count as sent. The counts describe history, not the bubbles visible now.
+Apple does not publish a stable schema for `chat.db`. Older databases without event or GUID columns produce import notes. Recount does not parse `message_summary_info`, which can hold original and edited content. Emoji and word counts use the latest text. The [imsg database notes](https://imsg.sh/json) describe why `date_retracted` often stays at zero after Undo Send. Recount can miss partial and full retractions. If the import notes show no retractions, the database may simply lack timestamps.
 
 Recount sees only the history stored on the Mac. Messages kept only in iCloud are missing. Apple's [Messages in iCloud guide](https://support.apple.com/guide/icloud/set-up-messages-mm0de0d4528d/icloud) explains how cloud and local history relate.
 
