@@ -440,6 +440,33 @@ struct ImporterTests {
         #expect(dataset.notes == [.invalidDates(3), .unsentMessages(1)])
     }
 
+    @Test("Undo Send notes count only dated retractions, once per original message and separately from failed sends")
+    func recordedRetractions() throws {
+        let fixture = try DatabaseFixture()
+        try fixture.createSchema()
+        try fixture.execute("""
+            ALTER TABLE message ADD COLUMN date_retracted INTEGER;
+            INSERT INTO chat (ROWID, style, chat_identifier) VALUES (1, 45, 'person@example.com');
+            INSERT INTO message (ROWID, guid, date, is_from_me, is_sent, date_edited, date_retracted, associated_message_type) VALUES
+              (1, 'mine',     700000000, 1, 1, 0, NULL, 0),
+              (2, 'MINE',     700000000, 1, 1, 0, 700000001, 0),
+              (3, 'received', 700000002, 0, 0, 0, 700000003000000000, 0),
+              (4, 'their2',   700000004, 0, 0, 0, 700000005, 0),
+              (5, 'edited',   700000006, 1, 1, 700000007, 0, 0),
+              (6, 'queued',   700000008, 1, 0, 0, NULL, 0),
+              (7, 'reaction', 700000009, 0, 0, 0, 700000010, 2000),
+              (8, 'invalid',  700000011, 1, 1, 0, 700000000, 0),
+              (9, 'orphan',   700000012, 1, 1, 0, 700000013, 0);
+            INSERT INTO chat_message_join SELECT 1, ROWID FROM message WHERE ROWID != 9;
+            INSERT INTO chat_message_join VALUES (1, 3);
+            """)
+        let data = try MessagesImporter().load(from: fixture.url)
+        #expect(data.notes.contains(.retractedMessages(byMe: 1, byOthers: 2)))
+        #expect(data.notes.contains(.unsentMessages(1)))
+        #expect(data.notes.contains(.editedMessages(1)))
+        #expect(data.messages.filter { $0.kind == .message }.map(\.id) == ["mine", "received", "their2", "edited", "invalid"])
+    }
+
     @Test("A poll creation is one message; poll updates are events")
     func pollUpdates() throws {
         let fixture = try DatabaseFixture()

@@ -99,6 +99,8 @@ public enum ImportNote: Codable, Sendable, Hashable {
     case invalidDates(Int)
     /// Outgoing records that were never sent or delivered were skipped.
     case unsentMessages(Int)
+    /// Imported messages with a recorded retraction date. Many databases omit these dates.
+    case retractedMessages(byMe: Int, byOthers: Int)
     /// Rows that repeat a message GUID were counted once.
     case duplicateMessages(Int)
     /// Senders with no handle record. They have no address.

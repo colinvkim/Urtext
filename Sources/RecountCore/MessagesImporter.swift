@@ -48,6 +48,7 @@ private struct DatasetReader {
     private var ambiguous = 0
     private var invalidDates = 0
     private var unsent = 0
+    private var retractedIndexes = Set<Int>()
     private var duplicates = 0
     private var unrecognizedEvents = 0
 
@@ -239,6 +240,12 @@ private struct DatasetReader {
         } else {
             duplicates += 1
         }
+        // A later duplicate can carry the retraction date. Count the original sender once.
+        // Edits and missing text alone are not evidence of Undo Send.
+        if kind == .message, let retracted = Date(messagesTimestamp: message.dateRetracted),
+           let index = messageIndexes[id], records[index].kind == .message, retracted >= records[index].date {
+            retractedIndexes.insert(index)
+        }
         if kind == .message, let editDate = Date(messagesTimestamp: message.dateEdited) { addEdit(of: id, at: editDate) }
     }
 
@@ -287,6 +294,10 @@ private struct DatasetReader {
         var notes: [ImportNote] = []
         if !messageColumns.isSuperset(of: ["associated_message_type", "item_type"]) { notes.append(.missingEventMetadata) }
         if !messageColumns.contains("guid") { notes.append(.missingMessageIdentifiers) }
+        if !retractedIndexes.isEmpty {
+            let mine = retractedIndexes.count { records[$0].isFromMe }
+            notes.append(.retractedMessages(byMe: mine, byOthers: retractedIndexes.count - mine))
+        }
         let withoutText = analyzesEmoji ? records.count { $0.kind == .message && $0.emojiCounts == nil } : 0
         let counted: [(Int, (Int) -> ImportNote)] = [
             (orphans, ImportNote.orphanedRecords), (ambiguous, ImportNote.multipleConversations),
@@ -332,7 +343,7 @@ private struct RawMessage {
     static let columns = ["guid", "date", "is_from_me", "handle_id", "associated_message_type",
                           "item_type", "group_action_type", "date_edited", "is_system_message", "is_service_message",
                           "balloon_bundle_id", "associated_message_guid", "is_sent", "date_delivered",
-                          "associated_message_emoji"]
+                          "associated_message_emoji", "date_retracted"]
 
     let rowID: Int64
     let guid: String?
@@ -349,6 +360,7 @@ private struct RawMessage {
     let associatedGUID: String?
     let isSent: Int64?
     let dateDelivered: Int64?
+    let dateRetracted: Int64?
     let reaction: Reaction?
 
     init(row: MetadataRow) {
@@ -358,6 +370,7 @@ private struct RawMessage {
         dateEdited = row.optionalInteger(8); isSystem = row.integer(9) != 0; isService = row.integer(10) != 0
         balloonID = row.nonemptyString(11); associatedGUID = row.nonemptyString(12)
         isSent = row.optionalInteger(13); dateDelivered = row.optionalInteger(14)
+        dateRetracted = row.optionalInteger(16)
         reaction = Reaction(code: associatedType, emoji: row.nonemptyString(15), target: associatedGUID)
     }
 
