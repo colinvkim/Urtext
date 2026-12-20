@@ -172,9 +172,10 @@ struct ContactLifecycleTests {
             return ContactResolution(names: all.names.filter { addresses.contains($0.key) })
         }, messageLoader: { _ in imports.withLock { $0.removeFirst() } })
         let names = ContactResolution(names: [address: "Alex", "blair@example.com": "Blair"])
-        await store.load(source)
+        Task { await store.load(source) }
         try await waitUntil { await gate.isWaiting }
-        await store.load(source)
+        Task { await store.load(source) }
+        try await waitUntil { store.person("new") != nil }
         await gate.finish(names)
         try await waitUntil(timeout: .seconds(5)) { await gate.isWaiting }
         await gate.finish(names)
