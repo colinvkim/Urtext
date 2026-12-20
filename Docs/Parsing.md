@@ -51,7 +51,7 @@ Messages sets `date_edited` for both edits and Undo Send, so the date can’t te
 | 2006, 3006 | Adds or removes an emoji, stored in `associated_message_emoji` |
 | 1000, 2007, 3007 | Stickers |
 
-`associated_message_guid` is the message reacted to, after dropping a `p:<part>/` or `bp:` prefix.
+`associated_message_guid` is the message reacted to. A `p:<part>/` prefix says which part of it, such as one of several photos, and each part keeps its own reactions. A `bp:` prefix means the first part.
 
 A reaction counts until the same person removes it, even if the removal comes after the selected dates. Adding the same one twice counts once.
 

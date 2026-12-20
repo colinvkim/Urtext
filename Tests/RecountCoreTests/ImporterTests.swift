@@ -189,7 +189,7 @@ struct ImporterTests {
         #expect(dataset.messages.first { $0.id == "emoji" }?.reaction == Reaction(tapback: .emoji(nil), targetID: nil))
     }
 
-    @Test("Every reaction code keeps its tapback, removal, and target, with part prefixes stripped")
+    @Test("Every reaction code keeps its tapback, removal, target, and part")
     func reactionDetail() throws {
         let fixture = try DatabaseFixture()
         try fixture.createSchema()
@@ -225,7 +225,7 @@ struct ImporterTests {
         let target = "ab12-target"
         let expected: [String: Reaction] = [
             "love": Reaction(tapback: .loved, targetID: target),
-            "like": Reaction(tapback: .liked, targetID: target),
+            "like": Reaction(tapback: .liked, targetID: target, targetPart: 12),
             "dislike": Reaction(tapback: .disliked, targetID: target),
             "laugh": Reaction(tapback: .laughed, targetID: target),
             "emphasize": Reaction(tapback: .emphasized, targetID: target),

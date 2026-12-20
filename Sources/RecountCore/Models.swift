@@ -46,8 +46,10 @@ public struct Reaction: Codable, Sendable, Hashable {
     public var isRemoval: Bool
     /// The `MessageRecord.id` of the message reacted to. Nil when the database doesn't say.
     public var targetID: String?
-    public init(tapback: Tapback, isRemoval: Bool = false, targetID: String?) {
-        self.tapback = tapback; self.isRemoval = isRemoval; self.targetID = targetID
+    /// Which part of that message, such as the second of several photos. The first is 0.
+    public var targetPart: Int
+    public init(tapback: Tapback, isRemoval: Bool = false, targetID: String?, targetPart: Int = 0) {
+        self.tapback = tapback; self.isRemoval = isRemoval; self.targetID = targetID; self.targetPart = targetPart
     }
 }
 

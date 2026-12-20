@@ -56,6 +56,23 @@ struct ReactionTests {
         #expect(counts(summary.mine) == [.liked: 1, .emoji("🔥"): 1])
     }
 
+    @Test("Each photo in a message keeps its own reactions")
+    func partsAreSeparate() throws {
+        let fixture = try DatabaseFixture()
+        try fixture.createSchema()
+        try fixture.execute("""
+            INSERT INTO chat (ROWID, style, chat_identifier) VALUES (1, 45, 'alice@example.com');
+            INSERT INTO message (ROWID, guid, date, is_from_me, associated_message_type, associated_message_guid) VALUES
+              (1, 'photos', 700000000, 1, 0, NULL), (2, 'love-first', 700000001, 0, 2000, 'p:0/photos'),
+              (3, 'love-second', 700000002, 0, 2000, 'p:1/photos'), (4, 'unlove-second', 700000003, 0, 3000, 'p:1/photos');
+            INSERT INTO chat_message_join SELECT 1, ROWID FROM message;
+            """)
+        let data = try MessagesImporter().load(from: fixture.url)
+        let range = DatePreset.allTime.resolve(availableDates: data.messages.map(\.date), calendar: calendar)
+        let summary = StatisticsEngine(dataset: data, calendar: calendar).report(in: range).reactionSummary
+        #expect(summary.theirs == [TapbackCount(tapback: .loved, count: 1)])
+    }
+
     @Test("A removal with no earlier add counts nothing, and a reaction added again after removal counts once")
     func unmatchedRemovalCountsNothing() {
         let records = [message("mine", date(2), in: "a", from: nil),

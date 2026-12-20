@@ -423,15 +423,16 @@ private extension Reaction {
         case _ where variant == 6: .emoji(emoji)
         default: .sticker
         }
-        self.init(tapback: tapback, isRemoval: code >= 3000, targetID: target.map(Self.messageID(target:)))
+        let (id, part) = target.map(Self.parse(target:)) ?? (nil, 0)
+        self.init(tapback: tapback, isRemoval: code >= 3000, targetID: id, targetPart: part)
     }
 
     /// "p:1/GUID" names part 1 of a message and "bp:GUID" its body. Either way the message is GUID,
     /// lowercased like `MessageRecord.id`.
-    static func messageID(target: String) -> String {
+    private static func parse(target: String) -> (id: String?, part: Int) {
         if target.hasPrefix("p:"), let slash = target.firstIndex(of: "/") {
-            return target[target.index(after: slash)...].lowercased()
+            return (target[target.index(after: slash)...].lowercased(), Int(target[..<slash].dropFirst(2)) ?? 0)
         }
-        return (target.hasPrefix("bp:") ? target.dropFirst(3) : Substring(target)).lowercased()
+        return ((target.hasPrefix("bp:") ? target.dropFirst(3) : Substring(target)).lowercased(), 0)
     }
 }
