@@ -1,27 +1,26 @@
 # Privacy
 
-Recount runs only on your Mac. It has no server, account, analytics, advertising code, or network client.
+**Everything Recount does happens locally on your Mac. Recount has no analytics or code that connects to the internet.**
+
+- Recount can’t change, send, or delete your messages.
+- Your statistics aren’t saved. They stay in memory and are gone when you quit the app.
+
+The rest of this page contains the technical details.
 
 ## What Recount reads
 
-**Messages.** Recount reads `~/Library/Messages/chat.db`, or a database file you open, through a read-only SQLite connection. It reads message dates, identifiers, direction, senders, conversation membership, participant phone numbers and email addresses, group titles, and event and status flags. [Parsing](Parsing.md) lists every field. Recount never edits the database, makes a copy of it, sends messages, or opens attachments.
+Recount reads `~/Library/Messages/chat.db`, or a database file you open, through a read-only SQLite connection. It reads message dates, identifiers, direction, senders, conversation membership, participant phone numbers and email addresses, group titles, and event and status flags. [Parsing](Parsing.md) lists every field.
 
-**Message text.** Recount reads message text for two features and nothing else. The text comes from `message.text` or, when that field is empty, from the string inside `message.attributedBody`, where recent versions of Messages store most bodies. Recount reads only that string, never the formatting, attachments, or other objects in the body:
+Recount reads message text for two features and doesn't save anything. The text comes from `message.text` or, when that field is empty, from the string inside `message.attributedBody`, where recent versions of Messages store most bodies. Recount never reads formatting, attachments, or other objects in the message. The two features:
 
-- **Emoji.** During each import, Recount reads message text on this Mac, counts the emoji in each message and discards the text.
-- **Word count** reads the text of one person's or group's messages in the selected dates, and only after you submit a word. Recount keeps only the word and the counts in memory, and saves no search history.
+- Emoji. During each import, Recount reads message text on this Mac, counts the emoji in each message and discards the text.
+- The word count reads the text of messages, and only after you use the feature. Recount keeps only the word and the counts in memory, and saves no history.
 
-An SQLite authorizer allows `message.text` and `message.attributedBody` only while one of those features is reading. It always blocks `subject`, `payload_data`, `message_summary_info`, and attachment `filename`, and every write.
+(An SQLite authorizer allows `message.text` and `message.attributedBody` only while one of those features is reading. It always blocks `subject`, `payload_data`, `message_summary_info`, and attachment `filename`, and every write.)
 
-**Messages folder.** At launch Recount checks access with a read-only SQLite query. If macOS refuses, **Get Started** lets you choose `~/Library/Messages` in the standard macOS folder picker. Selecting the folder covers the database and its companion files. Recount checks again before importing. You can also open a readable database copy.
+At launch, Recount checks for access to read your messages with a read-only SQLite query. If macOS refuses, the app asks you for access.
 
-If the folder selection doesn’t work, Recount offers a System Settings guide. On macOS 27.3 or later it directs you to **Files & Folders** for just the Messages folder. Earlier versions offer **Full Disk Access** as a fallback, which gives the app much broader access. While waiting for a change in Settings, Recount retries the query once a second.
-
-**Contacts.** Contacts is optional. Recount asks once during onboarding, before showing your messages for the first time, and you can turn it on later in Settings. With access, Recount looks up each imported phone number and email address on your Mac. It fetches contact identifiers, the fields needed to format a name, phone numbers, email addresses, and thumbnail photos. An address that matches more than one contact card gets no name or photo. Recount uses contact identifiers to count the addresses on one card as one person. It never edits your contacts. Names, photos, and identifiers refresh on each import and when you return to Recount after granting access in System Settings. **Refresh Names** in Settings updates them without importing messages again. If you turn access off, Recount drops them when you return. Without Contacts, Recount shows phone numbers, email addresses, and names you set, and counts each address as its own person.
-
-## What Recount keeps in memory
-
-The imported records, the statistics, and contact names, photos, and identifiers stay in memory until you quit or forget all data. Recount writes none of them to disk. It does not watch Messages for changes. It reads the database only at launch and when you import, refresh, or run a word count.
+Contacts access is optional, and you can turn it on later in Settings. With access, Recount looks up each phone number and email address on your Mac to show names and photos, and counts the addresses on one contact card as one person. It never edits your contacts, and it doesn’t save their names or photos.
 
 ## What Recount saves
 
@@ -30,12 +29,3 @@ Recount saves these choices in its preferences on your Mac, so they survive a re
 - People and groups you hid, stored as participant addresses and conversation identifiers.
 - Names you set with **Rename…**, stored with the same addresses and identifiers.
 - People whose addresses you show separately, stored as contact identifiers.
-- Whether you answered the Contacts question.
-
-## How to forget
-
-Quit Recount to release the imported data. To clear the current import and your saved choices, click **Forget All Data…** next to **Privacy** in Settings. Recount removes custom names, shows hidden people and groups again, and resets how it groups addresses. It remembers your answer to the Contacts prompt. Your messages and contacts stay unchanged.
-
-**Forget All Data** leaves macOS permissions unchanged. If you granted access in System Settings, review **Privacy & Security › Files & Folders**, **Full Disk Access**, or **Contacts**. Choosing a folder in the standard picker can allow access across launches without an entry in Files & Folders. Recount checks the database again at each launch and doesn’t save a bookmark.
-
-Recount runs with the hardened runtime and without App Sandbox. Its only entitlement is Contacts access.

@@ -133,7 +133,7 @@ private struct PrivacySetting: View {
                 .disabled(!store.hasDataToForget || store.importState.isLoading)
         } label: {
             SettingLabel(title: "Privacy", symbol: "lock.fill", color: .gray,
-                         detail: "Your messages are processed entirely on this Mac.")
+                         detail: "Your messages are processed entirely on this Mac. [Learn more](https://github.com/colinvkim/Recount/blob/main/Docs/Privacy.md)")
         }
         .confirmationDialog("Forget all Recount data?", isPresented: $confirmingForget, titleVisibility: .visible) {
             Button("Forget All Data", role: .destructive, action: store.forgetData)
@@ -148,6 +148,7 @@ private struct SettingLabel: View {
     let title: LocalizedStringKey
     let symbol: String
     let color: Color
+    /// Can hold a Markdown link.
     let detail: String
 
     var body: some View {
@@ -160,7 +161,7 @@ private struct SettingLabel: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                Text(detail).font(.callout).foregroundStyle(.secondary)
+                Text(LocalizedStringKey(detail)).font(.callout).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
