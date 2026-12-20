@@ -510,14 +510,13 @@ struct Punchcard: View {
     }
 }
 
-/// Every day of the selected period as a square, a year at a time. Arrow keys move the selection, across years too.
+/// Every day of the selected period as a square, a year at a time. Pointing at a day shows its counts.
 struct CalendarHeatmap: View {
     let days: [DateBucket]
     let calendar: Calendar
     let shownYear: Int?
     @Binding var year: Int?
     @State private var selectedDate: Date?
-    @FocusState private var isFocused: Bool
     private let cell: CGFloat = 13
     private let gap: CGFloat = 3
 
@@ -529,42 +528,38 @@ struct CalendarHeatmap: View {
         let shown = yearDays
         let offset = shown.first.map { HeatmapNavigation.leadingDays($0.date, calendar: calendar) } ?? 0
         VStack(alignment: .leading, spacing: 8) {
-            ScrollViewReader { proxy in
-                ScrollView(.horizontal) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        ZStack(alignment: .topLeading) {
-                            ForEach(HeatmapNavigation.monthMarkers(days: shown, calendar: calendar)) { marker in
-                                Text(DateLabels.month(marker.date, calendar: calendar))
-                                    .offset(x: CGFloat(marker.column) * (cell + gap))
-                            }
-                        }
-                        .font(.caption).foregroundStyle(.secondary)
-                        .frame(height: 14, alignment: .topLeading)
-                        LazyHGrid(rows: Array(repeating: GridItem(.fixed(cell), spacing: gap), count: 7), spacing: gap) {
-                            ForEach(0..<offset, id: \.self) { _ in Color.clear.frame(width: cell, height: cell) }
-                            ForEach(shown) { day in
-                                RoundedRectangle(cornerRadius: 3, style: .continuous)
-                                    .fill(HeatmapScale.style(level: scale.level(of: day.count)))
-                                    .frame(width: cell, height: cell)
-                                    .overlay {
-                                        if day.date == selectedDate {
-                                            RoundedRectangle(cornerRadius: 3, style: .continuous).strokeBorder(.primary, lineWidth: 1.5)
-                                        }
-                                    }
-                                    .onTapGesture { selectedDate = day.date; isFocused = true }
-                                    .help("\(DateLabels.day(day.date, calendar: calendar, includeYear: true)): \(day.count.formatted()) messages")
-                            }
+            ScrollView(.horizontal) {
+                VStack(alignment: .leading, spacing: 4) {
+                    ZStack(alignment: .topLeading) {
+                        ForEach(HeatmapNavigation.monthMarkers(days: shown, calendar: calendar)) { marker in
+                            Text(DateLabels.month(marker.date, calendar: calendar))
+                                .offset(x: CGFloat(marker.column) * (cell + gap))
                         }
                     }
-                    .padding(2)
+                    .font(.caption).foregroundStyle(.secondary)
+                    .frame(height: 14, alignment: .topLeading)
+                    LazyHGrid(rows: Array(repeating: GridItem(.fixed(cell), spacing: gap), count: 7), spacing: gap) {
+                        ForEach(0..<offset, id: \.self) { _ in Color.clear.frame(width: cell, height: cell) }
+                        ForEach(shown) { day in
+                            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                .fill(HeatmapScale.style(level: scale.level(of: day.count)))
+                                .frame(width: cell, height: cell)
+                                .overlay {
+                                    if day.date == selectedDate {
+                                        RoundedRectangle(cornerRadius: 3, style: .continuous).strokeBorder(.primary, lineWidth: 1.5)
+                                    }
+                                }
+                                .onHover { if $0 { selectedDate = day.date } }
+                        }
+                    }
+                    // Cleared here rather than by each square, so crossing the gaps between them doesn't flicker.
+                    .onHover { if !$0 { selectedDate = nil } }
                 }
-                // Too narrow for the year, it starts at the latest days.
-                .defaultScrollAnchor(.trailing, for: .initialOffset)
-                .id(shownYear)
-                .onChange(of: selectedDate) { _, date in
-                    if let date { proxy.scrollTo(date) }
-                }
+                .padding(2)
             }
+            // Too narrow for the year, it starts at the latest days.
+            .defaultScrollAnchor(.trailing, for: .initialOffset)
+            .id(shownYear)
             HStack {
                 Text(summary).font(.callout).foregroundStyle(.secondary)
                 Spacer()
@@ -573,18 +568,6 @@ struct CalendarHeatmap: View {
         }
         .onChange(of: shownYear) { _, year in
             if let date = selectedDate, calendar.component(.year, from: date) != year { selectedDate = nil }
-        }
-        .focusable()
-        .focused($isFocused)
-        .focusEffectDisabled()
-        .onMoveCommand { direction in
-            switch direction {
-            case .left: move(byDays: -7)
-            case .right: move(byDays: 7)
-            case .up: move(byDays: -1)
-            case .down: move(byDays: 1)
-            @unknown default: break
-            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Messages by day")
@@ -610,7 +593,7 @@ struct CalendarHeatmap: View {
     }
 
     private var summary: String {
-        guard let selected else { return "Click a day, then use the arrow keys." }
+        guard let selected else { return "Hover over a day to see its messages." }
         let date = DateLabels.day(selected.date, calendar: calendar, includeYear: true)
         return "\(date): \(selected.count.formatted()) messages, \(selected.sent.formatted()) sent"
     }
