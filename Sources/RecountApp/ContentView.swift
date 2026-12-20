@@ -187,8 +187,14 @@ private struct Sidebar: View {
             } icon: {
                 avatar()
             }
+            .padding(.vertical, 4)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            // Reaches into the row's side margins. The list would cut it off at the top and bottom ones, so the
+            // label has those instead.
+            .contentShape(.rect.inset(by: -20))
         }
         .buttonStyle(.plain)
+        .listRowInsets(.vertical, 0)
     }
 
     private var footer: some View {
