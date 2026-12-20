@@ -181,41 +181,44 @@ private struct DatasetReader {
 
     /// Never selects * or joins attachments. The text (or the body's string) is analyzed in
     /// memory and only its emoji counts are kept. The edit summary is read only for messages
-    /// with an edit date, and only whether it shows an edit is kept.
+    /// with an edit date or no text, which is where Messages records edits and Undo Send.
     /// Attachment-only and multipart bubbles use the same single message identifier.
     mutating func readMessages() throws {
         var fields = ["m.ROWID"] + RawMessage.columns.map { messageColumns.column($0, prefix: "m.") } + ["j.chat_id"]
         let chatColumn = Int32(fields.count - 1)
         fields += ["text", "attributedBody"].map { messageColumns.column($0, prefix: "m.") }
-        fields.append(messageColumns.isSuperset(of: ["date_edited", "message_summary_info"])
-            ? "CASE WHEN m.date_edited > 0 THEN m.message_summary_info END" : "NULL")
+        let column = { [messageColumns] in messageColumns.column($0, prefix: "m.") }
+        fields.append("""
+            CASE WHEN \(column("date_edited")) > 0 OR (COALESCE(\(column("text")), '') = '' AND \(column("attributedBody")) IS NULL)
+            THEN \(column("message_summary_info")) END
+            """)
         let query = """
             SELECT \(fields.joined(separator: ", "))
             FROM message AS m LEFT JOIN chat_message_join AS j ON j.message_id = m.ROWID
             ORDER BY m.ROWID, j.chat_id
             """
         // A message has one row for each chat it is in, so add it once its last row is read.
-        var pending: (message: RawMessage, text: String?, isEdited: Bool)?
+        var pending: (message: RawMessage, text: String?, edits: EditSummary?)?
         var chats = Set<Int64>()
         var scannedRows = 0
         try database.query(query) { row in
             scannedRows += 1
             if scannedRows.isMultiple(of: 4096) { try Task.checkCancellation() }
             if pending?.message.rowID != row.integer(0) {
-                if let pending { try add(pending.message, in: chats, text: pending.text, isEdited: pending.isEdited) }
+                if let pending { try add(pending.message, in: chats, text: pending.text, edits: pending.edits) }
                 let message = RawMessage(row: row)
                 let isMessage = message.classification.kind == .message
                 pending = (message,
                            isMessage ? AttributedBody.text(plain: row.string(chatColumn + 1), body: row.blob(chatColumn + 2)) : nil,
-                           isMessage && row.blob(chatColumn + 3).map(EditSummary.showsEdit) == true)
+                           isMessage ? row.blob(chatColumn + 3).flatMap(EditSummary.init) : nil)
                 chats.removeAll(keepingCapacity: true)
             }
             if let chat = row.optionalInteger(chatColumn) { chats.insert(chat) }
         }
-        if let pending { try add(pending.message, in: chats, text: pending.text, isEdited: pending.isEdited) }
+        if let pending { try add(pending.message, in: chats, text: pending.text, edits: pending.edits) }
     }
 
-    private mutating func add(_ message: RawMessage, in chats: Set<Int64>, text: String?, isEdited: Bool) throws {
+    private mutating func add(_ message: RawMessage, in chats: Set<Int64>, text: String?, edits: EditSummary?) throws {
         guard let date = Date(messagesTimestamp: message.date) else { invalidDates += 1; return }
         if message.isFromMe && message.isSent == 0 && (message.dateDelivered ?? 0) <= 0 {
             unsent += 1
@@ -240,13 +243,11 @@ private struct DatasetReader {
         } else {
             duplicates += 1
         }
-        // A later duplicate can carry the retraction date. Count the original sender once.
-        // Edits and missing text alone are not evidence of Undo Send.
-        if kind == .message, let retracted = Date(messagesTimestamp: message.dateRetracted),
-           let index = messageIndexes[id], records[index].kind == .message, retracted >= records[index].date {
-            retractedIndexes.insert(index)
+        // A later duplicate can carry the edit or Undo Send. Count the original once.
+        if let edits, let index = messageIndexes[id], records[index].kind == .message {
+            if edits.isEdited { records[index].isEdited = true }
+            if edits.isUnsent { retractedIndexes.insert(index) }
         }
-        if isEdited, let index = messageIndexes[id] { records[index].isEdited = true }
     }
 
     /// When a message's chats disagree, prefer a group, then the lowest conversation ID.
@@ -326,7 +327,7 @@ private struct RawMessage {
     static let columns = ["guid", "date", "is_from_me", "handle_id", "associated_message_type",
                           "item_type", "group_action_type", "is_system_message", "is_service_message",
                           "balloon_bundle_id", "associated_message_guid", "is_sent", "date_delivered",
-                          "associated_message_emoji", "date_retracted"]
+                          "associated_message_emoji"]
 
     let rowID: Int64
     let guid: String?
@@ -342,7 +343,6 @@ private struct RawMessage {
     let associatedGUID: String?
     let isSent: Int64?
     let dateDelivered: Int64?
-    let dateRetracted: Int64?
     let reaction: Reaction?
 
     init(row: MetadataRow) {
@@ -352,7 +352,6 @@ private struct RawMessage {
         isSystem = row.integer(8) != 0; isService = row.integer(9) != 0
         balloonID = row.nonemptyString(10); associatedGUID = row.nonemptyString(11)
         isSent = row.optionalInteger(12); dateDelivered = row.optionalInteger(13)
-        dateRetracted = row.optionalInteger(15)
         reaction = Reaction(code: associatedType, emoji: row.nonemptyString(14), target: associatedGUID)
     }
 

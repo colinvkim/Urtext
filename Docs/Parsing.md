@@ -4,13 +4,13 @@
 
 Recount opens `chat.db` (or the file you choose) read-only and runs the whole import in one transaction, so everything comes from the same snapshot, including records still in the write-ahead log. It never writes to the database or copies it. SQLite may still use the `-shm` file to coordinate readers.
 
-As a second guard, an SQLite authorizer blocks every write and any column named `text`, `subject`, `attributedBody`, `payload_data`, `message_summary_info`, or `filename`. The only exceptions are in `message`: `text` and `attributedBody`, which emoji and word counts need, and `message_summary_info`, which says whether a message was edited.
+As a second guard, an SQLite authorizer blocks every write and any column named `text`, `subject`, `attributedBody`, `payload_data`, `message_summary_info`, or `filename`. The only exceptions are in `message`: `text` and `attributedBody`, which emoji and word counts need, and `message_summary_info`, which says whether a message was edited or unsent.
 
 These are the fields it reads. Optional columns that an older database lacks read as `NULL`.
 
 | Table | Fields |
 |---|---|
-| `message` | row ID, `guid`, `date`, `is_from_me`, `handle_id`, `associated_message_type`, `associated_message_guid`, `associated_message_emoji`, `item_type`, `group_action_type`, `date_edited`, `date_retracted`, `date_delivered`, `is_sent`, `is_system_message`, `is_service_message`, `balloon_bundle_id`, `text`, `attributedBody`, `message_summary_info` |
+| `message` | row ID, `guid`, `date`, `is_from_me`, `handle_id`, `associated_message_type`, `associated_message_guid`, `associated_message_emoji`, `item_type`, `group_action_type`, `date_edited`, `date_delivered`, `is_sent`, `is_system_message`, `is_service_message`, `balloon_bundle_id`, `text`, `attributedBody`, `message_summary_info` |
 | `chat` | row ID, `style`, `chat_identifier`, `display_name`, `guid` |
 | `handle` | row ID, `id` (the phone number or email address) |
 | `chat_message_join` | which chats a message is in |
@@ -30,9 +30,13 @@ These don’t count as messages:
 - **Edits.** An edited message still counts once, on its original date.
 - **Skipped rows**: outgoing messages marked as neither sent nor delivered, and rows with no conversation or no valid date. Import notes say how many were skipped.
 
-**Undo Send.** An unsent message still counts. If the database has a valid `date_retracted`, an import note counts it, with yours and everyone else’s separate. Recount never guesses from an edit or an empty message.
+**Undo Send.** An unsent message still counts. An import note says how many there are, with yours and everyone else’s separate. A message with only some parts unsent is included.
 
 Import notes are in **Help › How Recount Counts**.
+
+### Edited and unsent messages
+
+Messages sets `date_edited` for both edits and Undo Send, so the date can’t tell them apart. For messages with that date or no text, Recount checks `message_summary_info`: `ec` lists the edited parts and `rp` lists the unsent ones. A message counts as edited if it has an edited part that wasn’t unsent.
 
 ### Reactions
 
@@ -92,7 +96,7 @@ It matches whole words: `hello` doesn’t match `shellow` or `hello123`. Contrac
 - **Active days** have at least one message. **Days you both texted** have one from each side.
 - **Conversations** start after six hours of silence in a chat. Whoever sends the first message started it.
 - **Reply time** is the median wait, from the first unanswered message to the reply. Direct messages only.
-- **Messages edited** counts each edited message once, however many times it changed, on the date it was sent. Messages sets `date_edited` for Undo Send too, so for messages with that date, Recount checks `message_summary_info` for an edited part that wasn’t unsent.
+- **Messages edited** counts each edited message once, however many times it changed, on the date it was sent.
 - **Longest streak** is the most days in a row with a message. The earliest wins a tie.
 - **Changes** shows up to three people each way whose total rose or fell by at least 10.
 - **Highlights** about a person or group only appear when there’s no tie. A streak needs at least two days, and the fastest replier at least 20 replies.
@@ -107,4 +111,3 @@ It matches whole words: `hello` doesn’t match `shellow` or `hello123`. Contrac
 - Apple doesn’t document `chat.db`, so a macOS update could change it. Older databases may lack columns, and import notes say so.
 - Recount only sees messages stored on this Mac, not ones kept only in [iCloud](https://support.apple.com/guide/icloud/set-up-messages-mm0de0d4528d/icloud).
 - Earlier versions of edited messages aren’t counted. Emoji and word counts use the latest text.
-- Undo Send often leaves no date, so that count can be too low. No note doesn’t mean nothing was unsent.

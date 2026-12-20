@@ -16,7 +16,7 @@ Recount reads message text for two features and doesn't save anything. The text 
 - Emoji. During each import, Recount reads message text on this Mac, counts the emoji in each message and discards the text.
 - The word count reads the text of messages, and only after you use the feature. Recount keeps only the word and the counts in memory, and saves no history.
 
-To count edited messages, Recount also reads `message.message_summary_info` for messages that have an edit date. That field can hold earlier versions of the message. Recount only checks whether it lists an edit, then discards it.
+To count edited and unsent messages, Recount also reads `message.message_summary_info` for messages that have an edit date or no text. That field can hold earlier versions of the message. Recount only checks which parts were edited or unsent, then discards it.
 
 (An SQLite authorizer always blocks `subject`, `payload_data`, and attachment `filename`, and every write.)
 

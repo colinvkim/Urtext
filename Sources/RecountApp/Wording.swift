@@ -106,7 +106,7 @@ extension ImportNote {
         case .invalidDates(let count): "Skipped \(plural(count, "record")) with no valid date."
         case .unsentMessages(let count): "Skipped \(plural(count, "outgoing message")) marked as neither sent nor delivered."
         case .retractedMessages(let mine, let others):
-            "This import records \(plural(mine, "retraction")) by you and \(others.formatted()) by others."
+            "Counted \(plural(mine + others, "unsent message")): \(mine.formatted()) by you and \(others.formatted()) by others."
         case .duplicateMessages(let count): "Counted \(plural(count, "repeated message")) once."
         case .unknownSenders(let count): "No phone number or email address was available for \(plural(count, "sender"))."
         case .uncertainConversations(let count): "Recount couldn’t identify all participants in \(plural(count, "conversation"))."

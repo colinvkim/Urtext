@@ -19,7 +19,7 @@ struct CountingGuide: View {
                 }
 
                 topic("Messages", "Each message counts once, even if it’s just a photo. Edits, reactions and changes to a group don’t add to the total. Recount can only see messages stored on this Mac.")
-                topic("Undo Send", "A message can still count after someone takes it back. The import notes include only retractions with a recorded date, which is often missing.")
+                topic("Undo Send", "Unsent messages still count. The import notes show how many there are.")
                 topic("People and groups", "The People section includes only direct messages. If you hide someone, their messages in group chats still count.")
                 topic("Multiple addresses", "Recount groups numbers and email addresses on the same contact card. To count them separately, choose Show Addresses Separately on the person’s page.")
                 topic("Active days and streaks", "A day is active if anyone sent a message. A streak is a series of consecutive active days. Dates follow this Mac’s time zone.")
