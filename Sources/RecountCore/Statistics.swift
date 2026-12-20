@@ -19,8 +19,9 @@ public enum DatePreset: CaseIterable, Identifiable, Sendable {
         switch self {
         case .thisYear:
             let previousStart = calendar.date(byAdding: .year, value: -1, to: yearStart)!
-            // Compare the same calendar dates last year, including today's entire day.
-            let previousEnd = calendar.date(byAdding: .year, value: -1, to: tomorrow)!
+            // Compare the same calendar dates last year, including all of today's date. Going back from tomorrow would
+            // miss a day when tomorrow is February 29.
+            let previousEnd = calendar.startOfNextDay(after: calendar.date(byAdding: .year, value: -1, to: today)!)
             return DateRange(start: yearStart, end: tomorrow,
                              previousInterval: DateInterval(start: previousStart, end: previousEnd))
         case .lastYear:

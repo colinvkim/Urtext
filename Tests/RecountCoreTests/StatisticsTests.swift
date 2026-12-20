@@ -217,4 +217,15 @@ struct StatisticsTests {
         #expect(short.end == date(month, day + 1))
         #expect(short.previousRange?.start == date(month, day - 1))
     }
+
+    @Test("This Year compares the same dates around a leap day")
+    func leapDayComparison() {
+        func previousEnd(_ year: Int, _ month: Int, _ day: Int) -> Date? {
+            DatePreset.thisYear.resolve(now: date(year, month, day), calendar: calendar).previousRange?.end
+        }
+        #expect(previousEnd(2028, 2, 28) == date(2027, 3, 1, 0))
+        #expect(previousEnd(2028, 2, 29) == date(2027, 3, 1, 0))
+        #expect(previousEnd(2028, 3, 1) == date(2027, 3, 2, 0))
+        #expect(previousEnd(2029, 2, 28) == date(2028, 2, 29, 0))
+    }
 }
