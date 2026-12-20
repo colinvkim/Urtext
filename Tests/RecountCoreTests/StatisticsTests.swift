@@ -38,7 +38,6 @@ struct StatisticsTests {
         let received = message("attachment-only", date(2025, 3, 8, 13))
         let records = [sent, received, sent,
                        message("reaction", date(2025, 3, 8), kind: .reaction),
-                       message("edit", date(2025, 3, 8), kind: .edit),
                        message("system", date(2025, 3, 8), kind: .system)]
         let report = StatisticsEngine(dataset: dataset(records), calendar: calendar)
             .report(in: range(date(2025, 3, 8, 0), date(2025, 3, 9, 0)))

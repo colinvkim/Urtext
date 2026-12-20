@@ -55,7 +55,7 @@ struct ImporterTests {
             """)
         let before = try Data(contentsOf: fixture.url)
         let dataset = try MessagesImporter().load(from: fixture.url)
-        #expect(dataset.messages.count == 6)
+        #expect(dataset.messages.count == 5)
         #expect(dataset.messages.first { $0.id == "original" }?.emojiCounts == ["😂": 2, "👩🏽‍💻": 1])
         #expect(dataset.messages.first { $0.id == "missing-text" }?.emojiCounts == nil)
         #expect(dataset.messages.first { $0.id == "no-emoji" }?.emojiCounts == [:])
@@ -118,10 +118,10 @@ struct ImporterTests {
         try fixture.createSchema()
         try fixture.execute("ALTER TABLE message ADD COLUMN subject TEXT; CREATE TABLE attachment (filename TEXT); CREATE TABLE other (text TEXT);")
         let database = try MetadataDatabase(url: fixture.url)
-        for field in ["text", "attributedBody"] {
+        for field in ["text", "attributedBody", "message_summary_info"] {
             try database.execute("SELECT \(field) FROM message")
         }
-        for field in ["subject", "payload_data", "message_summary_info"] {
+        for field in ["subject", "payload_data"] {
             #expect(throws: MessagesImportError.self) { try database.execute("SELECT \(field) FROM message") }
         }
         #expect(throws: MessagesImportError.self) { try database.execute("SELECT filename FROM attachment") }
@@ -180,11 +180,8 @@ struct ImporterTests {
         #expect(dataset.messages.filter { $0.kind == .message }.count == 3)
         #expect(dataset.messages.filter { $0.kind == .reaction }.count == 7)
         #expect(dataset.messages.filter { $0.kind == .system }.count == 9)
-        #expect(dataset.messages.filter { $0.kind == .edit }.count == 1)
         #expect(dataset.messages.first { $0.id == "original" }?.kind == .message)
-        #expect(dataset.messages.first { $0.kind == .edit }?.date == Date(timeIntervalSinceReferenceDate: 700000020))
         #expect(dataset.notes.contains(.unrecognizedEvents(2)))
-        #expect(dataset.notes.contains(.editedMessages(1)))
         #expect(dataset.messages.filter { $0.kind != .reaction }.allSatisfy { $0.reaction == nil })
         // This schema has no emoji column, so the emoji reaction can't say which emoji it was.
         #expect(dataset.messages.first { $0.id == "emoji" }?.reaction == Reaction(tapback: .emoji(nil), targetID: nil))
@@ -455,8 +452,56 @@ struct ImporterTests {
         let data = try MessagesImporter().load(from: fixture.url)
         #expect(data.notes.contains(.retractedMessages(byMe: 1, byOthers: 2)))
         #expect(data.notes.contains(.unsentMessages(1)))
-        #expect(data.notes.contains(.editedMessages(1)))
         #expect(data.messages.filter { $0.kind == .message }.map(\.id) == ["mine", "received", "their2", "edited", "invalid"])
+    }
+
+    @Test("A message counts as edited only when its summary lists an edited part that wasn't unsent")
+    func editedMessages() throws {
+        func summary(edited: [String] = [], unsent: [Int] = []) throws -> String {
+            var plist: [String: Any] = ["otr": ["0": ["lo": 0, "le": 4]]]
+            if !edited.isEmpty {
+                plist["ec"] = Dictionary(uniqueKeysWithValues: edited.map { ($0, [["t": Data("secret".utf8), "d": 700000000.5]]) })
+            }
+            if !unsent.isEmpty { plist["rp"] = unsent }
+            let data = try PropertyListSerialization.data(fromPropertyList: plist, format: .binary, options: 0)
+            return "X'\(data.map { String(format: "%02X", $0) }.joined())'"
+        }
+        let fixture = try DatabaseFixture()
+        try fixture.createSchema()
+        try fixture.execute("""
+            INSERT INTO chat (ROWID, style, chat_identifier) VALUES (1, 45, 'person@example.com');
+            INSERT INTO message (ROWID, guid, date, is_from_me, text, date_edited, message_summary_info) VALUES
+              (1, 'edited',           700000000, 1, 'new', 700000010, \(try summary(edited: ["0"]))),
+              (2, 'unsent',           700000001, 0, NULL,  700000011, \(try summary(unsent: [0]))),
+              (3, 'edited-unsent',    700000002, 0, NULL,  700000012, \(try summary(edited: ["0"], unsent: [0]))),
+              (4, 'photo-unsent',     700000003, 0, 'caption', 700000013, \(try summary(unsent: [0]))),
+              (5, 'text-edited-photo-unsent', 700000004, 0, 'caption', 700000014, \(try summary(edited: ["1"], unsent: [0]))),
+              (6, 'date-only',        700000005, 0, 'text', 700000015, \(try summary())),
+              (7, 'no-summary',       700000006, 0, 'text', 700000016, NULL),
+              (8, 'damaged',          700000007, 0, 'text', 700000017, X'FD010203'),
+              (9, 'no-edit-date',     700000008, 0, 'text', 0, \(try summary())),
+              (10, 'copied',          700000009, 0, 'text', 0, NULL),
+              (11, 'COPIED',          700000009, 0, 'text', 700000018, \(try summary(edited: ["0"])));
+            INSERT INTO chat_message_join SELECT 1, ROWID FROM message;
+            """)
+        let data = try MessagesImporter().load(from: fixture.url)
+        #expect(data.messages.filter(\.isEdited).map(\.id) == ["edited", "text-edited-photo-unsent", "copied"])
+        #expect(data.notes.contains(.editedMessages(3)))
+        #expect(data.messages.count == 10)
+        #expect(!String(decoding: try JSONEncoder().encode(data), as: UTF8.self).contains("secret"))
+    }
+
+    @Test("Databases without an edit summary column import with no edited messages")
+    func missingEditSummaryColumn() throws {
+        let fixture = try DatabaseFixture()
+        try fixture.createSchema()
+        try fixture.execute("""
+            ALTER TABLE message DROP COLUMN message_summary_info;
+            INSERT INTO chat (ROWID, style, chat_identifier) VALUES (1, 45, 'person@example.com');
+            INSERT INTO message (ROWID, guid, date, is_from_me, text, date_edited) VALUES (1, 'old', 700000000, 1, 'text', 700000010);
+            INSERT INTO chat_message_join VALUES (1, 1);
+            """)
+        #expect(try MessagesImporter().load(from: fixture.url).messages.map(\.isEdited) == [false])
     }
 
     @Test("A poll creation is one message; poll updates are events")

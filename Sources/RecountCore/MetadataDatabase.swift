@@ -34,8 +34,8 @@ final class MetadataDatabase {
         }
         connection = db
         sqlite3_busy_timeout(connection, 3_000)
-        // A second guard: of the content fields, permit only message.text and message.attributedBody.
-        // Deny the others and every SQL write even if a future query changes.
+        // A second guard: of the content fields, permit only message's text, attributedBody, and
+        // message_summary_info. Deny the others and every SQL write even if a future query changes.
         sqlite3_set_authorizer(connection, { _, action, first, second, _, _ in
             switch action {
             case SQLITE_SELECT, SQLITE_FUNCTION, SQLITE_TRANSACTION: return SQLITE_OK
@@ -45,7 +45,7 @@ final class MetadataDatabase {
             case SQLITE_READ:
                 let table = first.map { String(cString: $0).lowercased() } ?? ""
                 let field = second.map { String(cString: $0).lowercased() } ?? ""
-                if table == "message", field == "text" || field == "attributedbody" { return SQLITE_OK }
+                if table == "message", ["text", "attributedbody", "message_summary_info"].contains(field) { return SQLITE_OK }
                 let contentFields: Set<String> = ["text", "subject", "attributedbody", "payload_data", "message_summary_info", "filename"]
                 return contentFields.contains(field) ? SQLITE_DENY : SQLITE_OK
             default: return SQLITE_DENY

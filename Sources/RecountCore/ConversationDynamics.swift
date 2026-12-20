@@ -18,6 +18,9 @@ public struct ConversationDynamics: Sendable, Hashable {
     public var theirReplies: ReplyTime?
     /// The longest run of consecutive calendar days with a message. Ties go to the earliest run.
     public var longestStreak: DayStreak?
+    /// Messages I edited, each counted once however often it changed.
+    public var editedByMe: Int
+    public var editedByOthers: Int
 
     public var sessions: Int { startedByMe + startedByOthers }
 }

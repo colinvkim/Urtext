@@ -1,7 +1,7 @@
 import Foundation
 
 public enum MessageKind: String, Codable, Sendable {
-    case message, reaction, system, edit
+    case message, reaction, system
 }
 
 public struct MessageRecord: Codable, Identifiable, Sendable, Hashable {
@@ -15,14 +15,17 @@ public struct MessageRecord: Codable, Identifiable, Sendable, Hashable {
     public var sourceRowID: Int64?
     /// Nil means text was unavailable; an empty dictionary means no emoji were found.
     public var emojiCounts: [String: Int]?
+    /// Whether the sender edited the message after sending it, however many times.
+    public var isEdited: Bool
     /// What a reaction record adds or removes. Nil for every other kind.
     public var reaction: Reaction?
     public init(id: String, date: Date, conversationID: String, senderID: String?, isFromMe: Bool, kind: MessageKind = .message,
-                emojiCounts: [String: Int]? = nil, sourceRowID: Int64? = nil, reaction: Reaction? = nil) {
+                emojiCounts: [String: Int]? = nil, sourceRowID: Int64? = nil, isEdited: Bool = false, reaction: Reaction? = nil) {
         self.id = id; self.date = date; self.conversationID = conversationID
         self.senderID = senderID; self.isFromMe = isFromMe; self.kind = kind
         self.emojiCounts = emojiCounts
         self.sourceRowID = sourceRowID
+        self.isEdited = isEdited
         self.reaction = reaction
     }
 }

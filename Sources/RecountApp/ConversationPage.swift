@@ -196,6 +196,12 @@ struct ConversationPage: View {
                                  })
                         StatView(title: "Busiest hour", value: report.busiestHour.map { DateLabels.hour($0) } ?? "None")
                     }
+                    if group == nil {
+                        GridRow {
+                            StatView(title: "Messages you edited", value: dynamics.editedByMe.formatted())
+                            StatView(title: "Messages \(firstName ?? "they") edited", value: dynamics.editedByOthers.formatted())
+                        }
+                    }
                 }
             }
         }

@@ -16,6 +16,22 @@ struct ConversationDynamicsTests {
         let sender = me ? nil : ["a": "alice", "b": "bob"][chat] ?? "alice"
         return MessageRecord(id: id, date: date, conversationID: chat, senderID: sender, isFromMe: me)
     }
+    @Test("Edited messages count for whoever sent them, in the selected chat and dates")
+    func editedMessages() {
+        func edited(_ id: String, _ date: Date, chat: String = "a", me: Bool = false) -> MessageRecord {
+            var record = message(id, date, chat: chat, me: me)
+            record.isEdited = true
+            return record
+        }
+        let report = engine([message("plain", date(3, 1)), edited("mine", date(3, 1), me: true),
+                             edited("hers", date(3, 1)), edited("hers2", date(3, 2)),
+                             edited("bob", date(3, 1), chat: "b"), edited("later", date(4, 1), me: true)])
+            .report(for: .person("alice"), in: DateRange(start: date(3, 1, 0), end: date(3, 3, 0)))
+        #expect(report.dynamics.editedByMe == 1)
+        #expect(report.dynamics.editedByOthers == 2)
+        #expect(report.total == 4)
+    }
+
     private func engine(_ messages: [MessageRecord]) -> StatisticsEngine {
         let people = [Person(id: "alice", addresses: ["alice@example.com"]), Person(id: "bob", addresses: ["bob@example.com"])]
         let conversations = [Conversation(id: "a", title: "Alice", participantIDs: ["alice"], isGroup: false),

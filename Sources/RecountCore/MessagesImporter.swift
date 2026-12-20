@@ -38,8 +38,6 @@ private struct DatasetReader {
     private var records: [MessageRecord] = []
     /// Positions in `records` by message ID.
     private var messageIndexes: [String: Int] = [:]
-    /// Positions in `records` of each message's edit event, by message ID.
-    private var editIndexes: [String: Int] = [:]
 
     private var unknownHandles = Set<Int64>()
     private var uncertainChats = 0
@@ -181,39 +179,43 @@ private struct DatasetReader {
 
     // MARK: Messages
 
-    /// Never selects *, joins attachments, or decodes edit history. The text (or the
-    /// body's string) is analyzed in memory and only its emoji counts are kept.
+    /// Never selects * or joins attachments. The text (or the body's string) is analyzed in
+    /// memory and only its emoji counts are kept. The edit summary is read only for messages
+    /// with an edit date, and only whether it shows an edit is kept.
     /// Attachment-only and multipart bubbles use the same single message identifier.
     mutating func readMessages() throws {
         var fields = ["m.ROWID"] + RawMessage.columns.map { messageColumns.column($0, prefix: "m.") } + ["j.chat_id"]
         let chatColumn = Int32(fields.count - 1)
         fields += ["text", "attributedBody"].map { messageColumns.column($0, prefix: "m.") }
+        fields.append(messageColumns.isSuperset(of: ["date_edited", "message_summary_info"])
+            ? "CASE WHEN m.date_edited > 0 THEN m.message_summary_info END" : "NULL")
         let query = """
             SELECT \(fields.joined(separator: ", "))
             FROM message AS m LEFT JOIN chat_message_join AS j ON j.message_id = m.ROWID
             ORDER BY m.ROWID, j.chat_id
             """
         // A message has one row for each chat it is in, so add it once its last row is read.
-        var pending: (message: RawMessage, text: String?)?
+        var pending: (message: RawMessage, text: String?, isEdited: Bool)?
         var chats = Set<Int64>()
         var scannedRows = 0
         try database.query(query) { row in
             scannedRows += 1
             if scannedRows.isMultiple(of: 4096) { try Task.checkCancellation() }
             if pending?.message.rowID != row.integer(0) {
-                if let pending { try add(pending.message, in: chats, text: pending.text) }
+                if let pending { try add(pending.message, in: chats, text: pending.text, isEdited: pending.isEdited) }
                 let message = RawMessage(row: row)
-                let text = message.classification.kind == .message
-                    ? AttributedBody.text(plain: row.string(chatColumn + 1), body: row.blob(chatColumn + 2)) : nil
-                pending = (message, text)
+                let isMessage = message.classification.kind == .message
+                pending = (message,
+                           isMessage ? AttributedBody.text(plain: row.string(chatColumn + 1), body: row.blob(chatColumn + 2)) : nil,
+                           isMessage && row.blob(chatColumn + 3).map(EditSummary.showsEdit) == true)
                 chats.removeAll(keepingCapacity: true)
             }
             if let chat = row.optionalInteger(chatColumn) { chats.insert(chat) }
         }
-        if let pending { try add(pending.message, in: chats, text: pending.text) }
+        if let pending { try add(pending.message, in: chats, text: pending.text, isEdited: pending.isEdited) }
     }
 
-    private mutating func add(_ message: RawMessage, in chats: Set<Int64>, text: String?) throws {
+    private mutating func add(_ message: RawMessage, in chats: Set<Int64>, text: String?, isEdited: Bool) throws {
         guard let date = Date(messagesTimestamp: message.date) else { invalidDates += 1; return }
         if message.isFromMe && message.isSent == 0 && (message.dateDelivered ?? 0) <= 0 {
             unsent += 1
@@ -244,7 +246,7 @@ private struct DatasetReader {
            let index = messageIndexes[id], records[index].kind == .message, retracted >= records[index].date {
             retractedIndexes.insert(index)
         }
-        if kind == .message, let editDate = Date(messagesTimestamp: message.dateEdited) { addEdit(of: id, at: editDate) }
+        if isEdited, let index = messageIndexes[id] { records[index].isEdited = true }
     }
 
     /// When a message's chats disagree, prefer a group, then the lowest conversation ID.
@@ -258,22 +260,6 @@ private struct DatasetReader {
         if message.isFromMe { return nil }
         if let handle = message.handleID, handle > 0 { return personID(forHandle: handle) }
         return conversations[conversationID]?.personID ?? addUnknownPerson("unknown:sender:\(conversationID)")
-    }
-
-    /// date_edited belongs to the original message, not another sent message.
-    /// Expose one latest-edit event separately without opening edit-history content.
-    private mutating func addEdit(of id: String, at date: Date) {
-        if let index = editIndexes[id] {
-            records[index].date = max(records[index].date, date)
-        } else if let original = messageIndexes[id] {
-            var event = records[original]
-            event.id = "latest-edit:\(id)"
-            event.kind = .edit
-            event.date = date
-            event.emojiCounts = nil
-            editIndexes[id] = records.count
-            records.append(event)
-        }
     }
 
     // MARK: Result
@@ -301,7 +287,7 @@ private struct DatasetReader {
             (invalidDates, ImportNote.invalidDates), (unsent, ImportNote.unsentMessages),
             (duplicates, ImportNote.duplicateMessages), (unknownHandles.count, ImportNote.unknownSenders),
             (uncertainChats, ImportNote.uncertainConversations), (unrecognizedEvents, ImportNote.unrecognizedEvents),
-            (editIndexes.count, ImportNote.editedMessages), (withoutText, ImportNote.messagesWithoutText)
+            (records.count { $0.isEdited }, ImportNote.editedMessages), (withoutText, ImportNote.messagesWithoutText)
         ]
         return notes + counted.compactMap { count, note in count > 0 ? note(count) : nil }
     }
@@ -338,7 +324,7 @@ private struct RawChat {
 private struct RawMessage {
     /// The columns `init(row:)` reads after the row ID, in order.
     static let columns = ["guid", "date", "is_from_me", "handle_id", "associated_message_type",
-                          "item_type", "group_action_type", "date_edited", "is_system_message", "is_service_message",
+                          "item_type", "group_action_type", "is_system_message", "is_service_message",
                           "balloon_bundle_id", "associated_message_guid", "is_sent", "date_delivered",
                           "associated_message_emoji", "date_retracted"]
 
@@ -350,7 +336,6 @@ private struct RawMessage {
     let associatedType: Int64?
     let itemType: Int64
     let groupAction: Int64
-    let dateEdited: Int64?
     let isSystem: Bool
     let isService: Bool
     let balloonID: String?
@@ -364,11 +349,11 @@ private struct RawMessage {
         rowID = row.integer(0); guid = row.nonemptyString(1); date = row.optionalInteger(2)
         isFromMe = row.integer(3) != 0; handleID = row.optionalInteger(4)
         associatedType = row.optionalInteger(5); itemType = row.integer(6); groupAction = row.integer(7)
-        dateEdited = row.optionalInteger(8); isSystem = row.integer(9) != 0; isService = row.integer(10) != 0
-        balloonID = row.nonemptyString(11); associatedGUID = row.nonemptyString(12)
-        isSent = row.optionalInteger(13); dateDelivered = row.optionalInteger(14)
-        dateRetracted = row.optionalInteger(16)
-        reaction = Reaction(code: associatedType, emoji: row.nonemptyString(15), target: associatedGUID)
+        isSystem = row.integer(8) != 0; isService = row.integer(9) != 0
+        balloonID = row.nonemptyString(10); associatedGUID = row.nonemptyString(11)
+        isSent = row.optionalInteger(12); dateDelivered = row.optionalInteger(13)
+        dateRetracted = row.optionalInteger(15)
+        reaction = Reaction(code: associatedType, emoji: row.nonemptyString(14), target: associatedGUID)
     }
 
     var classification: (kind: MessageKind, isUnrecognized: Bool) {

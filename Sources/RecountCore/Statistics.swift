@@ -136,6 +136,7 @@ public struct StatisticsEngine: Sendable {
         var hours = HourCursor()
         var sessions = SessionTracker()
         var total = 0, sent = 0, directCount = 0, allDirectCount = 0
+        var editedByMe = 0, editedByOthers = 0
         var emojis = EmojiTally()
         var tapbacks = ReactionTally()
         var senders: [String: Int] = [:]
@@ -151,13 +152,14 @@ public struct StatisticsEngine: Sendable {
             case .reaction:
                 if let standing = standingReactions[message.id] { tapbacks.add(standing, by: Self.author(of: message)) }
                 continue
-            case .system, .edit: continue
+            case .system: continue
             case .message: break
             }
             let day = days.index(of: message.date)
             total += 1
             if message.isFromMe { sent += 1; daily[day].sent += 1 } else { daily[day].received += 1 }
             if !conversation.isGroup { directCount += 1 }
+            if message.isEdited { if message.isFromMe { editedByMe += 1 } else { editedByOthers += 1 } }
             punchcard[hours.cell(of: message.date, calendar: calendar)] += 1
             let replyTime = sessions.add(message, isDirect: !conversation.isGroup)
             emojis.add(message)
@@ -186,7 +188,7 @@ public struct StatisticsEngine: Sendable {
         let dynamics = ConversationDynamics(
             startedByMe: sessions.startedByMe, startedByOthers: sessions.startedByOthers,
             myReplies: ReplyTime(sessions.myReplyTimes), theirReplies: ReplyTime(sessions.theirReplyTimes),
-            longestStreak: days.streak(streak))
+            longestStreak: days.streak(streak), editedByMe: editedByMe, editedByOthers: editedByOthers)
         return StatisticsReport(
             total: total, sent: sent, directCount: directCount, directShare: directShare,
             comparison: comparison, movers: isOverview ? movers(since: comparison, current: knownPeople) : nil,

@@ -45,7 +45,6 @@ struct ExtraStatisticsTests {
                        message("no-emojis", date(1, 3), emojis: [:]),
                        message("unavailable", date(1, 4)),
                        message("reaction", date(1, 5), kind: .reaction, emojis: ["😂": 10]),
-                       message("edit", date(1, 5), kind: .edit, emojis: ["😂": 10]),
                        message("system", date(1, 5), kind: .system, emojis: ["😂": 10]),
                        message("end", date(2), emojis: ["😂": 10])]
         let report = StatisticsEngine(dataset: dataset(records), calendar: calendar)
