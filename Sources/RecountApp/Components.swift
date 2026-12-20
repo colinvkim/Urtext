@@ -473,13 +473,24 @@ struct Punchcard: View {
                 cells.first { $0.hour == Int(hour) && self.row($0.weekday) == Int(row) }
             }
         }
-        Chart(cells) { cell in
-            let row = Double(row(cell.weekday))
-            RectangleMark(xStart: .value("Hour", Double(cell.hour) + 0.06), xEnd: .value("Hour", Double(cell.hour) + 0.94),
-                          yStart: .value("Day", row + 0.08), yEnd: .value("Day", row + 0.92))
-                .foregroundStyle(cell.count == 0 ? Color.secondary.opacity(0.08)
-                                 : Color.accentColor.opacity(0.2 + 0.8 * Double(cell.count) / Double(maximum)))
-                .clipShape(.rect(cornerRadius: 4, style: .continuous))
+        Chart {
+            ForEach(cells) { cell in
+                square(cell)
+                    .foregroundStyle(cell.count == 0 ? Color.secondary.opacity(0.08)
+                                     : Color.accentColor.opacity(0.2 + 0.8 * Double(cell.count) / Double(maximum)))
+                    .clipShape(.rect(cornerRadius: 4, style: .continuous))
+            }
+            if let hovered {
+                square(hovered)
+                    .foregroundStyle(.clear)
+                    .accessibilityHidden(true)
+                    // The top rows have no room above them, so their callout goes below.
+                    .annotation(position: row(hovered.weekday) >= 5 ? .bottom : .top, spacing: 4,
+                                overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
+                        ChartCallout(title: "\(calendar.weekdaySymbols[hovered.weekday - 1]), \(DateLabels.hour(hovered.hour))",
+                                     lines: [plural(hovered.count, "message")])
+                    }
+            }
         }
         .chartXScale(domain: 0...24)
         .chartYScale(domain: 0...7)
@@ -499,15 +510,14 @@ struct Punchcard: View {
         }
         .chartXSelection(value: $hoveredHour)
         .chartYSelection(value: $hoveredRow)
-        .chartOverlay(alignment: .topTrailing) { _ in
-            if let hovered {
-                ChartCallout(title: "\(calendar.weekdaySymbols[hovered.weekday - 1]), \(DateLabels.hour(hovered.hour))",
-                             lines: [plural(hovered.count, "message")])
-                    .offset(y: -8)
-            }
-        }
         .frame(height: 210)
         .accessibilityLabel("Messages by weekday and hour")
+    }
+
+    private func square(_ cell: PunchcardCell) -> RectangleMark {
+        let row = Double(row(cell.weekday))
+        return RectangleMark(xStart: .value("Hour", Double(cell.hour) + 0.06), xEnd: .value("Hour", Double(cell.hour) + 0.94),
+                             yStart: .value("Day", row + 0.08), yEnd: .value("Day", row + 0.92))
     }
 }
 
