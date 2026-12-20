@@ -48,7 +48,7 @@ struct OnboardingView: View {
         OnboardingPage(title: "Welcome to Recount") {
             model.access.icon(size: 128)
         } message: {
-            Text("See who you text most and how your conversations change over time.")
+            Text("Explore your Messages history.")
         } actions: {
             ActionButton(title: "Get Started", isPrimary: true, action: model.checkAccess)
         }
