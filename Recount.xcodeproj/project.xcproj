@@ -64,7 +64,7 @@
         "CODE_SIGN_ENTITLEMENTS": "Resources/Recount.entitlements",
         "CODE_SIGN_STYLE": "Automatic",
         "COMBINE_HIDPI_IMAGES": "YES",
-        "DEVELOPMENT_TEAM": "72AYH3NUDV",
+        "DEVELOPMENT_TEAM": "42MBX5D86L",
         "ENABLE_APP_SANDBOX": "NO",
         "ENABLE_HARDENED_RUNTIME": "YES",
         "GENERATE_INFOPLIST_FILE": "YES",
