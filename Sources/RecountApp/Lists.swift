@@ -78,7 +78,6 @@ private struct ConversationTable<Row: ConversationRow>: View {
 
     private var table: some View {
         let rows = rows.sorted(using: sortOrder + [KeyPathComparator(\Row.name), KeyPathComparator(\Row.id)])
-        let most = rows.map(\.total).max() ?? 0
         return Table(rows, selection: $selection, sortOrder: $sortOrder) {
             TableColumn("Name", value: \.name) { row in
                 HStack(spacing: 10) {
@@ -93,15 +92,17 @@ private struct ConversationTable<Row: ConversationRow>: View {
                 .padding(.vertical, 3)
             }
             // The ideal widths fit the smallest window. In a larger one, this column takes the rest.
-            .width(min: 160, ideal: 160)
+            .width(min: 160, ideal: 200)
             TableColumn("Messages", value: \.total) { row in
-                MessageCount(total: row.total, most: most).help(row.directionCounts)
+                Text(row.total.formatted()).monospacedDigit().help(row.directionCounts)
             }
-            .width(min: 130, ideal: 134, max: 220)
+            .width(min: 90, ideal: 90, max: 120)
+            .alignment(.trailing)
             TableColumn("You Sent", value: \.sentShare) { row in
                 Text(row.sentShare.wholePercent).monospacedDigit().help(row.directionCounts)
             }
             .width(min: 80, ideal: 80, max: 110)
+            .alignment(.trailing)
             TableColumn("Last Message", value: \.lastMessage) { row in
                 LastMessage(date: row.latestMessage)
             }
@@ -124,21 +125,6 @@ private struct ConversationTable<Row: ConversationRow>: View {
     }
 
     private func row(_ id: String?) -> Row? { rows.first { $0.id == id } }
-}
-
-/// The total, with a bar that measures it against the table's largest.
-private struct MessageCount: View {
-    let total: Int
-    let most: Int
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Meter(fraction: Double(total) / Double(max(most, 1))).frame(width: 76)
-            Text(total.formatted()).monospacedDigit().frame(minWidth: 44, alignment: .trailing)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(plural(total, "message"))
-    }
 }
 
 private struct LastMessage: View {
