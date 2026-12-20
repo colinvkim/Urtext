@@ -35,6 +35,8 @@ private protocol ConversationRow: Identifiable, Sendable where ID == String {
 private extension ConversationRow {
     /// Sorts rows without messages last.
     var lastMessage: Date { latestMessage ?? .distantPast }
+    var sentShare: Double { total == 0 ? 0 : Double(sent) / Double(total) }
+    var directionCounts: String { DirectionNames().counts(sent: sent, received: received) }
     var isGroup: Bool { if case .group = scope { true } else { false } }
 }
 
@@ -90,15 +92,20 @@ private struct ConversationTable<Row: ConversationRow>: View {
                 }
                 .padding(.vertical, 3)
             }
-            .width(min: 180, ideal: 320)
+            // The ideal widths fit the smallest window. In a larger one, this column takes the rest.
+            .width(min: 160, ideal: 160)
             TableColumn("Messages", value: \.total) { row in
-                MessageCount(total: row.total, sent: row.sent, received: row.received, most: most)
+                MessageCount(total: row.total, most: most).help(row.directionCounts)
             }
-            .width(min: 140, ideal: 170, max: 220)
+            .width(min: 130, ideal: 134, max: 220)
+            TableColumn("You Sent", value: \.sentShare) { row in
+                Text(row.sentShare.wholePercent).monospacedDigit().help(row.directionCounts)
+            }
+            .width(min: 80, ideal: 80, max: 110)
             TableColumn("Last Message", value: \.lastMessage) { row in
                 LastMessage(date: row.latestMessage)
             }
-            .width(min: 100, ideal: 130, max: 180)
+            .width(min: 100, ideal: 102, max: 180)
         }
         .contextMenu(forSelectionType: String.self) { ids in
             if let row = row(ids.first) {
@@ -119,21 +126,18 @@ private struct ConversationTable<Row: ConversationRow>: View {
     private func row(_ id: String?) -> Row? { rows.first { $0.id == id } }
 }
 
-/// The total, with a thin bar for the sent and received split, as long as the total is against the table's largest.
+/// The total, with a bar that measures it against the table's largest.
 private struct MessageCount: View {
     let total: Int
-    let sent: Int
-    let received: Int
     let most: Int
 
     var body: some View {
         HStack(spacing: 10) {
-            SplitBar(leading: sent, trailing: received, height: 4, scale: most).frame(width: 76)
+            Meter(fraction: Double(total) / Double(max(most, 1))).frame(width: 76)
             Text(total.formatted()).monospacedDigit().frame(minWidth: 44, alignment: .trailing)
         }
-        .help("\(sent.formatted()) sent, \(received.formatted()) received")
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(total.formatted()) messages, \(sent.formatted()) sent")
+        .accessibilityLabel(plural(total, "message"))
     }
 }
 

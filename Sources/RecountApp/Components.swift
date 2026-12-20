@@ -293,14 +293,16 @@ struct SplitBar: View {
 struct Meter: View {
     let fraction: Double
     var isEmphasized = true
+    private let height: CGFloat = 6
 
     var body: some View {
         GeometryReader { geometry in
             Capsule()
                 .fill(isEmphasized ? AnyShapeStyle(.tint) : AnyShapeStyle(.tint.opacity(0.45)))
-                .frame(width: geometry.size.width * min(max(fraction, 0), 1))
+                // The smallest counts still show a dot.
+                .frame(width: fraction > 0 ? max(geometry.size.width * min(fraction, 1), height) : 0)
         }
-        .frame(height: 6)
+        .frame(height: height)
         .background(.fill.tertiary, in: .capsule)
         .accessibilityHidden(true)
     }
