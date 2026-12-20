@@ -40,6 +40,8 @@ The File menu has **Import Messages** (⇧⌘I), **Open Database…** (⌘O), an
 
 After you import a database, open **Settings** (⌘,) to enable Contacts or use **Refresh Names**. **Hidden from statistics** appears when you hide a person or group.
 
+To repeat onboarding, click **Replay** next to **Onboarding** in Settings. Finishing it imports this Mac’s messages again.
+
 To clear imported data and saved choices, click **Forget All Data…** next to **Privacy** in Settings.
 
 **Help › How Recount Counts** opens a separate window with definitions and any notes from the last import.

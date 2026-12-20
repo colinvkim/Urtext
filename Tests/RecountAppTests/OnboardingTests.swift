@@ -127,6 +127,23 @@ struct OnboardingFlowTests {
         #expect(flow.step == .finished)
     }
 
+    @Test("Repeating onboarding shows the folder step even with access, then returns to the data")
+    func repeatOnboarding() {
+        var flow = flow(.access(.granted), .loadFinished(succeeded: true), .restarted(asksContacts: true))
+        #expect(flow.step == .welcome)
+        #expect(flow.exit == nil)
+        #expect(flow.send(.access(.granted)) == nil)
+        #expect(flow.step == .messagesAccess(.chooseFolder))
+        #expect(flow.send(.access(.granted)) == .importMessages)
+        #expect(flow.step == .accessGranted)
+        flow.send(.celebrationEnded)
+        #expect(flow.step == .contacts)
+        flow.send(.contactsAnswered)
+        #expect(flow.step == .importing)
+        flow.send(.loadFinished(succeeded: true))
+        #expect(flow.step == .finished)
+    }
+
     @Test("Data that arrives another way ends onboarding")
     func dataFromElsewhere() {
         let flow = flow(.access(.denied), .access(.denied), .loadFinished(succeeded: true))
@@ -434,6 +451,29 @@ final class OnboardingModelTests {
         let second = makeModel(contacts: .notDetermined)
         second.start()
         #expect(second.step == .importing)
+    }
+
+    @Test("Repeating onboarding keeps the data on screen and imports once more",
+          arguments: [(ContactAccessState.notDetermined, true), (.denied, false)])
+    func repeatWithData(contacts: ContactAccessState, asksContacts: Bool) async throws {
+        try setDatabase(permissions: 0o644)
+        let model = makeModel(contacts: contacts)
+        model.start()
+        if asksContacts { await model.answerContacts(use: false) }
+        try await waitUntil { model.step == .finished }
+
+        model.restart()
+        #expect(model.step == .welcome)
+        #expect(model.store.dataset != nil)
+        model.checkAccess()
+        #expect(model.step == .messagesAccess(.chooseFolder))
+        #expect(imports.withLock { $0 } == 1)
+        await model.chooseFolder()
+        #expect(model.step == .accessGranted)
+        try await waitUntil { model.step == (asksContacts ? .contacts : .finished) }
+        if asksContacts { await model.answerContacts(use: false) }
+        try await waitUntil { model.step == .finished }
+        #expect(imports.withLock { $0 } == 2)
     }
 
     @Test("A second answer while the system prompt is up asks the system nothing more")

@@ -20,7 +20,7 @@ public struct RecountApp: App {
         .defaultSize(width: 1180, height: 840)
         .commands { RecountCommands(store: store, onboarding: onboarding) }
         Settings {
-            SettingsView(store: store)
+            SettingsView(store: store, onboarding: onboarding)
         }
         Window("How Recount Counts", id: "counting") {
             CountingGuide(store: store)

@@ -3,6 +3,7 @@ import SwiftUI
 
 struct SettingsView: View {
     let store: AppStore
+    let onboarding: OnboardingModel
     @Environment(\.scenePhase) private var scenePhase
     @State private var showingHidden = false
 
@@ -22,7 +23,10 @@ struct SettingsView: View {
                 }
             }
 
-            Section { PrivacySetting(store: store) }
+            Section {
+                OnboardingSetting(onboarding: onboarding)
+                PrivacySetting(store: store)
+            }
         }
         .formStyle(.grouped)
         .frame(width: 490)
@@ -96,6 +100,25 @@ private struct ContactsSetting: View {
         case (.authorized, .matched(let names, let addresses)) where addresses > 0:
             "Found names for \(names.formatted()) of \(plural(addresses, "address", "addresses"))."
         case (.authorized, _): "Names and photos come from Contacts."
+        }
+    }
+}
+
+private struct OnboardingSetting: View {
+    let onboarding: OnboardingModel
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        LabeledContent {
+            Button("Replay") {
+                onboarding.restart()
+                openWindow(id: "main")
+            }
+            .accessibilityLabel("Replay onboarding")
+            .disabled(onboarding.step != .finished || onboarding.store.importState.isLoading)
+        } label: {
+            SettingLabel(title: "Onboarding", symbol: "hand.wave.fill", color: .orange,
+                         detail: "See the welcome screens again.")
         }
     }
 }

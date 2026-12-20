@@ -32,6 +32,8 @@ enum OnboardingEvent: Equatable, Sendable {
     case loadStarted
     case loadFinished(succeeded: Bool)
     case dataCleared
+    /// The user asked to see onboarding again from inside the app.
+    case restarted(asksContacts: Bool)
 }
 
 /// The onboarding state machine. Every transition lives in `send`.
@@ -41,7 +43,7 @@ struct OnboardingFlow: Equatable, Sendable {
     enum Exit: Equatable, Sendable { case back, cancel }
 
     private(set) var step: OnboardingStep = .launching
-    /// The Contacts question is still due. It is asked once, ever.
+    /// The Contacts question is still due. It is asked once, unless the user repeats onboarding.
     private(set) var asksContacts: Bool
     /// The app has data to return to, so leaving a step lands on `.finished` instead of `.welcome`.
     private(set) var hasData = false
@@ -63,6 +65,12 @@ struct OnboardingFlow: Equatable, Sendable {
             step = .accessGranted
             isLoading = true
             return .importMessages
+        case (.finished, .restarted(let asksContacts)):
+            self.asksContacts = asksContacts
+            step = .welcome
+        case (.welcome, .access(.granted)) where hasData:
+            // Only a repeat has data behind the welcome screen. It shows the folder step even though access is there.
+            step = .messagesAccess(.chooseFolder)
         case (.launching, .access(.granted)), (.welcome, .access(.granted)):
             isLoading = true
             step = afterAccess
@@ -187,6 +195,9 @@ final class OnboardingModel {
     }
 
     func back() { send(.back) }
+
+    /// Shows onboarding again over the current data. Contacts comes up only while macOS has no answer.
+    func restart() { send(.restarted(asksContacts: store.contactAccess == .notDetermined)) }
 
     func answerContacts(use: Bool) async {
         guard !isAnsweringContacts else { return }
