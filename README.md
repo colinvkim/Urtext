@@ -62,3 +62,7 @@ To clear imported data and saved choices, click **Forget All Data…** next to *
 - `Design/Icon Options` holds the other icon designs.
 
 The icon is an Icon Composer file. Open `Resources/AppIcon.icon` in Icon Composer to edit it; the build compiles it with `actool`, so it gets the Liquid Glass, dark, clear, and tinted looks. To use another design, replace `Resources/AppIcon.icon` with one from `Design/Icon Options`.
+
+## License
+
+Recount is available under the [MIT License](LICENSE).
