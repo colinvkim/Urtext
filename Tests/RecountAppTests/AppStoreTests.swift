@@ -119,4 +119,20 @@ struct AppStoreTests {
         #expect(store.range?.start == store.calendar.startOfDay(for: data.messages[1].date))
         #expect(store.overviewReport?.periodDays == 1)
     }
+
+    @Test("Forgetting data also forgets what Undo would bring back")
+    func forgetClearsUndo() {
+        let (store, defaults) = makeStore()
+        let undoManager = UndoManager()
+        store.install(fixture, from: database)
+        store.setHidden(true, .person("a"))
+        store.setHidden(false, .person("a"), undoManager: undoManager)
+        #expect(undoManager.canUndo)
+        store.forgetData()
+        store.install(fixture, from: database)
+        undoManager.undo()
+        #expect(!undoManager.canUndo)
+        #expect(!store.isHidden(.person("a")))
+        #expect(defaults.stringArray(forKey: "excludedPeople") == nil)
+    }
 }

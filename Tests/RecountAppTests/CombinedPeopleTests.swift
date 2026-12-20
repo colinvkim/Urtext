@@ -153,6 +153,29 @@ struct CombinedPeopleTests {
         #expect(store.overviewReport?.directCount == 1)
     }
 
+    @Test("Undo puts back exactly the addresses that were hidden or shown, even after they combine or split")
+    func undoHidingAcrossCombining() async throws {
+        let access = ContactAccessSwitch(.authorized)
+        let store = makeStore(TestDefaults(), access: access)
+        store.install(data, from: source)
+        store.setHidden(true, .person(email))
+        await store.resolveContacts(requestAccess: false)
+        let showing = UndoManager()
+        store.setHidden(false, .person(phone), undoManager: showing)
+        showing.undo()
+        #expect(store.choices.hiddenPeople == [email])
+        showing.redo()
+        #expect(store.choices.hiddenPeople.isEmpty)
+
+        let hiding = UndoManager()
+        store.setHidden(true, .person(phone), undoManager: hiding)
+        access.value = .denied
+        store.refreshContactAccess()
+        #expect(store.choices.hiddenPeople == [phone, email])
+        hiding.undo()
+        #expect(store.choices.hiddenPeople.isEmpty)
+    }
+
     @Test("Settings lists a combined person once and can restore entries missing from a later import")
     func hiddenEntries() async throws {
         let defaults = TestDefaults()

@@ -86,6 +86,8 @@ final class AppStore {
     private var contactPhotos: [String: Data] = [:]
     private var contactCards: [String: String] = [:]
     private var photosByPersonID: [String: Data] = [:]
+    /// Every window has its own. Forgetting data clears them all.
+    private let undoManagers = NSHashTable<UndoManager>.weakObjects()
     private let defaults: UserDefaults
     private let readContactAccess: @Sendable () -> ContactAccessState
     private let contactLookup: @Sendable ([String], Bool) async throws -> ContactResolution
@@ -342,12 +344,20 @@ final class AppStore {
         guard isHidden(scope) != hidden else { return }
         switch scope {
         case .all: return
-        case .person(let id):
-            for member in members(of: id) { if hidden { choices.hiddenPeople.insert(member) } else { choices.hiddenPeople.remove(member) } }
-        case .group(let id): if hidden { choices.hiddenGroups.insert(id) } else { choices.hiddenGroups.remove(id) }
+        case .person(let id): setHidden(hidden, members(of: id), in: \.hiddenPeople, undoManager: undoManager)
+        case .group(let id): setHidden(hidden, [id], in: \.hiddenGroups, undoManager: undoManager)
         }
+    }
+
+    /// Undo puts back exactly the entries this changes, even if Contacts has combined or split the person since.
+    private func setHidden(_ hidden: Bool, _ ids: [String], in list: WritableKeyPath<SavedChoices, Set<String>> & Sendable,
+                           undoManager: UndoManager?) {
+        let changed = ids.filter { choices[keyPath: list].contains($0) != hidden }
+        if hidden { choices[keyPath: list].formUnion(changed) } else { choices[keyPath: list].subtract(changed) }
         choices.save(to: defaults)
-        registerUndo(undoManager, named: hidden ? "Hide" : "Show") { $0.setHidden(!hidden, scope, undoManager: undoManager) }
+        registerUndo(undoManager, named: hidden ? "Hide" : "Show") {
+            $0.setHidden(!hidden, changed, in: list, undoManager: undoManager)
+        }
         engine = nil
         refreshStatistics()
     }
@@ -500,6 +510,7 @@ final class AppStore {
     /// Undo applies only to the database it was registered against.
     private func registerUndo(_ undoManager: UndoManager?, named name: String, _ undo: @escaping @MainActor (AppStore) -> Void) {
         guard let undoManager else { return }
+        undoManagers.add(undoManager)
         let url = databaseURL
         undoManager.registerUndo(withTarget: self) { store in
             MainActor.assumeIsolated {
@@ -527,6 +538,7 @@ final class AppStore {
         importState = .idle
         overviewReport = nil; people = []; groups = []; range = nil
         choices = SavedChoices()
+        for undoManager in undoManagers.allObjects { undoManager.removeAllActions(withTarget: self) }
         navigation.reset()
         SavedChoices.remove(from: defaults)
     }
