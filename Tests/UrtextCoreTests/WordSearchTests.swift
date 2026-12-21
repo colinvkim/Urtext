@@ -185,6 +185,8 @@ struct WordSearchTests {
             #expect(result.totalOccurrences == expected, "Incorrect count for \(word)")
             #expect(result.matchingMessages == (expected > 0 ? 1 : 0))
         }
+        let street = try MessageWordSearch.count("Straße", in: dataset.messages, from: fixture.url)
+        #expect(street.word == "straße")
         for invalid in ["", "   ", "two words", ".*", "hello%", "' OR 1=1 --", "🎉", "1️⃣"] {
             #expect(throws: WordSearchError.self) {
                 try MessageWordSearch.count(invalid, in: dataset.messages, from: fixture.url)
