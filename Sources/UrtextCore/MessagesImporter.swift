@@ -229,7 +229,8 @@ private struct DatasetReader {
     }
 
     private mutating func add(_ message: RawMessage, in chats: [String], text: String?, edits: EditSummary?) throws {
-        guard let date = Date(messagesTimestamp: message.date) else { invalidDates += 1; return }
+        guard let timestamp = MessagesTimestamp(message.date) else { invalidDates += 1; return }
+        let date = timestamp.date
         if message.isFromMe && message.isSent == 0 && !message.isDelivered {
             unsent += 1
             return
@@ -270,6 +271,7 @@ private struct DatasetReader {
                                          isFromMe: message.isFromMe, kind: kind,
                                          sourceRowID: message.rowID, sourceEditDate: message.editDate,
                                          reaction: message.reaction))
+            records[index].sourceNanosecond = timestamp.nanosecond
         }
         if ambiguous { ambiguousIndexes.insert(index) }
         guard kind == .message, records[index].kind == .message, records[index].isFromMe == message.isFromMe else { return }

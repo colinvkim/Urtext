@@ -121,12 +121,12 @@ struct MessagesTimestamp {
 
     /// Keep nanosecond precision when comparing edits. Date rounds nearby values together.
     var duration: Duration { inNanoseconds ? .nanoseconds(raw) : .seconds(raw) }
-    var seconds: TimeInterval { inNanoseconds ? Double(raw) / 1_000_000_000 : Double(raw) }
-}
+    var nanosecond: Int32 { inNanoseconds ? Int32(raw % 1_000_000_000) : 0 }
 
-extension Date {
-    init?(messagesTimestamp raw: Int64?) {
-        guard let timestamp = MessagesTimestamp(raw) else { return nil }
-        self.init(timeIntervalSinceReferenceDate: timestamp.seconds)
+    var date: Date {
+        guard inNanoseconds else { return Date(timeIntervalSinceReferenceDate: Double(raw)) }
+        // The final nanoseconds of a day can round up to midnight.
+        let nextSecond = Double(raw / 1_000_000_000 + 1)
+        return Date(timeIntervalSinceReferenceDate: min(Double(raw) / 1_000_000_000, nextSecond.nextDown))
     }
 }

@@ -19,6 +19,8 @@ public struct MessageRecord: Codable, Identifiable, Sendable, Hashable {
     /// The first SQLite row for this message, even when a copy supplies the current text.
     public var sourceRowID: Int64?
     var sourceUnsentParts: Set<String>?
+    /// Orders imports whose dates round to the same instant.
+    var sourceNanosecond: Int32?
     /// The exact edit timestamp of the row that supplies the text.
     public var sourceEditDate: Int64?
     // Group the flags in the padding after the optional timestamp.
@@ -138,6 +140,8 @@ public struct MessageDataset: Codable, Sendable {
 extension MessageRecord {
     static func precedes(_ lhs: Self, _ rhs: Self) -> Bool {
         if lhs.date != rhs.date { return lhs.date < rhs.date }
+        let left = lhs.sourceNanosecond ?? 0, right = rhs.sourceNanosecond ?? 0
+        if left != right { return left < right }
         switch (lhs.sourceRowID, rhs.sourceRowID) {
         case let (left?, right?) where left != right: return left < right
         case (_?, nil): return true

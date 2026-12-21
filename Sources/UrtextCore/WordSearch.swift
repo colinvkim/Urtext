@@ -63,7 +63,7 @@ public enum MessageWordSearch {
                 let message = messages[index]
                 let id = row.nonemptyString(1)?.lowercased() ?? "row:\(row.integer(0))"
                 // A database can change after import. Do not search a replacement row.
-                guard message.id == id, message.textSource?.date == Date(messagesTimestamp: row.integer(2)),
+                guard message.id == id, message.textSource?.date == MessagesTimestamp(row.integer(2))?.date,
                       message.isFromMe == (row.integer(3) != 0), message.sourceEditDate == row.optionalInteger(4) else { return }
                 let edits = row.blob(5).flatMap(EditSummary.init)
                 guard edits?.isFullyUnsent != true, message.sourceUnsentParts == edits?.unsentParts,
