@@ -40,7 +40,9 @@ Import notes are in **Help › How Urtext Counts**.
 
 Messages can record an edit or Undo Send without a date. Urtext checks `message_summary_info` even when the message still has text. The `ec` field lists the edited parts and `rp` lists the unsent parts. A message counts as edited if it has an edited part that wasn’t unsent.
 
-When multiple rows have the same message ID, Urtext keeps the first row’s send date. It uses the latest edit for text analysis and gives Undo Send priority over older copies. When `rp` covers all the original parts in `otr`, Urtext excludes the message’s text and attachments. A partial Undo Send can leave a caption or other attachments.
+When multiple rows have the same message ID, Urtext keeps the first row’s send date and uses the latest edit for text analysis. If the edit dates tie or one is missing, Urtext compares the timestamps in the edit histories when both are available.
+
+Undo Send takes priority over older copies. When one copy lists all the withdrawn parts from another copy plus more, Urtext uses the copy with the additional withdrawals. When `rp` covers all the original parts in `otr`, Urtext excludes the message’s text and attachments. A partial Undo Send can leave a caption or other attachments.
 
 ### Reactions
 

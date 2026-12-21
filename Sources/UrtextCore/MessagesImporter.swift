@@ -48,7 +48,7 @@ private struct DatasetReader {
     private var ambiguousIndexes = Set<Int>()
     private var invalidDates = 0
     private var unsent = 0
-    private var retractedIndexes = Set<Int>()
+    private var editsByIndex: [Int: EditSummary] = [:]
     private var duplicates = 0
     private var unrecognizedEvents = 0
 
@@ -277,11 +277,8 @@ private struct DatasetReader {
 
     private mutating func mergeContent(of message: RawMessage, date: Date, text: String?, edits: EditSummary?, at index: Int) throws {
         guard let first = records[index].sourceRowID, records[index].textOverride != .retracted else { return }
-        let retracted = edits?.isUnsent == true
-        let wasRetracted = retractedIndexes.contains(index)
-        if wasRetracted && !retracted { return }
-        if retracted { retractedIndexes.insert(index) }
         if edits?.isFullyUnsent == true {
+            editsByIndex[index] = edits
             records[index].textOverride = .retracted
             records[index].sourceEditDate = message.editDate
             records[index].isEdited = false
@@ -291,29 +288,19 @@ private struct DatasetReader {
         }
 
         let isCopy = first != message.rowID
-        let edited = edits?.isEdited == true
-        var replaceRevision = !isCopy
-        var fillText = false
-        if isCopy {
-            let previous = MessagesTimestamp(records[index].sourceEditDate)?.duration ?? .zero
-            let incoming = MessagesTimestamp(message.editDate)?.duration ?? .zero
-            if wasRetracted && incoming < previous { return }
-            if incoming > previous || (retracted && !wasRetracted) {
-                replaceRevision = true
-                // A retraction can remove a photo while keeping its caption.
-                if retracted { attachmentsByMessageRow[first] = nil }
-            } else if incoming == previous {
-                if incoming == .zero && edited != records[index].isEdited {
-                    // An undated edit supersedes the original even when its text is missing.
-                    replaceRevision = edited
-                } else {
-                    if edited { records[index].isEdited = true }
-                    fillText = records[index].emojiCounts == nil && text != nil
-                }
-            }
+        let revision = isCopy ? revision(of: message, edits: edits, at: index) : .newer
+        switch revision {
+        case .newer:
+            // A retraction can remove a photo while keeping its caption.
+            if isCopy, edits?.isUnsent == true { attachmentsByMessageRow[first] = nil }
+            if isCopy || edits != nil { editsByIndex[index] = edits }
+        case .same:
+            if edits?.isEdited == true, editsByIndex[index]?.latestEdit == nil { editsByIndex[index] = edits }
+        case .older:
+            if editsByIndex[index]?.isUnsent == true { return }
         }
-        if replaceRevision { records[index].isEdited = edited }
-        if replaceRevision || fillText {
+        records[index].isEdited = editsByIndex[index]?.isEdited == true
+        if revision == .newer || (revision == .same && records[index].emojiCounts == nil && text != nil) {
             if isCopy { records[index].textOverride = .copy(rowID: message.rowID, date: date) }
             records[index].sourceEditDate = message.editDate
             records[index].emojiCounts = try text.map(EmojiExtractor.count(in:))
@@ -324,6 +311,30 @@ private struct DatasetReader {
         }
         if message.isVoiceMessage { attachmentsByMessageRow[first, default: MessageAttachments()].isVoiceMessage = true }
         records[index].attachments = attachmentsByMessageRow[first]?.counts ?? [:]
+    }
+
+    private enum Revision { case older, same, newer }
+
+    private func revision(of message: RawMessage, edits: EditSummary?, at index: Int) -> Revision {
+        let previous = editsByIndex[index]
+        let unsent = edits?.unsentParts ?? []
+        let priorUnsent = previous?.unsentParts ?? []
+        if unsent.isStrictSuperset(of: priorUnsent) { return .newer }
+        if unsent.isStrictSubset(of: priorUnsent) { return .older }
+
+        let date = MessagesTimestamp(message.editDate)?.duration ?? .zero
+        let priorDate = MessagesTimestamp(records[index].sourceEditDate)?.duration ?? .zero
+        if date == priorDate || date == .zero || priorDate == .zero,
+           let edit = edits?.latestEdit, let priorEdit = previous?.latestEdit, edit != priorEdit {
+            return edit > priorEdit ? .newer : .older
+        }
+        if date != priorDate { return date > priorDate ? .newer : .older }
+        // Different sets of unsent parts cannot safely share text or attachments.
+        if unsent != priorUnsent { return .older }
+        if date == .zero, (edits?.isEdited == true) != records[index].isEdited {
+            return records[index].isEdited ? .older : .newer
+        }
+        return .same
     }
 
     /// Nil for my own messages. An unknown sender in a direct conversation is its one participant.
@@ -350,6 +361,7 @@ private struct DatasetReader {
         var notes: [ImportNote] = []
         if !messageColumns.isSuperset(of: ["associated_message_type", "item_type"]) { notes.append(.missingEventMetadata) }
         if !messageColumns.contains("guid") { notes.append(.missingMessageIdentifiers) }
+        let retractedIndexes = editsByIndex.compactMap { $0.value.isUnsent ? $0.key : nil }
         if !retractedIndexes.isEmpty {
             let mine = retractedIndexes.count { records[$0].isFromMe }
             notes.append(.retractedMessages(byMe: mine, byOthers: retractedIndexes.count - mine))

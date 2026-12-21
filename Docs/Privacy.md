@@ -16,7 +16,7 @@ Urtext reads message text for two features. It first checks `message.text`. If t
 - Emoji. During each import, Urtext reads message text on this Mac, counts the emoji in each message and discards the text.
 - The word count reads the text of messages, and only after you use the feature. Urtext keeps only the word and the counts in memory, and saves no history.
 
-To count edits and Undo Send, Urtext reads `message.message_summary_info` when available, even for messages with text and no edit date. That field can hold earlier versions of the message. Urtext checks the original, edited, and unsent part lists, then discards the summary. Earlier versions stay out of word and emoji counts.
+To count edits and Undo Send, Urtext reads `message.message_summary_info` when available, even for messages with text and no edit date. That field can hold earlier versions of the message. Urtext checks the original, edited, and unsent part lists and edit timestamps, then discards the summary. It never uses text from the edit history for word or emoji counts.
 
 Urtext uses attachment row IDs, MIME types, uniform type identifiers, and flags to count attachments. It never opens attachments or reads their names.
 
