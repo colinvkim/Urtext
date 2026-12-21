@@ -67,6 +67,34 @@ struct ReactionTests {
         #expect(counts(report.reactionSummary.reactedToByMe) == ["alice": 1])
     }
 
+    @Test("Placed stickers survive removing a sticker Tapback on the same photo", arguments: [true, false])
+    func stickerPlacements(removeTapback: Bool) throws {
+        let fixture = try DatabaseFixture()
+        try fixture.createSchema()
+        try fixture.execute("""
+            INSERT INTO chat (ROWID, style, chat_identifier) VALUES (1, 45, 'alice@example.com');
+            INSERT INTO message (ROWID, guid, date, is_from_me, associated_message_type, associated_message_guid) VALUES
+              (1, 'photos', 700000000, 1, 0, NULL),
+              (2, 'placed', 700000001, 0, 1000, 'p:1/photos'),
+              (3, 'PLACED', 700000001, 0, 1000, 'p:1/photos'),
+              (4, 'another', 700000002, 0, 1000, 'p:1/photos'),
+              (5, 'tapback', 700000003, 0, 2007, 'p:1/photos'),
+              (6, 'repeat', 700000004, 0, 2007, 'p:1/photos'),
+              (7, 'remove', 700000005, 0, 3007, 'p:1/photos');
+            INSERT INTO attachment (ROWID, is_sticker, mime_type) VALUES (1, 1, 'image/png'), (2, 1, 'image/png');
+            INSERT INTO message_attachment_join VALUES (2, 1), (4, 2);
+            INSERT INTO chat_message_join SELECT 1, ROWID FROM message WHERE ROWID <= \(removeTapback ? 7 : 6);
+            """)
+        let data = try MessagesImporter().load(from: fixture.url)
+        let range = DatePreset.allTime.resolve(availableDates: data.messages.map(\.date), calendar: calendar)
+        let report = StatisticsEngine(dataset: data, calendar: calendar).report(in: range)
+        let expected = removeTapback ? 2 : 3
+        #expect(report.total == 1)
+        #expect(report.attachments.counts.isEmpty)
+        #expect(report.reactionSummary.theirs == [TapbackCount(tapback: .sticker, count: expected)])
+        #expect(report.reactionSummary.reactingToMe == [PersonCount(personID: "address:alice@example.com", count: expected)])
+    }
+
     @Test("Each photo in a message keeps its own reactions")
     func partsAreSeparate() throws {
         let fixture = try DatabaseFixture()
