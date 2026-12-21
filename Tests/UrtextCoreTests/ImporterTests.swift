@@ -29,6 +29,90 @@ struct ImporterTests {
         #expect(StatisticsEngine(dataset: data).allPeople.isEmpty)
     }
 
+    @Test("Copies share voice flags and count each visible attachment once per message", arguments: [true, false])
+    func duplicateMedia(emptyFirst: Bool) throws {
+        let fixture = try DatabaseFixture()
+        try fixture.createSchema()
+        let voice = emptyFirst ? 2 : 1
+        try fixture.execute("""
+            INSERT INTO chat (ROWID, style, chat_identifier) VALUES (1, 45, 'a@example.com');
+            INSERT INTO message (ROWID, guid, date) VALUES
+              (1, 'voice', 700000001), (2, 'VOICE', 700000001),
+              (3, 'photos', 700000002), (4, 'PHOTOS', 700000002), (5, 'photos', 700000002),
+              (6, 'other', 700000003);
+            UPDATE message SET is_audio_message = 1 WHERE ROWID = \(voice);
+            INSERT INTO attachment (ROWID, mime_type, hide_attachment) VALUES
+              (1, 'image/png', 0), (2, 'image/png', 0), (3, 'image/jpeg', 0), (4, 'image/png', 1);
+            INSERT INTO message_attachment_join VALUES
+              (\(voice + 2), 1), (\(voice + 2), 1), (\(voice + 2), 2), (5, 2), (5, 3), (5, 4), (6, 1);
+            INSERT INTO chat_message_join SELECT 1, ROWID FROM message;
+            """)
+        let data = try MessagesImporter().load(from: fixture.url)
+        #expect(data.messages.map(\.attachments) == [[.voiceMessage: 1], [.photo: 3], [.photo: 1]])
+        let report = StatisticsEngine(dataset: data).report(in: DatePreset.allTime.resolve(availableDates: data.messages.map(\.date)))
+        #expect(report.total == 3)
+        #expect(report.attachments.photoSenders == [PersonCount(personID: "address:a@example.com", count: 4)])
+        #expect(report.attachments.voiceMessageSenders == [PersonCount(personID: "address:a@example.com", count: 1)])
+    }
+
+    @Test("A newer edit supplies words and emoji without moving the message to another day")
+    func duplicateEdits() throws {
+        let fixture = try DatabaseFixture()
+        try fixture.createSchema()
+        let edited = try summary(edited: ["0"])
+        try fixture.execute("""
+            INSERT INTO chat (ROWID, style, chat_identifier) VALUES (1, 45, 'a@example.com');
+            INSERT INTO message (ROWID, guid, date, text, date_edited, message_summary_info) VALUES
+              (1, 'edit', 700000000, 'before 🍏', 0, NULL),
+              (2, 'EDIT', 700100000, 'current 🍎', 700100003, \(edited)),
+              (3, 'edit', 700000000, 'older 🍐', 700100002, \(edited)),
+              (4, 'incomplete', 700000001, NULL, 0, NULL),
+              (5, 'INCOMPLETE', 700000001, 'caption 🎉', 0, NULL);
+            INSERT INTO chat_message_join SELECT 1, ROWID FROM message;
+            """)
+        let data = try MessagesImporter().load(from: fixture.url)
+        let range = DateRange(start: Date(timeIntervalSinceReferenceDate: 700000000),
+                              end: Date(timeIntervalSinceReferenceDate: 700000002))
+        let messages = StatisticsEngine(dataset: data).searchableMessages(for: .all, in: range)
+        #expect(messages.map(\.id) == ["edit", "incomplete"])
+        #expect(messages.map(\.emojiCounts) == [["🍎": 1], ["🎉": 1]])
+        #expect(messages.first?.isEdited == true)
+        for (word, expected) in [("current", 1), ("before", 0), ("older", 0), ("caption", 1)] {
+            let result = try MessageWordSearch.count(word, in: messages, from: fixture.url)
+            #expect(result.totalOccurrences == expected)
+        }
+        try fixture.execute("UPDATE message SET date_edited = 700100004 WHERE ROWID = 2;")
+        let stale = try MessageWordSearch.count("current", in: messages, from: fixture.url)
+        #expect(stale.unavailableMessages == 1)
+        #expect(stale.totalOccurrences == 0)
+    }
+
+    @Test("Undo Send supersedes older copies without erasing a surviving caption", arguments: [true, false])
+    func duplicateRetractions(unsentFirst: Bool) throws {
+        let fixture = try DatabaseFixture()
+        try fixture.createSchema()
+        let original = unsentFirst ? 2 : 1
+        let retraction = unsentFirst ? 1 : 2
+        try fixture.execute("""
+            INSERT INTO chat (ROWID, style, chat_identifier) VALUES (1, 45, 'a@example.com');
+            INSERT INTO message (ROWID, guid, date, text, date_edited, message_summary_info) VALUES
+              (\(original), 'gone', 700000000, 'withdrawn 🍏', 700000003, \(try summary(edited: ["0"]))),
+              (\(retraction), 'GONE', 700000000, NULL, 700000004, \(try summary(unsent: [0]))),
+              (\(original + 2), 'partial', 700000001, 'withdrawn 🍐', 0, NULL),
+              (\(retraction + 2), 'PARTIAL', 700000001, 'caption 🍎', 700000004, \(try summary(unsent: [1])));
+            INSERT INTO attachment (ROWID, mime_type) VALUES (1, 'image/jpeg');
+            INSERT INTO message_attachment_join VALUES (\(original + 2), 1);
+            INSERT INTO chat_message_join SELECT 1, ROWID FROM message;
+            """)
+        let data = try MessagesImporter().load(from: fixture.url)
+        #expect(data.messages.map(\.isEdited) == [false, false])
+        #expect(data.messages.map(\.emojiCounts) == [nil, ["🍎": 1]])
+        #expect(data.messages.allSatisfy { $0.attachments.isEmpty })
+        #expect(data.notes.contains(.retractedMessages(byMe: 0, byOthers: 2)))
+        #expect(try MessageWordSearch.count("withdrawn", in: data.messages, from: fixture.url).totalOccurrences == 0)
+        #expect(try MessageWordSearch.count("caption", in: data.messages, from: fixture.url).totalOccurrences == 1)
+    }
+
     @Test("Counts real messages once, including attachment-only and multipart messages")
     func messageDeduplication() throws {
         let fixture = try DatabaseFixture()
