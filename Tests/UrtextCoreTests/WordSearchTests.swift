@@ -4,6 +4,32 @@ import UrtextCore
 
 @Suite("Conversation word counts")
 struct WordSearchTests {
+    @Test("Attachment placeholders are unavailable for text analysis while captions remain searchable")
+    func attachmentTextCoverage() throws {
+        let fixture = try DatabaseFixture()
+        try fixture.createSchema()
+        let voice = archivedBody("\u{FFFC}").map { String(format: "%02X", $0) }.joined()
+        let caption = archivedBody("\u{FFFC}caption 🌟").map { String(format: "%02X", $0) }.joined()
+        try fixture.execute("""
+            INSERT INTO chat (ROWID, style, chat_identifier) VALUES (1, 45, 'friend@example.com');
+            INSERT INTO message (ROWID, guid, date, text, attributedBody, is_audio_message) VALUES
+              (1, 'voice', 700000001, NULL, X'\(voice)', 1),
+              (2, 'photos', 700000002, char(65532, 10, 32, 65532), NULL, 0),
+              (3, 'caption', 700000003, 'first' || char(65532) || 'caption', NULL, 0),
+              (4, 'archived', 700000004, char(65532), X'\(caption)', 0),
+              (5, 'empty-column', 700000005, '', X'\(voice)', 0);
+            INSERT INTO chat_message_join SELECT 1, ROWID FROM message;
+            """)
+        let data = try MessagesImporter().load(from: fixture.url)
+        let count = try MessageWordSearch.count("caption", in: data.messages, from: fixture.url)
+        #expect(count.totalOccurrences == 2)
+        #expect(count.unavailableMessages == 3)
+        #expect(data.notes.contains(.messagesWithoutText(3)))
+        let report = StatisticsEngine(dataset: data).report(in: DatePreset.allTime.resolve(availableDates: data.messages.map(\.date)))
+        #expect(report.emojiAnalyzedMessages == 2)
+        #expect(report.emojis.map(\.emoji) == ["🌟"])
+    }
+
     @Test("An edit after import invalidates both plain and archived text until refresh")
     func editsAfterImport() throws {
         let fixture = try DatabaseFixture()

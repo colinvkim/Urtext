@@ -546,16 +546,43 @@ struct ImporterTests {
         let fixture = try DatabaseFixture()
         try fixture.createSchema()
         try fixture.execute("""
+            ALTER TABLE message ADD COLUMN is_delivered INTEGER;
             INSERT INTO chat (ROWID, style, chat_identifier) VALUES (1, 45, 'person@example.com');
             INSERT INTO message (ROWID, guid, date, is_from_me, is_sent, date_delivered) VALUES
               (1, 'queued', 700000000, 1, 0, 0), (2, 'delivered', 700000001, 1, 0, 700000002),
               (3, 'received', 700000002, 0, 0, 0), (4, 'missing-date', NULL, 0, 1, 0),
-              (5, 'zero-date', 0, 0, 1, 0), (6, 'negative-date', -1, 0, 1, 0);
+              (5, 'zero-date', 0, 0, 1, 0), (6, 'negative-date', -1, 0, 1, 0),
+              (7, 'delivered-voice', 700000003, 1, 0, 0);
+            UPDATE message SET is_delivered = 1, is_audio_message = 1 WHERE ROWID = 7;
             INSERT INTO chat_message_join SELECT 1, ROWID FROM message;
             """)
         let dataset = try MessagesImporter().load(from: fixture.url)
-        #expect(dataset.messages.map(\.id) == ["delivered", "received"])
-        #expect(dataset.notes == [.invalidDates(3), .unsentMessages(1), .messagesWithoutText(2)])
+        #expect(dataset.messages.map(\.id) == ["delivered", "received", "delivered-voice"])
+        #expect(dataset.messages.last?.attachments == [.voiceMessage: 1])
+        #expect(dataset.notes == [.invalidDates(3), .unsentMessages(1), .messagesWithoutText(3)])
+    }
+
+    @Test("An undated summary can identify the current caption or an edit on another copy")
+    func undatedSummaries() throws {
+        let fixture = try DatabaseFixture()
+        try fixture.createSchema()
+        try fixture.execute("""
+            INSERT INTO chat (ROWID, style, chat_identifier) VALUES (1, 45, 'person@example.com');
+            INSERT INTO message (ROWID, guid, date, text, date_edited, message_summary_info) VALUES
+              (1, 'partial', 700000000, 'old', 0, NULL),
+              (2, 'PARTIAL', 700000000, 'caption', 0, \(try summary(unsent: [0], parts: 2))),
+              (3, 'edited', 700000001, 'old', 0, NULL),
+              (4, 'EDITED', 700000001, 'new', NULL, \(try summary(edited: ["0"]))),
+              (5, 'EDITED', 700000001, 'old', 0, NULL);
+            INSERT INTO chat_message_join SELECT 1, ROWID FROM message;
+            """)
+        let data = try MessagesImporter().load(from: fixture.url)
+        #expect(data.notes.contains(.retractedMessages(byMe: 0, byOthers: 1)))
+        #expect(data.notes.contains(.editedMessages(1)))
+        for (word, expected) in [("old", 0), ("caption", 1), ("new", 1)] {
+            let count = try MessageWordSearch.count(word, in: data.messages, from: fixture.url)
+            #expect(count.totalOccurrences == expected)
+        }
     }
 
     @Test("Edits and Undo Send come from the summary's lists of parts, once per original message")

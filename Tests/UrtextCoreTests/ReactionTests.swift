@@ -127,6 +127,30 @@ struct ReactionTests {
         #expect(engine(records + [removal]).report(in: march).reactionSummary.isEmpty)
     }
 
+    @Test("Rows with the same second keep the order of additions, removals, and repeat additions")
+    func equalDates() throws {
+        let fixture = try DatabaseFixture()
+        try fixture.createSchema()
+        try fixture.execute("""
+            INSERT INTO chat (ROWID, style, chat_identifier) VALUES (1, 45, 'alice@example.com');
+            INSERT INTO message (ROWID, guid, date, associated_message_type, associated_message_guid) VALUES
+              (1, 'target', 700000000, 0, NULL),
+              (2, 'z-add', 700000001, 2000, 'p:0/target'),
+              (3, 'a-remove', 700000001, 3000, 'p:0/target'),
+              (4, 'b-add', 700000001, 2001, 'p:0/target'),
+              (5, 'd-remove', 700000001, 3001, 'p:0/target'),
+              (6, 'c-readd', 700000001, 2001, 'p:0/target');
+            INSERT INTO chat_message_join SELECT 1, ROWID FROM message;
+            """)
+        var data = try MessagesImporter().load(from: fixture.url)
+        let range = DatePreset.allTime.resolve(availableDates: data.messages.map(\.date), calendar: calendar)
+        for _ in 0..<2 {
+            let result = StatisticsEngine(dataset: data, calendar: calendar).report(in: range)
+            #expect(result.reactionSummary.theirs == [TapbackCount(tapback: .liked, count: 1)])
+            data.messages.reverse()
+        }
+    }
+
     @Test("A removal with no earlier add counts nothing, and a reaction added again after removal counts once")
     func unmatchedRemovalCountsNothing() {
         let records = [message("mine", date(2), in: "a", from: nil),
