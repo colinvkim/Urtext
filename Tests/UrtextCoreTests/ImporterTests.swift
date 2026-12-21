@@ -175,6 +175,64 @@ struct ImporterTests {
         #expect(try MessageWordSearch.count("current", in: data.messages, from: fixture.url).totalOccurrences == 1)
     }
 
+    @Test("A caption edit preserves photos when both copies withdrew the same part", arguments: [true, false])
+    func compatibleCopies(currentFirst: Bool) throws {
+        let fixture = try DatabaseFixture()
+        try fixture.createSchema()
+        let current = currentFirst ? 1 : 2
+        let other = currentFirst ? 2 : 1
+        let previous = try summary(edited: ["2"], unsent: [0], parts: 3, editDates: [700000004])
+        let latest = try summary(edited: ["2"], unsent: [0], parts: 3, editDates: [700000004, 700000005])
+        let same = try summary(edited: ["0"], editDates: [700000006])
+        try fixture.execute("""
+            INSERT INTO chat (ROWID, style, chat_identifier) VALUES (1, 45, 'a@example.com');
+            INSERT INTO message (ROWID, guid, date, text, date_edited, message_summary_info) VALUES
+              (\(current), 'edited', 700000000, 'caption 🍎', 700000005, \(latest)),
+              (\(other), 'edited', 700000000, 'older 🍐', 700000004, \(previous)),
+              (\(current + 2), 'empty', 700000001, 'caption 🍎', 0, NULL),
+              (\(other + 2), 'empty', 700000001, '', 0, NULL),
+              (\(current + 4), 'split', 700000002, 'caption 🍎', 0, \(same)),
+              (\(other + 4), 'split', 700000002, NULL, 700000006, \(same));
+            INSERT INTO attachment (ROWID, mime_type) VALUES (1, 'image/jpeg');
+            INSERT INTO message_attachment_join VALUES (\(other), 1);
+            INSERT INTO chat_message_join SELECT 1, ROWID FROM message;
+            """)
+        let data = try MessagesImporter().load(from: fixture.url)
+        #expect(data.messages.first?.attachments == [.photo: 1])
+        #expect(data.messages.map(\.emojiCounts) == [["🍎": 1], ["🍎": 1], ["🍎": 1]])
+        #expect(try MessageWordSearch.count("caption", in: data.messages, from: fixture.url).totalOccurrences == 3)
+        #expect(try MessageWordSearch.count("older", in: data.messages, from: fixture.url).totalOccurrences == 0)
+    }
+
+    @Test("Conflicting Undo Sends need a copy that accounts for every withdrawn part", arguments: [true, false])
+    func conflictingWithdrawals(captionFirst: Bool) throws {
+        let fixture = try DatabaseFixture()
+        try fixture.createSchema()
+        let caption = captionFirst ? 1 : 2
+        let video = captionFirst ? 2 : 1
+        let noCaption = try summary(unsent: [0], parts: 4)
+        let noVideo = try summary(unsent: [1], parts: 4)
+        let both = try summary(unsent: [0, 1], parts: 4)
+        try fixture.execute("""
+            INSERT INTO chat (ROWID, style, chat_identifier) VALUES (1, 45, 'a@example.com');
+            INSERT INTO message (ROWID, guid, date, text, message_summary_info) VALUES
+              (\(caption), 'conflict', 700000000, 'withdrawn 🍐', \(noVideo)),
+              (\(video), 'conflict', 700000000, NULL, \(noCaption)),
+              (\(caption + 2), 'resolved', 700000001, 'withdrawn 🍐', \(noVideo)),
+              (\(video + 2), 'resolved', 700000001, NULL, \(noCaption)),
+              (5, 'resolved', 700000001, 'survives 🍎', \(both));
+            INSERT INTO attachment (ROWID, mime_type) VALUES (1, 'video/mp4'), (2, 'image/gif');
+            INSERT INTO message_attachment_join VALUES (\(video), 1), (\(video + 2), 1), (5, 2);
+            INSERT INTO chat_message_join SELECT 1, ROWID FROM message;
+            """)
+        let data = try MessagesImporter().load(from: fixture.url)
+        #expect(data.messages.map(\.attachments) == [[:], [.gif: 1]])
+        #expect(data.messages.map(\.emojiCounts) == [nil, ["🍎": 1]])
+        #expect(data.notes.contains(.retractedMessages(byMe: 0, byOthers: 2)))
+        #expect(try MessageWordSearch.count("withdrawn", in: data.messages, from: fixture.url).totalOccurrences == 0)
+        #expect(try MessageWordSearch.count("survives", in: data.messages, from: fixture.url).totalOccurrences == 1)
+    }
+
     @Test("Counts real messages once, including attachment-only and multipart messages")
     func messageDeduplication() throws {
         let fixture = try DatabaseFixture()
