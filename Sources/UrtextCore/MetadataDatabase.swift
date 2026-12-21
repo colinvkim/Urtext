@@ -113,13 +113,26 @@ extension Set<String> {
     }
 }
 
-extension Date {
-    /// Reads a Messages timestamp: seconds since 2001, or nanoseconds in newer databases. Nil when missing or impossible.
-    init?(messagesTimestamp raw: Int64?) {
+/// Messages stores seconds since 2001, or nanoseconds in newer databases.
+struct MessagesTimestamp {
+    private let raw: Int64
+    private let inNanoseconds: Bool
+
+    init?(_ raw: Int64?) {
         guard let raw, raw > 0 else { return nil }
-        let seconds = raw >= 1_000_000_000_000 ? Double(raw) / 1_000_000_000 : Double(raw)
-        // Reject corrupt values that would produce impractical calendar ranges.
-        guard seconds < 31_525_344_000 else { return nil } // Before year 3000.
-        self.init(timeIntervalSinceReferenceDate: seconds)
+        self.raw = raw
+        inNanoseconds = raw >= 1_000_000_000_000
+        guard inNanoseconds || raw < 31_525_344_000 else { return nil } // Before year 3000.
+    }
+
+    /// Keep nanosecond precision when comparing edits. Date rounds nearby values together.
+    var duration: Duration { inNanoseconds ? .nanoseconds(raw) : .seconds(raw) }
+    var seconds: TimeInterval { inNanoseconds ? Double(raw) / 1_000_000_000 : Double(raw) }
+}
+
+extension Date {
+    init?(messagesTimestamp raw: Int64?) {
+        guard let timestamp = MessagesTimestamp(raw) else { return nil }
+        self.init(timeIntervalSinceReferenceDate: timestamp.seconds)
     }
 }

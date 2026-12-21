@@ -291,23 +291,34 @@ private struct DatasetReader {
         }
 
         let isCopy = first != message.rowID
-        let previous = Date(messagesTimestamp: records[index].sourceEditDate) ?? .distantPast
-        let incoming = Date(messagesTimestamp: message.editDate) ?? .distantPast
-        if wasRetracted && incoming < previous { return }
-        let newer = incoming > previous || (retracted && !wasRetracted)
         let edited = edits?.isEdited == true
-        let betterCopy = edited != records[index].isEdited
-            ? edited
-            : records[index].emojiCounts == nil && text != nil
-        if !isCopy || newer || (incoming == previous && betterCopy) {
+        var replaceRevision = !isCopy
+        var fillText = false
+        if isCopy {
+            let previous = MessagesTimestamp(records[index].sourceEditDate)?.duration ?? .zero
+            let incoming = MessagesTimestamp(message.editDate)?.duration ?? .zero
+            if wasRetracted && incoming < previous { return }
+            if incoming > previous || (retracted && !wasRetracted) {
+                replaceRevision = true
+                // A retraction can remove a photo while keeping its caption.
+                if retracted { attachmentsByMessageRow[first] = nil }
+            } else if incoming == previous {
+                if incoming == .zero && edited != records[index].isEdited {
+                    // An undated edit supersedes the original even when its text is missing.
+                    replaceRevision = edited
+                } else {
+                    if edited { records[index].isEdited = true }
+                    fillText = records[index].emojiCounts == nil && text != nil
+                }
+            }
+        }
+        if replaceRevision { records[index].isEdited = edited }
+        if replaceRevision || fillText {
             if isCopy { records[index].textOverride = .copy(rowID: message.rowID, date: date) }
             records[index].sourceEditDate = message.editDate
             records[index].emojiCounts = try text.map(EmojiExtractor.count(in:))
-            records[index].isEdited = edited
         }
 
-        // A retraction can remove a photo while keeping its caption. Older joins must not restore that photo.
-        if isCopy && retracted && newer { attachmentsByMessageRow[first] = nil }
         if isCopy, let copy = attachmentsByMessageRow.removeValue(forKey: message.rowID) {
             attachmentsByMessageRow[first, default: MessageAttachments()].byID.merge(copy.byID) { current, _ in current }
         }
