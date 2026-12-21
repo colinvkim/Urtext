@@ -384,7 +384,7 @@ public struct StatisticsEngine: Sendable {
             if case .emoji(let value?) = reaction.tapback {
                 reaction.tapback = .emoji(EmojiExtractor.reaction(value))
             }
-            guard let target = reaction.targetID else {
+            guard let target = reaction.targetID, !reaction.isStickerPlacement else {
                 if !reaction.isRemoval { standing[message.id] = reaction }
                 continue
             }

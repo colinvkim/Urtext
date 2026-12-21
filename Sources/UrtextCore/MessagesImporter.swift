@@ -464,18 +464,21 @@ private extension AttachmentKind {
 
 private extension Reaction {
     /// Reads `associated_message_type`. 2000–2005 add a classic tapback and 3000–3005 remove one,
-    /// 2006 and 3006 do the same for an emoji, and 1000, 2007, and 3007 are stickers. Nil for other codes.
+    /// 2006 and 3006 do the same for an emoji, 2007 and 3007 for a sticker. 1000 places a sticker on a bubble.
     init?(code: Int64?, emoji: String?, target: String?) {
         guard let code, code == 1000 || (2000...2007).contains(code) || (3000...3007).contains(code) else { return nil }
+        let (id, part) = target.map(Self.parse(target:)) ?? (nil, 0)
+        if code == 1000 {
+            self.init(placingStickerOn: id, targetPart: part)
+            return
+        }
         let classic: [Tapback] = [.loved, .liked, .disliked, .laughed, .emphasized, .questioned]
         let variant = Int(code % 1000)
-        let tapback: Tapback = switch code {
-        case 1000: .sticker
-        case _ where variant < classic.count: classic[variant]
-        case _ where variant == 6: .emoji(emoji)
+        let tapback: Tapback = switch variant {
+        case classic.indices: classic[variant]
+        case 6: .emoji(emoji)
         default: .sticker
         }
-        let (id, part) = target.map(Self.parse(target:)) ?? (nil, 0)
         self.init(tapback: tapback, isRemoval: code >= 3000, targetID: id, targetPart: part)
     }
 

@@ -64,6 +64,9 @@ public struct MessageRecord: Codable, Identifiable, Sendable, Hashable {
 public struct Reaction: Codable, Sendable, Hashable {
     public var tapback: Tapback
     public var isRemoval: Bool
+    private var placedSticker: Bool?
+    /// Each sticker placed on a bubble stands independently of its sticker Tapback.
+    public var isStickerPlacement: Bool { placedSticker == true }
     /// The `MessageRecord.id` of the message reacted to. Nil when the database doesn't say.
     public var targetID: String?
     /// Which part of that message, such as the second of several photos. The first is 0.
@@ -73,6 +76,11 @@ public struct Reaction: Codable, Sendable, Hashable {
         self.isRemoval = isRemoval
         self.targetID = targetID
         self.targetPart = targetPart
+    }
+
+    public init(placingStickerOn targetID: String?, targetPart: Int = 0) {
+        self.init(tapback: .sticker, targetID: targetID, targetPart: targetPart)
+        placedSticker = true
     }
 }
 

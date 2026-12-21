@@ -359,7 +359,7 @@ struct ImporterTests {
             "question": Reaction(tapback: .questioned, targetID: target),
             "emoji": Reaction(tapback: .emoji("🫶🏽"), targetID: target),
             "sticker": Reaction(tapback: .sticker, targetID: target),
-            "old-sticker": Reaction(tapback: .sticker, targetID: target),
+            "old-sticker": Reaction(placingStickerOn: target),
             "unlove": Reaction(tapback: .loved, isRemoval: true, targetID: target),
             "unlike": Reaction(tapback: .liked, isRemoval: true, targetID: target),
             "undislike": Reaction(tapback: .disliked, isRemoval: true, targetID: target),
