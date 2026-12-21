@@ -99,16 +99,17 @@ struct ImporterTests {
               (\(original), 'gone', 700000000, 'withdrawn 🍏', 700000003, \(try summary(edited: ["0"]))),
               (\(retraction), 'GONE', 700000000, NULL, 700000004, \(try summary(unsent: [0]))),
               (\(original + 2), 'partial', 700000001, 'withdrawn 🍐', 0, NULL),
-              (\(retraction + 2), 'PARTIAL', 700000001, 'caption 🍎', 700000004, \(try summary(unsent: [1])));
+              (\(retraction + 2), 'PARTIAL', 700000001, 'caption 🍎', 700000004, \(try summary(unsent: [1], parts: 2))),
+              (5, 'residual', 700000002, 'withdrawn 🍒', 700000004, \(try summary(unsent: [0])));
             INSERT INTO attachment (ROWID, mime_type) VALUES (1, 'image/jpeg');
-            INSERT INTO message_attachment_join VALUES (\(original + 2), 1);
+            INSERT INTO message_attachment_join VALUES (\(original + 2), 1), (5, 1);
             INSERT INTO chat_message_join SELECT 1, ROWID FROM message;
             """)
         let data = try MessagesImporter().load(from: fixture.url)
-        #expect(data.messages.map(\.isEdited) == [false, false])
-        #expect(data.messages.map(\.emojiCounts) == [nil, ["🍎": 1]])
+        #expect(data.messages.map(\.isEdited) == [false, false, false])
+        #expect(data.messages.map(\.emojiCounts) == [nil, ["🍎": 1], nil])
         #expect(data.messages.allSatisfy { $0.attachments.isEmpty })
-        #expect(data.notes.contains(.retractedMessages(byMe: 0, byOthers: 2)))
+        #expect(data.notes.contains(.retractedMessages(byMe: 0, byOthers: 3)))
         #expect(try MessageWordSearch.count("withdrawn", in: data.messages, from: fixture.url).totalOccurrences == 0)
         #expect(try MessageWordSearch.count("caption", in: data.messages, from: fixture.url).totalOccurrences == 1)
     }
@@ -567,8 +568,8 @@ struct ImporterTests {
               (1, 'edited',           700000000, 1, 'new', 700000010, \(try summary(edited: ["0"]))),
               (2, 'unsent',           700000001, 0, NULL,  700000011, \(try summary(unsent: [0]))),
               (3, 'edited-unsent',    700000002, 0, NULL,  700000012, \(try summary(edited: ["0"], unsent: [0]))),
-              (4, 'photo-unsent',     700000003, 0, 'caption', 700000013, \(try summary(unsent: [0]))),
-              (5, 'text-edited-photo-unsent', 700000004, 0, 'caption', 700000014, \(try summary(edited: ["1"], unsent: [0]))),
+              (4, 'photo-unsent',     700000003, 0, 'caption', 700000013, \(try summary(unsent: [0], parts: 2))),
+              (5, 'text-edited-photo-unsent', 700000004, 0, 'caption', 700000014, \(try summary(edited: ["1"], unsent: [0], parts: 2))),
               (6, 'date-only',        700000005, 0, 'text', 700000015, \(try summary())),
               (7, 'no-summary',       700000006, 0, 'text', 700000016, NULL),
               (8, 'damaged',          700000007, 0, 'text', 700000017, X'FD010203'),
@@ -727,8 +728,9 @@ final class DatabaseFixture {
 }
 
 /// A `message_summary_info` value as an SQL blob, listing the given edited and unsent parts.
-private func summary(edited: [String] = [], unsent: [Int] = []) throws -> String {
-    var plist: [String: Any] = ["otr": ["0": ["lo": 0, "le": 4]]]
+private func summary(edited: [String] = [], unsent: [Int] = [], parts: Int = 1) throws -> String {
+    let ranges = Dictionary(uniqueKeysWithValues: (0..<parts).map { (String($0), ["lo": $0 * 4, "le": 4]) })
+    var plist: [String: Any] = ["otr": ranges]
     if !edited.isEmpty {
         plist["ec"] = Dictionary(uniqueKeysWithValues: edited.map { ($0, [["t": Data("secret".utf8), "d": 700000000.5]]) })
     }
