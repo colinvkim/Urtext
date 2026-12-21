@@ -10,10 +10,10 @@ These are the fields it reads. Optional columns that an older database lacks rea
 
 | Table | Fields |
 |---|---|
-| `message` | row ID, `guid`, `date`, `is_from_me`, `handle_id`, `associated_message_type`, `associated_message_guid`, `associated_message_emoji`, `item_type`, `group_action_type`, `date_edited`, `date_delivered`, `is_sent`, `is_system_message`, `is_service_message`, `balloon_bundle_id`, `is_audio_message`, `text`, `attributedBody`, `message_summary_info` |
+| `message` | row ID, `guid`, `date`, `is_from_me`, `handle_id`, `associated_message_type`, `associated_message_guid`, `associated_message_emoji`, `item_type`, `group_action_type`, `date_edited`, `date_delivered`, `is_delivered`, `is_sent`, `is_system_message`, `is_service_message`, `balloon_bundle_id`, `is_audio_message`, `text`, `attributedBody`, `message_summary_info` |
 | `chat` | row ID, `style`, `chat_identifier`, `display_name`, `guid` |
 | `handle` | row ID, `id` (the phone number or email address) |
-| `attachment` | row ID, `mime_type`, `is_sticker`, `hide_attachment` |
+| `attachment` | row ID, `mime_type`, `uti`, `is_sticker`, `hide_attachment` |
 | `message_attachment_join` | which message an attachment is in |
 | `chat_message_join` | which chats a message is in |
 | `chat_handle_join` | who is in each chat |
@@ -30,7 +30,7 @@ These don’t count as messages:
 - **Reactions**, including stickers, emoji, and removals.
 - **System events**: group membership and title changes, location sharing, kept audio, SharePlay, transcript sharing, emergency location, poll votes and updates, and anything flagged as a system or service message. Unknown event codes go here too, with an import note.
 - **Edits.** An edited message still counts once, on its original date.
-- **Skipped rows**: outgoing messages marked as neither sent nor delivered, and rows with no conversation or no valid date. Import notes say how many were skipped.
+- **Skipped rows** include outgoing messages with `is_sent` set to zero and no delivery flag or delivery date. Urtext also skips rows without a conversation or valid date. Import notes say how many it skipped.
 
 **Undo Send.** An unsent message still counts. An import note says how many there are, with yours and everyone else’s separate. A message with only some parts unsent is included.
 
@@ -38,7 +38,9 @@ Import notes are in **Help › How Urtext Counts**.
 
 ### Edited and unsent messages
 
-Messages sets `date_edited` for both edits and Undo Send, so the date can’t tell them apart. For messages with that date or no text, Urtext checks `message_summary_info`: `ec` lists the edited parts and `rp` lists the unsent ones. A message counts as edited if it has an edited part that wasn’t unsent.
+Messages can record an edit or Undo Send without a date. Urtext checks `message_summary_info` even when the message still has text. The `ec` field lists the edited parts and `rp` lists the unsent parts. A message counts as edited if it has an edited part that wasn’t unsent.
+
+When multiple rows have the same message ID, Urtext keeps the first row’s send date. It uses the latest edit for text analysis and gives Undo Send priority over older copies. When `rp` covers all the original parts in `otr`, Urtext excludes the message’s text and attachments. A partial Undo Send can leave a caption or other attachments.
 
 ### Reactions
 
@@ -49,11 +51,16 @@ Messages sets `date_edited` for both edits and Undo Send, so the date can’t te
 | 2000–2005 | Adds one of the six classic tapbacks |
 | 3000–3005 | Removes one |
 | 2006, 3006 | Adds or removes an emoji, stored in `associated_message_emoji` |
-| 1000, 2007, 3007 | Stickers |
+| 1000 | Places a sticker on a message |
+| 2007, 3007 | Adds or removes a sticker Tapback |
 
 `associated_message_guid` is the message reacted to. A `p:<part>/` prefix says which part of it, such as one of several photos, and each part keeps its own reactions. A `bp:` prefix means the first part.
 
-A reaction counts until the same person removes it, even if the removal comes after the selected dates. Adding the same one twice counts once. Emoji reactions match across text and emoji presentation variants. Skin tones and joined sequences stay distinct.
+A Tapback counts until the same person removes it, even if the removal comes after the selected dates. Adding the same one twice counts once. For events with equal timestamps, Urtext uses the database row order.
+
+Each sticker placed on a message counts separately. Removing a sticker Tapback leaves those placements intact.
+
+Emoji reactions match across text and emoji presentation variants. Skin tones and joined sequences stay distinct.
 
 ## People
 
@@ -81,19 +88,23 @@ A group’s name is the one you set, then its title in Messages, then a list of 
 
 Urtext reads each message’s text during import, counts the emoji, and throws the text away.
 
-The text comes from `message.text`. If that’s empty, it comes from `message.attributedBody`, where recent versions of Messages often keep it, in Apple’s typedstream format. Urtext reads only the string’s bytes and never unarchives anything, so a message can’t run code, and a damaged one gives no text.
+Urtext uses `message.text` first. If it’s empty or contains only attachment placeholders, Urtext looks for text in `message.attributedBody`. Recent versions of Messages often store the body there in Apple’s typedstream format. Urtext reads the string’s bytes without instantiating archived objects.
+
+Emoji and word counts include captions. A body that contains only placeholders counts as having no readable text. Urtext skips voice transcripts stored as attachment attributes.
 
 Skin tones, flags, and joined emoji count as one emoji. Some devices add an invisible character to emoji such as ⭐, and both forms count as the same one. Plain digits, `#`, `*`, and text-style symbols don’t count. Repeats do. An import note says how many messages had no text.
 
 ## Attachments
 
-Urtext never opens attachments or reads their names. It sorts them by `mime_type` into photos, videos, GIFs, and files, which include documents, contacts, and audio files. Stickers have their own flag. Screenshots count as photos. Each attachment counts, so one message can add several.
+Urtext never opens attachments or reads their names. It skips hidden attachments, such as link previews. Each visible attachment row counts once per message, even when several copies of the message refer to it.
 
-Voice messages come from `is_audio_message`, because their recordings often have no type. Ones that expired may be missing from the database. Attachments that Messages hides, such as link previews, don’t count.
+The sticker flag takes priority. For other attachments, Urtext checks the MIME type and ignores parameters. If the type is missing or generic, Urtext checks the uniform type identifier (`uti`). Screenshots count as photos. Documents, contacts, ordinary audio files, and unrecognized types count as files.
+
+Urtext counts one voice message when Messages sets `is_audio_message`, even if the recording expired. The recording can lack a type, so the voice count covers at most one audio or untyped attachment. Other attachments still count. A Keep notification adds nothing. If the original message disappears from the database, Urtext cannot count it.
 
 ## Word counts
 
-A word count reads the text of that person’s or group’s messages in the selected period, then discards it. Urtext checks each imported row’s GUID, send date, direction, and edit timestamp. Missing rows, rows with changed metadata, and messages without readable text appear in the count of messages with no text to search. Refresh to include new or edited messages.
+A word count reads the text of that person’s or group’s messages in the selected period, then discards it. Urtext checks the GUID, send date, direction, and edit timestamp of the row that supplied the text. Missing rows, rows with changed metadata, and messages without readable text appear in the count of messages with no text to search. Refresh to include new or edited messages.
 
 Urtext keeps no copy or fingerprint of the text. A text change that leaves those fields untouched can go undetected, especially in older databases without an edit timestamp.
 

@@ -11,14 +11,14 @@ The rest of this page contains the technical details.
 
 Urtext reads `~/Library/Messages/chat.db`, or a database file you open, through a read-only SQLite connection. It reads message dates, identifiers, direction, senders, conversation membership, participant phone numbers and email addresses, group titles, attachment types, and event and status flags. [Parsing](Parsing.md) lists every field.
 
-Urtext reads message text for two features and doesn't save anything. The text comes from `message.text` or, when that field is empty, from the string inside `message.attributedBody`, where recent versions of Messages store most bodies. Urtext never reads formatting, attachments, or other objects in the message. The two features:
+Urtext reads message text for two features. It first checks `message.text`. If that field is empty or holds only attachment placeholders, Urtext looks for the string in `message.attributedBody`. It skips the formatting and attachment attributes, including voice transcripts.
 
 - Emoji. During each import, Urtext reads message text on this Mac, counts the emoji in each message and discards the text.
 - The word count reads the text of messages, and only after you use the feature. Urtext keeps only the word and the counts in memory, and saves no history.
 
-To count edited and unsent messages, Urtext also reads `message.message_summary_info` for messages that have an edit date or no text. That field can hold earlier versions of the message. Urtext only checks which parts were edited or unsent, then discards it.
+To count edits and Undo Send, Urtext reads `message.message_summary_info` when available, even for messages with text and no edit date. That field can hold earlier versions of the message. Urtext checks the original, edited, and unsent part lists, then discards the summary. Earlier versions stay out of word and emoji counts.
 
-To count photos, voice messages, and other attachments, Urtext reads each attachment’s type. It never opens attachments or reads their names.
+Urtext uses attachment row IDs, MIME types, uniform type identifiers, and flags to count attachments. It never opens attachments or reads their names.
 
 (An SQLite authorizer always blocks `subject`, `payload_data`, and attachment `filename` and `transfer_name`, and every write.)
 
