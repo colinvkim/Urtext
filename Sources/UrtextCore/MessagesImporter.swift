@@ -198,10 +198,11 @@ private struct DatasetReader {
             """) { row in
             let type = StoredAttachment(mimeType: row.string(2), uti: row.nonemptyString(3), isSticker: row.integer(4) != 0)
             let hidden = row.integer(5) != 0
+            let partGUID = row.string(6)
             if hidden {
-                guard case .possibleRecording(let source) = type, source != .untyped else { return }
+                guard case .possibleRecording(let source) = type, source != .untyped || partGUID != nil else { return }
             }
-            attachmentsByMessageRow[row.integer(0), default: MessageAttachments()].byID[row.integer(1)] = (type, hidden, row.string(6))
+            attachmentsByMessageRow[row.integer(0), default: MessageAttachments()].byID[row.integer(1)] = (type, hidden, partGUID)
         }
     }
 
@@ -554,6 +555,7 @@ private struct MessageAttachments {
             case .item(let kind):
                 if visibility == .visible { counts[kind, default: 0] += 1 }
             case .possibleRecording(let source):
+                if source == .untyped && visibility == .hidden { continue }
                 if visibility == .visible { visibleCandidates += 1 }
                 if (source, visibility) > recording { recording = (source, visibility) }
             }
