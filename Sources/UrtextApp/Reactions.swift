@@ -1,0 +1,146 @@
+import UrtextCore
+import SwiftUI
+
+struct TapbackGlyph: View {
+    let tapback: Tapback
+    var size: CGFloat = 24
+
+    var body: some View {
+        Group {
+            switch tapback {
+            case .emoji(let emoji?):
+                Text(emoji).font(.system(size: size * 0.85))
+            case .laughed:
+                VStack(spacing: -size * 0.14) { Text("HA"); Text("HA") }
+                    .font(.system(size: max(size * 0.38, 8.5), weight: .heavy, design: .rounded))
+                    .foregroundStyle(.tint)
+            default:
+                Image(systemName: symbol)
+                    .font(.system(size: size * 0.72, weight: .semibold))
+                    .foregroundStyle(.tint)
+            }
+        }
+        .frame(width: size * 1.2, height: size * 1.2)
+        .accessibilityLabel(tapback.name)
+    }
+
+    private var symbol: String {
+        switch tapback {
+        case .loved: "heart.fill"
+        case .liked: "hand.thumbsup.fill"
+        case .disliked: "hand.thumbsdown.fill"
+        case .emphasized: "exclamationmark.2"
+        case .questioned: "questionmark"
+        case .laughed, .emoji: "face.smiling"
+        case .sticker: "seal.fill"
+        }
+    }
+}
+
+struct TapbackStrip: View {
+    let counts: [TapbackCount]
+    var limit = 5
+
+    var body: some View {
+        HStack(spacing: 12) {
+            ForEach(counts.prefix(limit)) { item in
+                HStack(spacing: 3) {
+                    TapbackGlyph(tapback: item.tapback, size: 18)
+                    Text(item.count.formatted()).monospacedDigit().foregroundStyle(.secondary)
+                }
+                .help("\(item.tapback.name), \(item.count.formatted())")
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .lineLimit(1)
+    }
+}
+
+struct ReactionsCard: View {
+    let store: AppStore
+    let summary: ReactionSummary
+
+    var body: some View {
+        ReportSection(title: "Reactions", subtitle: "In all chats, groups included") {
+            if summary.isEmpty {
+                Text("No reactions in this period.").foregroundStyle(.secondary)
+            } else {
+                VStack(alignment: .leading, spacing: 20) {
+                    if !summary.mine.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("You react with").font(.subheadline).foregroundStyle(.secondary)
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 56), spacing: 6)], alignment: .leading, spacing: 10) {
+                                ForEach(summary.mine.prefix(8)) { tile($0) }
+                            }
+                        }
+                    }
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .top, spacing: 32) { lists }
+                        VStack(alignment: .leading, spacing: 20) { lists }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var lists: some View {
+        PeopleCounts(store: store, title: "React to you most", counts: summary.reactingToMe, noun: "reaction")
+        PeopleCounts(store: store, title: "You react to most", counts: summary.reactedToByMe, noun: "reaction")
+    }
+
+    private func tile(_ item: TapbackCount) -> some View {
+        VStack(spacing: 2) {
+            TapbackGlyph(tapback: item.tapback, size: 28)
+            Text(item.count.formatted(.number.notation(.compactName)))
+                .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+        }
+        .help("\(item.tapback.name), \(item.count.formatted())")
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct ConversationReactions: View {
+    let store: AppStore
+    let summary: ReactionSummary
+    let them: String
+
+    var body: some View {
+        ReportSection(title: "Reactions") {
+            if summary.isEmpty {
+                Text("No reactions in this period.").foregroundStyle(.secondary)
+            } else {
+                VStack(alignment: .leading, spacing: 18) {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .top, spacing: 32) { sides }
+                        VStack(alignment: .leading, spacing: 14) { sides }
+                    }
+                    if !summary.reactors.isEmpty { reactors }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var sides: some View {
+        side("You", summary.mine)
+        side(them, summary.theirs)
+    }
+
+    private func side(_ title: String, _ counts: [TapbackCount]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.subheadline).foregroundStyle(.secondary)
+            if counts.isEmpty {
+                Text("None").foregroundStyle(.tertiary)
+            } else {
+                TapbackStrip(counts: counts)
+            }
+        }
+        .frame(minWidth: 220, alignment: .leading)
+    }
+
+    private var reactors: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Who reacts most").font(.subheadline).foregroundStyle(.secondary)
+            ParticipantMeters(store: store, participants: Array(summary.reactors.prefix(5)))
+        }
+    }
+}

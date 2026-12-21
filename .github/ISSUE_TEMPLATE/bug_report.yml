@@ -28,7 +28,7 @@ body:
     attributes:
       label: What happened and what did you expect?
       description: For a counting problem, mention the selected period and whether it involved a direct chat or a group.
-      placeholder: After a refresh, Recount took me back to the People list. I expected the same conversation to stay open.
+      placeholder: After a refresh, Urtext took me back to the People list. I expected the same conversation to stay open.
     validations:
       required: true
 
@@ -45,9 +45,9 @@ body:
   - type: input
     id: versions
     attributes:
-      label: Recount and macOS versions
-      description: Check Recount → About Recount and Apple menu → About This Mac.
-      placeholder: Recount 1.0, macOS 26.2
+      label: Urtext and macOS versions
+      description: Check Urtext → About Urtext and Apple menu → About This Mac.
+      placeholder: Urtext 1.0, macOS 26.2
 
   - type: textarea
     id: context

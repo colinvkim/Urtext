@@ -1,3 +1,0 @@
-import RecountApp
-
-RecountApp.main()
