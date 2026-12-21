@@ -61,7 +61,7 @@ struct ReactionsCard: View {
     let summary: ReactionSummary
 
     var body: some View {
-        ReportSection(title: "Reactions", subtitle: "In all chats, groups included") {
+        ReportSection(title: "Reactions", subtitle: "Including groups") {
             if summary.isEmpty {
                 Text("No reactions in this period.").foregroundStyle(.secondary)
             } else {

@@ -46,15 +46,11 @@ extension ReportSection where Accessory == EmptyView {
 
 struct PageSection<Content: View>: View {
     let title: String
-    var subtitle: String? = nil
     @ViewBuilder var content: Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
-                if let subtitle { Text(subtitle).foregroundStyle(.secondary) }
-            }
+            Text(title).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
             content
         }
         .padding(.top, 16)
@@ -65,7 +61,7 @@ struct AllTimeSection<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
-        PageSection(title: "All time", subtitle: "The selected period doesn’t apply here.") { content }
+        PageSection(title: "All time") { content }
     }
 }
 
