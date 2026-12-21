@@ -87,6 +87,34 @@ struct ImporterTests {
         #expect(stale.totalOccurrences == 0)
     }
 
+    @Test("Copies preserve nanosecond edit order and combine text and metadata from the same revision",
+          arguments: [true, false])
+    func duplicateRevisions(currentFirst: Bool) throws {
+        let fixture = try DatabaseFixture()
+        try fixture.createSchema()
+        let current = currentFirst ? 1 : 2
+        let other = currentFirst ? 2 : 1
+        let edited = try summary(edited: ["0"])
+        try fixture.execute("""
+            INSERT INTO chat (ROWID, style, chat_identifier) VALUES (1, 45, 'a@example.com');
+            INSERT INTO message (ROWID, guid, date, text, date_edited, message_summary_info) VALUES
+              (\(current), 'precise', 700000000, 'current 🍎', 700000001000000001, \(edited)),
+              (\(other), 'precise', 700000000, 'older 🍐', 700000001000000000, \(edited)),
+              (\(current + 2), 'split', 700000001, 'current 🍎', 700000003, NULL),
+              (\(other + 2), 'split', 700000001, NULL, 700000003, \(edited)),
+              (\(current + 4), 'missing', 700000002, NULL, 700000005, \(edited)),
+              (\(other + 4), 'missing', 700000002, 'older 🍐', 700000004, \(edited));
+            INSERT INTO chat_message_join SELECT 1, ROWID FROM message;
+            """)
+        let data = try MessagesImporter().load(from: fixture.url)
+        #expect(data.messages.map(\.emojiCounts) == [["🍎": 1], ["🍎": 1], nil])
+        #expect(data.notes.contains(.editedMessages(3)))
+        let words = try MessageWordSearch.count("current", in: data.messages, from: fixture.url)
+        #expect(words.totalOccurrences == 2)
+        #expect(words.unavailableMessages == 1)
+        #expect(try MessageWordSearch.count("older", in: data.messages, from: fixture.url).totalOccurrences == 0)
+    }
+
     @Test("Undo Send supersedes older copies without erasing a surviving caption", arguments: [true, false])
     func duplicateRetractions(unsentFirst: Bool) throws {
         let fixture = try DatabaseFixture()
