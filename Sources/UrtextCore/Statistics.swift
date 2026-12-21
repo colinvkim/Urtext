@@ -97,7 +97,6 @@ extension MessageDataset {
 
 /// A pure, local statistics engine. Only canonical message records contribute to message totals.
 public struct StatisticsEngine: Sendable {
-    /// Deduplicated records ordered by date, source row, then ID.
     private let messages: [MessageRecord]
     /// Each scope indexes the same archive in chronological order.
     private let positions: [StatisticsScope: [Int]]

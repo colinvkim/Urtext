@@ -9,7 +9,6 @@ struct EditSummary {
     let isEdited: Bool
     /// Whether any part was unsent.
     let isUnsent: Bool
-    /// Requires a complete list of original parts. A surviving caption must remain searchable.
     let isFullyUnsent: Bool
 
     init?(_ data: Data) {

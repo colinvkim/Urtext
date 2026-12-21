@@ -37,8 +37,7 @@ private struct DatasetReader {
     private var conversations: [String: Conversation] = [:]
     /// Conversation IDs by chat row.
     private var conversationIDs: [Int64: String] = [:]
-    /// Visible attachments by message row, merged into the first row for each GUID.
-    private var attachments: [Int64: MessageAttachments] = [:]
+    private var attachmentsByMessageRow: [Int64: MessageAttachments] = [:]
     private var records: [MessageRecord] = []
     /// Positions in `records` by message ID.
     private var messageIndexes: [String: Int] = [:]
@@ -180,8 +179,7 @@ private struct DatasetReader {
 
     // MARK: Messages
 
-    /// Reads types only. The authorizer blocks attachment file names. Hidden attachments, such as the
-    /// images and data behind link previews, don't count.
+    /// The authorizer blocks file names. Hidden attachments, such as link previews, don't count.
     mutating func readAttachments() throws {
         let columns = try database.columns(in: "attachment")
         guard !columns.isEmpty,
@@ -193,7 +191,7 @@ private struct DatasetReader {
             WHERE COALESCE(\(columns.column("hide_attachment", prefix: "a.")), 0) = 0
             """) { row in
             let attachment = StoredAttachment(mimeType: row.string(2), uti: row.nonemptyString(3), isSticker: row.integer(4) != 0)
-            attachments[row.integer(0), default: MessageAttachments()].byID[row.integer(1)] = attachment
+            attachmentsByMessageRow[row.integer(0), default: MessageAttachments()].byID[row.integer(1)] = attachment
         }
     }
 
@@ -258,7 +256,6 @@ private struct DatasetReader {
         if let existing {
             index = existing
             duplicates += 1
-            // Never carry a guessed direct sender into a group.
             if conversationID != records[index].conversationID {
                 records[index].conversationID = conversationID
                 if !records[index].isFromMe { records[index].senderID = sender(of: message, in: conversationID) }
@@ -310,12 +307,12 @@ private struct DatasetReader {
         }
 
         // A retraction can remove a photo while keeping its caption. Older joins must not restore that photo.
-        if isCopy && retracted && newer { attachments[first] = nil }
-        if isCopy, let copy = attachments.removeValue(forKey: message.rowID) {
-            attachments[first, default: MessageAttachments()].byID.merge(copy.byID) { current, _ in current }
+        if isCopy && retracted && newer { attachmentsByMessageRow[first] = nil }
+        if isCopy, let copy = attachmentsByMessageRow.removeValue(forKey: message.rowID) {
+            attachmentsByMessageRow[first, default: MessageAttachments()].byID.merge(copy.byID) { current, _ in current }
         }
-        if message.isVoiceMessage { attachments[first, default: MessageAttachments()].isVoiceMessage = true }
-        records[index].attachments = attachments[first]?.counts ?? [:]
+        if message.isVoiceMessage { attachmentsByMessageRow[first, default: MessageAttachments()].isVoiceMessage = true }
+        records[index].attachments = attachmentsByMessageRow[first]?.counts ?? [:]
     }
 
     /// Nil for my own messages. An unknown sender in a direct conversation is its one participant.
