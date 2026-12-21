@@ -293,6 +293,7 @@ private struct DatasetReader {
             revisionsByIndex[index] = nil
             records[index].textOverride = .retracted
             records[index].sourceEditDate = nil
+            records[index].sourceUnsentParts = nil
             records[index].isEdited = false
             records[index].emojiCounts = nil
             records[index].attachments = [:]
@@ -322,6 +323,7 @@ private struct DatasetReader {
         if useText {
             if isCopy { records[index].textOverride = .copy(rowID: message.rowID, date: date) }
             records[index].sourceEditDate = message.editDate
+            records[index].sourceUnsentParts = edits?.unsentParts
             records[index].emojiCounts = try text.map(EmojiExtractor.count(in:))
         }
     }

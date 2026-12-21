@@ -50,7 +50,8 @@ public enum MessageWordSearch {
         }
         guard columns.contains("text") || columns.contains("attributedbody") else { return result }
         let rows = byRow.keys.sorted()
-        let fields = ["guid", "date", "is_from_me", "date_edited"].map { columns.column($0) }.joined(separator: ", ")
+        let fields = ["guid", "date", "is_from_me", "date_edited", "message_summary_info"]
+            .map { columns.column($0) }.joined(separator: ", ")
         // Bounded primary-key lookups read text only for the selected imported records.
         // The query contains numeric row IDs; the user's word never enters SQL.
         for start in stride(from: 0, to: rows.count, by: 500) {
@@ -63,8 +64,10 @@ public enum MessageWordSearch {
                 let id = row.nonemptyString(1)?.lowercased() ?? "row:\(row.integer(0))"
                 // A database can change after import. Do not search a replacement row.
                 guard message.id == id, message.textSource?.date == Date(messagesTimestamp: row.integer(2)),
-                      message.isFromMe == (row.integer(3) != 0), message.sourceEditDate == row.optionalInteger(4),
-                      let text = AttributedBody.text(plain: row.string(5), body: row.blob(6)) else { return }
+                      message.isFromMe == (row.integer(3) != 0), message.sourceEditDate == row.optionalInteger(4) else { return }
+                let edits = row.blob(5).flatMap(EditSummary.init)
+                guard edits?.isFullyUnsent != true, message.sourceUnsentParts == edits?.unsentParts,
+                      let text = AttributedBody.text(plain: row.string(6), body: row.blob(7)) else { return }
                 try result.include(text, fromMe: message.isFromMe, counter: counter)
             }
         }

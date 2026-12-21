@@ -18,6 +18,7 @@ public struct MessageRecord: Codable, Identifiable, Sendable, Hashable {
     public var senderID: String?
     /// The first SQLite row for this message, even when a copy supplies the current text.
     public var sourceRowID: Int64?
+    var sourceUnsentParts: Set<String>?
     /// The exact edit timestamp of the row that supplies the text.
     public var sourceEditDate: Int64?
     // Group the flags in the padding after the optional timestamp.
