@@ -202,10 +202,7 @@ private struct DatasetReader {
         var fields = ["m.ROWID"] + RawMessage.columns.map(column) + ["j.chat_id"]
         let chatColumn = Int32(fields.count - 1)
         fields.append(messageColumns.messageTextColumns(prefix: "m."))
-        fields.append("""
-            CASE WHEN \(column("date_edited")) > 0 OR (COALESCE(\(column("text")), '') = '' AND \(column("attributedBody")) IS NULL)
-            THEN \(column("message_summary_info")) END
-            """)
+        fields.append(column("message_summary_info"))
         let query = """
             SELECT \(fields.joined(separator: ", "))
             FROM message AS m LEFT JOIN chat_message_join AS j ON j.message_id = m.ROWID
@@ -234,7 +231,7 @@ private struct DatasetReader {
 
     private mutating func add(_ message: RawMessage, in chats: [String], text: String?, edits: EditSummary?) throws {
         guard let date = Date(messagesTimestamp: message.date) else { invalidDates += 1; return }
-        if message.isFromMe && message.isSent == 0 && (message.dateDelivered ?? 0) <= 0 {
+        if message.isFromMe && message.isSent == 0 && !message.isDelivered {
             unsent += 1
             return
         }
@@ -301,16 +298,15 @@ private struct DatasetReader {
         let incoming = Date(messagesTimestamp: message.editDate) ?? .distantPast
         if wasRetracted && incoming < previous { return }
         let newer = incoming > previous || (retracted && !wasRetracted)
-        let fillsMissingText = incoming == previous && records[index].emojiCounts == nil && text != nil
-        if !isCopy || newer || fillsMissingText {
+        let edited = edits?.isEdited == true
+        let betterCopy = edited != records[index].isEdited
+            ? edited
+            : records[index].emojiCounts == nil && text != nil
+        if !isCopy || newer || (incoming == previous && betterCopy) {
             if isCopy { records[index].textOverride = .copy(rowID: message.rowID, date: date) }
             records[index].sourceEditDate = message.editDate
             records[index].emojiCounts = try text.map(EmojiExtractor.count(in:))
-        }
-        if newer {
-            records[index].isEdited = edits?.isEdited == true
-        } else if incoming == previous && edits?.isEdited == true {
-            records[index].isEdited = true
+            records[index].isEdited = edited
         }
 
         // A retraction can remove a photo while keeping its caption. Older joins must not restore that photo.
@@ -394,7 +390,7 @@ private struct RawMessage {
     /// The columns `init(row:)` reads after the row ID, in order.
     static let columns = ["guid", "date", "is_from_me", "handle_id", "associated_message_type",
                           "item_type", "group_action_type", "is_system_message", "is_service_message",
-                          "balloon_bundle_id", "associated_message_guid", "is_sent", "date_delivered",
+                          "balloon_bundle_id", "associated_message_guid", "is_sent", "date_delivered", "is_delivered",
                           "associated_message_emoji", "is_audio_message", "date_edited"]
 
     let rowID: Int64
@@ -410,7 +406,7 @@ private struct RawMessage {
     let balloonID: String?
     let associatedGUID: String?
     let isSent: Int64?
-    let dateDelivered: Int64?
+    let isDelivered: Bool
     let isVoiceMessage: Bool
     let editDate: Int64?
     let reaction: Reaction?
@@ -421,10 +417,10 @@ private struct RawMessage {
         associatedType = row.optionalInteger(5); itemType = row.integer(6); groupAction = row.integer(7)
         isSystem = row.integer(8) != 0; isService = row.integer(9) != 0
         balloonID = row.nonemptyString(10); associatedGUID = row.nonemptyString(11)
-        isSent = row.optionalInteger(12); dateDelivered = row.optionalInteger(13)
-        isVoiceMessage = row.integer(15) != 0
-        editDate = row.optionalInteger(16)
-        reaction = Reaction(code: associatedType, emoji: row.nonemptyString(14), target: associatedGUID)
+        isSent = row.optionalInteger(12); isDelivered = row.integer(13) > 0 || row.integer(14) != 0
+        isVoiceMessage = row.integer(16) != 0
+        editDate = row.optionalInteger(17)
+        reaction = Reaction(code: associatedType, emoji: row.nonemptyString(15), target: associatedGUID)
     }
 
     var classification: (kind: MessageKind, isUnrecognized: Bool) {

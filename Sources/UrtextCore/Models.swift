@@ -136,7 +136,13 @@ public struct MessageDataset: Codable, Sendable {
 
 extension MessageRecord {
     static func precedes(_ lhs: Self, _ rhs: Self) -> Bool {
-        lhs.date == rhs.date ? lhs.id < rhs.id : lhs.date < rhs.date
+        if lhs.date != rhs.date { return lhs.date < rhs.date }
+        switch (lhs.sourceRowID, rhs.sourceRowID) {
+        case let (left?, right?) where left != right: return left < right
+        case (_?, nil): return true
+        case (nil, _?): return false
+        default: return lhs.id < rhs.id
+        }
     }
 }
 
