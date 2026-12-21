@@ -64,15 +64,32 @@ public enum MessageWordSearch {
                 let message = messages[index]
                 let id = row.nonemptyString(1)?.lowercased() ?? "row:\(row.integer(0))"
                 // A database can change after import. Do not search a replacement row.
-                guard message.id == id, message.textSource?.date == MessagesTimestamp(row.integer(2))?.date,
+                guard message.id == id, let source = message.textSource, let timestamp = MessagesTimestamp(row.integer(2)),
+                      source.date == timestamp.date, source.nanosecond == nil || source.nanosecond == timestamp.nanosecond,
                       message.isFromMe == (row.integer(3) != 0), message.sourceEditDate == row.optionalInteger(4) else { return }
                 let edits = row.blob(5).flatMap(EditSummary.init)
-                guard edits?.isFullyUnsent != true, message.sourceUnsentParts == edits?.unsentParts,
-                      let text = AttributedBody.text(plain: row.string(6), body: row.blob(7)) else { return }
+                guard edits?.isFullyUnsent != true, message.sourceUnsentParts == edits?.unsentParts else { return }
+                if let copies = message.copyRowIDs, columns.contains("guid"), columns.contains("message_summary_info"),
+                   try hasNewWithdrawal(for: message, in: copies.filter({ $0 != source.rowID }), from: db) { return }
+                guard let text = AttributedBody.text(plain: row.string(6), body: row.blob(7)) else { return }
                 try result.include(text, fromMe: message.isFromMe, counter: counter)
             }
         }
         return result
+    }
+
+    private static func hasNewWithdrawal(for message: MessageRecord, in copies: [Int64], from db: MetadataDatabase) throws -> Bool {
+        let ids = copies.map(String.init).joined(separator: ",")
+        var withdrawn = false
+        try db.query("SELECT guid, is_from_me, message_summary_info FROM message WHERE ROWID IN (\(ids))") { row in
+            try Task.checkCancellation()
+            guard row.nonemptyString(0)?.lowercased() == message.id, (row.integer(1) != 0) == message.isFromMe,
+                  let summary = row.blob(2).flatMap(EditSummary.init) else { return }
+            if summary.isFullyUnsent || !summary.unsentParts.isSubset(of: message.sourceUnsentParts ?? []) {
+                withdrawn = true
+            }
+        }
+        return withdrawn
     }
 }
 

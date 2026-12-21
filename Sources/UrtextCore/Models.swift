@@ -18,6 +18,7 @@ public struct MessageRecord: Codable, Identifiable, Sendable, Hashable {
     public var senderID: String?
     /// The first SQLite row for this message, even when a copy supplies the current text.
     public var sourceRowID: Int64?
+    var copyRowIDs: [Int64]?
     var sourceUnsentParts: Set<String>?
     /// Orders imports whose dates round to the same instant.
     var sourceNanosecond: Int32?
@@ -36,15 +37,15 @@ public struct MessageRecord: Codable, Identifiable, Sendable, Hashable {
     public var reaction: Reaction?
 
     enum TextOverride: Codable, Sendable, Hashable {
-        case copy(rowID: Int64, date: Date)
+        case copy(rowID: Int64, date: Date, nanosecond: Int32?)
         case retracted
     }
     var textOverride: TextOverride?
 
-    var textSource: (rowID: Int64, date: Date)? {
+    var textSource: (rowID: Int64, date: Date, nanosecond: Int32?)? {
         switch textOverride {
-        case nil: sourceRowID.map { ($0, date) }
-        case .copy(let rowID, let date): (rowID, date)
+        case nil: sourceRowID.map { ($0, date, sourceNanosecond) }
+        case .copy(let rowID, let date, let nanosecond): (rowID, date, nanosecond)
         case .retracted: nil
         }
     }

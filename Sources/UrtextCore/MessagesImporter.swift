@@ -285,12 +285,16 @@ private struct DatasetReader {
         }
         if ambiguous { ambiguousIndexes.insert(index) }
         guard kind == .message, records[index].kind == .message, records[index].isFromMe == message.isFromMe else { return }
-        try mergeContent(of: message, date: date, text: text, edits: edits, at: index)
+        try mergeContent(of: message, timestamp: timestamp, text: text, edits: edits, at: index)
     }
 
-    private mutating func mergeContent(of message: RawMessage, date: Date, text: String?, edits: EditSummary?, at index: Int) throws {
+    private mutating func mergeContent(of message: RawMessage, timestamp: MessagesTimestamp, text: String?, edits: EditSummary?, at index: Int) throws {
         guard let first = records[index].sourceRowID else { return }
         let isCopy = first != message.rowID
+        if isCopy {
+            if records[index].copyRowIDs == nil { records[index].copyRowIDs = [first] }
+            records[index].copyRowIDs?.append(message.rowID)
+        }
         let copyAttachments = isCopy ? attachmentsByMessageRow.removeValue(forKey: message.rowID) : nil
         let change: WithdrawalCoverage.Change
         if let edits, edits.isUnsent {
@@ -334,7 +338,9 @@ private struct DatasetReader {
         else if isCopy { revisionsByIndex[index] = nil }
         records[index].isEdited = revision.isEdited
         if useText {
-            if isCopy { records[index].textOverride = .copy(rowID: message.rowID, date: date) }
+            if isCopy {
+                records[index].textOverride = .copy(rowID: message.rowID, date: timestamp.date, nanosecond: timestamp.nanosecond)
+            }
             records[index].sourceEditDate = message.editDate
             records[index].sourceUnsentParts = edits?.unsentParts
             records[index].emojiCounts = try text.map(EmojiExtractor.count(in:))

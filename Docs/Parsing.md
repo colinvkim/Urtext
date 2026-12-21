@@ -112,7 +112,7 @@ If the recording expired and another audio or untyped file remains, Urtext can m
 
 ## Word counts
 
-A word count reads the text of that person’s or group’s messages in the selected period, then discards it. Urtext checks the GUID, send date, direction, edit timestamp, and withdrawn parts of the row that supplied the text. Missing rows, rows with changed metadata, and messages without readable text appear in the count of messages with no text to search. Refresh to include new or edited messages.
+A word count reads the text of that person’s or group’s messages in the selected period, then discards it. Urtext checks the GUID, send date, direction, edit timestamp, and withdrawn parts of the row that supplied the text. It also checks other imported copies for additional withdrawals. Missing rows, rows with changed metadata, and messages without readable text appear in the count of messages with no text to search. Refresh to include new rows or edited messages.
 
 Urtext keeps no copy or fingerprint of the text. A text change that leaves those fields untouched can go undetected, especially in older databases without an edit timestamp.
 
