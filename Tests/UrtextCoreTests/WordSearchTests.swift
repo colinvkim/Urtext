@@ -17,17 +17,20 @@ struct WordSearchTests {
               (2, 'photos', 700000002, char(65532, 10, 32, 65532), NULL, 0),
               (3, 'caption', 700000003, 'first' || char(65532) || 'caption', NULL, 0),
               (4, 'archived', 700000004, char(65532), X'\(caption)', 0),
-              (5, 'empty-column', 700000005, '', X'\(voice)', 0);
+              (5, 'empty-column', 700000005, '', X'\(voice)', 0),
+              (6, 'spaces', 700000006, char(32, 9, 160), X'\(caption)', 0),
+              (7, 'empty-recording', 700000007, '', NULL, 1);
             INSERT INTO chat_message_join SELECT 1, ROWID FROM message;
             """)
         let data = try MessagesImporter().load(from: fixture.url)
         let count = try MessageWordSearch.count("caption", in: data.messages, from: fixture.url)
-        #expect(count.totalOccurrences == 2)
-        #expect(count.unavailableMessages == 3)
-        #expect(data.notes.contains(.messagesWithoutText(3)))
+        #expect(count.totalOccurrences == 3)
+        #expect(count.unavailableMessages == 4)
+        #expect(data.notes.contains(.messagesWithoutText(4)))
         let report = StatisticsEngine(dataset: data).report(in: DatePreset.allTime.resolve(availableDates: data.messages.map(\.date)))
-        #expect(report.emojiAnalyzedMessages == 2)
+        #expect(report.emojiAnalyzedMessages == 3)
         #expect(report.emojis.map(\.emoji) == ["🌟"])
+        #expect(report.emojis.first?.total == 2)
     }
 
     @Test("Voice transcripts and strings in unrelated archives stay out of word and emoji counts")
@@ -171,17 +174,18 @@ struct WordSearchTests {
         try fixture.execute("""
             INSERT INTO chat (ROWID, style, chat_identifier) VALUES (1, 45, 'friend@example.com');
             INSERT INTO message (ROWID, guid, date, is_from_me, text) VALUES
-              (1, 'words', 700000000, 1, 'Cat cat! catch scatter cat2 cat_name. can can’t CAN''T. ice ice-cream. Café CAFÉ cafe. [word] word. 123 1234');
+              (1, 'words', 700000000, 1, 'Cat cat! catch scatter cat2 cat_name. can can’t CAN''T. ice ice-cream. Café CAFÉ cafe. [word] word. 123 1234. Straße hello1️⃣hello2⃣ hello3');
             INSERT INTO chat_message_join VALUES (1, 1);
             """)
         let dataset = try MessagesImporter().load(from: fixture.url)
         for (word, expected) in [("cat", 2), ("can", 1), ("can’t", 2), ("ice", 1), ("ice-cream", 1),
-                                  ("café", 2), ("cafe", 1), ("word", 2), ("123", 1), ("missing", 0)] {
+                                  ("café", 2), ("cafe", 1), ("word", 2), ("123", 1), ("missing", 0),
+                                  ("STRASSE", 1), ("hello", 2), ("hello3", 1)] {
             let result = try MessageWordSearch.count(word, in: dataset.messages, from: fixture.url)
             #expect(result.totalOccurrences == expected, "Incorrect count for \(word)")
             #expect(result.matchingMessages == (expected > 0 ? 1 : 0))
         }
-        for invalid in ["", "   ", "two words", ".*", "hello%", "' OR 1=1 --", "🎉"] {
+        for invalid in ["", "   ", "two words", ".*", "hello%", "' OR 1=1 --", "🎉", "1️⃣"] {
             #expect(throws: WordSearchError.self) {
                 try MessageWordSearch.count(invalid, in: dataset.messages, from: fixture.url)
             }
@@ -203,8 +207,8 @@ struct WordSearchTests {
         try fixture.execute("UPDATE message SET guid = 'replacement' WHERE ROWID = 1; DELETE FROM message WHERE ROWID = 2;")
         let count = try MessageWordSearch.count("hello", in: messages, from: fixture.url)
         #expect(count.totalOccurrences == 2)
-        #expect(count.searchedMessages == 2)
-        #expect(count.unavailableMessages == 2)
+        #expect(count.searchedMessages == 1)
+        #expect(count.unavailableMessages == 3)
         try fixture.execute("ALTER TABLE message DROP COLUMN text;")
         let oldSchema = try MessageWordSearch.count("hello", in: messages, from: fixture.url)
         #expect(oldSchema.totalOccurrences == 0)

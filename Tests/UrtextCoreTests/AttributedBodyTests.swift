@@ -50,7 +50,8 @@ struct AttributedBodyTests {
         #expect(AttributedBody.text(plain: "plain", body: archivedBody("body")) == "plain")
         #expect(AttributedBody.text(plain: nil, body: archivedBody("body")) == "body")
         #expect(AttributedBody.text(plain: "", body: archivedBody("body")) == "body")
-        #expect(AttributedBody.text(plain: "", body: nil) == "")
+        #expect(AttributedBody.text(plain: "", body: nil) == nil)
+        #expect(AttributedBody.text(plain: " ", body: archivedBody("\n\t")) == nil)
         #expect(AttributedBody.text(plain: nil, body: Data([1, 2])) == nil)
     }
 
