@@ -42,6 +42,7 @@ private struct DatasetReader {
     /// Positions in `records` by message ID.
     private var messageIndexes: [String: Int] = [:]
 
+    private var missingAttachmentMetadata = false
     private var unknownHandles = Set<Int64>()
     private var uncertainChats = 0
     private var orphans = 0
@@ -184,7 +185,10 @@ private struct DatasetReader {
     mutating func readAttachments() throws {
         let columns = try database.columns(in: "attachment")
         guard !columns.isEmpty,
-              try database.columns(in: "message_attachment_join").isSuperset(of: ["message_id", "attachment_id"]) else { return }
+              try database.columns(in: "message_attachment_join").isSuperset(of: ["message_id", "attachment_id"]) else {
+            missingAttachmentMetadata = true
+            return
+        }
         let guid = columns.column("guid", prefix: "a.")
         try database.query("""
             SELECT j.message_id, a.ROWID, \(columns.column("mime_type", prefix: "a.")),
@@ -339,7 +343,11 @@ private struct DatasetReader {
     /// Nil for my own messages. An unknown sender in a direct conversation is its one participant.
     private mutating func sender(of message: RawMessage, in conversationID: String) -> String? {
         if message.isFromMe { return nil }
-        if let handle = message.handleID, handle > 0 { return personID(forHandle: handle) }
+        if let handle = message.handleID, handle > 0 {
+            if handles[handle] == nil, let person = conversations[conversationID]?.personID,
+               people[person]?.addresses.isEmpty == false { return person }
+            return personID(forHandle: handle)
+        }
         return conversations[conversationID]?.personID ?? addUnknownPerson("unknown:sender:\(conversationID)")
     }
 
@@ -360,6 +368,8 @@ private struct DatasetReader {
         var notes: [ImportNote] = []
         if !messageColumns.isSuperset(of: ["associated_message_type", "item_type"]) { notes.append(.missingEventMetadata) }
         if !messageColumns.contains("guid") { notes.append(.missingMessageIdentifiers) }
+        if missingAttachmentMetadata { notes.append(.missingAttachmentMetadata) }
+        if !messageColumns.contains("is_audio_message") { notes.append(.missingVoiceMessageFlag) }
         let retractedIndexes = withdrawalsByIndex.keys
         if !retractedIndexes.isEmpty {
             let mine = retractedIndexes.count { records[$0].isFromMe }
