@@ -28,13 +28,45 @@ enum AttributedBody {
     static func string(from blob: Data) -> String? {
         blob.withUnsafeBytes { raw in
             let bytes = raw.bindMemory(to: UInt8.self)
-            // The string's class name comes before its contents; its bytes follow the
-            // first one-character type signature "+" (0x01 0x2B) after that name.
-            guard let marker = find(Array("NSString".utf8), in: bytes, from: 0)
-                    ?? find(Array("NSMutableString".utf8), in: bytes, from: 0),
-                  let signature = find([0x01, 0x2B], in: bytes, from: marker) else { return nil }
-            var index = signature + 2
-            guard let length = readLength(bytes, at: &index), length <= bytes.count - index else { return nil }
+            let new: UInt8 = 0x84
+            let null: UInt8 = 0x85
+            let endObject: UInt8 = 0x86
+            var index = 0
+
+            func consume(_ byte: UInt8) -> Bool {
+                guard index < bytes.count, bytes[index] == byte else { return false }
+                index += 1
+                return true
+            }
+
+            func consumeName(_ value: String) -> Bool {
+                guard readLength(bytes, at: &index) == value.utf8.count,
+                      bytes[index...].starts(with: value.utf8) else { return false }
+                index += value.utf8.count
+                return true
+            }
+
+            // A mutable subclass, when present, precedes its superclass.
+            func consumeClass(_ value: String, version: UInt8) -> Bool {
+                let start = index
+                if consume(new), consume(new), consumeName(value), consume(version) { return true }
+                index = start
+                return false
+            }
+
+            guard consume(4), consumeName("streamtyped"), readLength(bytes, at: &index) == 1000,
+                  consume(new), consumeName("@"), consume(new) else { return nil }
+            let mutable = consumeClass("NSMutableAttributedString", version: 0)
+            guard consumeClass("NSAttributedString", version: 0),
+                  consumeClass("NSObject", version: 0), consume(null) else { return nil }
+
+            // The first field reuses the root's @ type (0x92). Its string class
+            // refers back to NSObject, one slot later for a mutable root.
+            guard consume(0x92), consume(new) else { return nil }
+            _ = consumeClass("NSMutableString", version: 1)
+            guard consumeClass("NSString", version: 1), consume(mutable ? 0x95 : 0x94),
+                  consume(new), consumeName("+"), let length = readLength(bytes, at: &index),
+                  length < bytes.count - index, bytes[index + length] == endObject else { return nil }
             return String(bytes: UnsafeBufferPointer(rebasing: bytes[index..<index + length]), encoding: .utf8)
         }
     }
@@ -58,17 +90,5 @@ enum AttributedBody {
         index += width
         let signBit = 1 << (8 * width - 1)
         return value & signBit == 0 ? value : nil
-    }
-
-    private static func find(_ pattern: [UInt8], in bytes: UnsafeBufferPointer<UInt8>, from start: Int) -> Int? {
-        guard pattern.count <= bytes.count else { return nil }
-        var index = start
-        while index <= bytes.count - pattern.count {
-            if bytes[index] == pattern[0], pattern.indices.allSatisfy({ bytes[index + $0] == pattern[$0] }) {
-                return index
-            }
-            index += 1
-        }
-        return nil
     }
 }

@@ -3,8 +3,12 @@ import Testing
 @testable import UrtextCore
 
 /// Messages writes `attributedBody` with NSArchiver, so the fixtures use it too.
+func typedstream(of root: Any) -> Data {
+    NSArchiver.archivedData(withRootObject: root)
+}
+
 func archivedBody(_ string: String) -> Data {
-    NSArchiver.archivedData(withRootObject: NSAttributedString(string: string))
+    typedstream(of: NSAttributedString(string: string))
 }
 
 @Suite("Message body decoding")
@@ -20,7 +24,7 @@ struct AttributedBodyTests {
 
     @Test("A mutable string body decodes too")
     func mutable() {
-        let body = NSArchiver.archivedData(withRootObject: NSMutableAttributedString(string: "edited 👍"))
+        let body = typedstream(of: NSMutableAttributedString(string: "edited 👍"))
         #expect(AttributedBody.string(from: body) == "edited 👍")
     }
 
@@ -37,7 +41,7 @@ struct AttributedBodyTests {
 
     @Test("A nested attributed string isn't the message body")
     func nestedArchive() {
-        let nested = NSArchiver.archivedData(withRootObject: [NSAttributedString(string: "metadata")])
+        let nested = typedstream(of: [NSAttributedString(string: "metadata")])
         #expect(AttributedBody.string(from: nested) == nil)
     }
 

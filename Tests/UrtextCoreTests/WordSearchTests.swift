@@ -37,7 +37,7 @@ struct WordSearchTests {
         let speech = "spoken 🍐"
         let attribute = [NSAttributedString.Key("IMAudioTranscription"): speech]
         func blob(_ object: Any) -> String {
-            let data = NSArchiver.archivedData(withRootObject: object)
+            let data = typedstream(of: object)
             return "X'\(data.map { String(format: "%02X", $0) }.joined())'"
         }
         let recording = NSAttributedString(string: "\u{FFFC}", attributes: attribute)
