@@ -7,10 +7,22 @@ import Foundation
 /// This reads the string's bytes and nothing else. It never instantiates archived
 /// objects, so it can't run code from the blob, and it ignores attributes and attachments.
 enum AttributedBody {
-    /// The message's text: the `text` column when it has any, otherwise the decoded body.
     static func text(plain: String?, body: @autoclosure () -> Data?) -> String? {
-        if let plain, !plain.isEmpty { return plain }
-        return body().flatMap(string(from:)) ?? plain
+        let plainIsPlaceholder = plain.map(onlyPlaceholders) == true
+        if let plain, !plain.isEmpty, !plainIsPlaceholder { return plain }
+        let archived = body().flatMap(string(from:))
+        if let archived, !archived.isEmpty { return onlyPlaceholders(archived) ? nil : archived }
+        return plainIsPlaceholder ? nil : archived ?? plain
+    }
+
+    // Messages uses U+FFFC for attachments and U+FFFD for older app messages.
+    private static func onlyPlaceholders(_ text: String) -> Bool {
+        var found = false
+        for scalar in text.unicodeScalars {
+            if scalar == "\u{FFFC}" || scalar == "\u{FFFD}" { found = true }
+            else if !scalar.properties.isWhitespace { return false }
+        }
+        return found
     }
 
     static func string(from blob: Data) -> String? {
