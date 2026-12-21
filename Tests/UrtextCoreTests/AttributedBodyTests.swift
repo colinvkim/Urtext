@@ -30,7 +30,15 @@ struct AttributedBodyTests {
         let text = try #require(body.range(of: Data("Hello there".utf8)))
         #expect(AttributedBody.string(from: Data([0xFF, 0x01, 0x02, 0x03])) == nil)
         #expect(AttributedBody.string(from: body.prefix(text.lowerBound + 5)) == nil)
+        #expect(AttributedBody.string(from: body.prefix(text.upperBound)) == nil)
+        #expect(AttributedBody.string(from: body.dropFirst(5)) == nil)
         #expect(AttributedBody.string(from: Data()) == nil)
+    }
+
+    @Test("A nested attributed string isn't the message body")
+    func nestedArchive() {
+        let nested = NSArchiver.archivedData(withRootObject: [NSAttributedString(string: "metadata")])
+        #expect(AttributedBody.string(from: nested) == nil)
     }
 
     @Test("The text column wins when it has text; otherwise the body is used")

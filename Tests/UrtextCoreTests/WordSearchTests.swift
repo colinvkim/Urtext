@@ -30,6 +30,35 @@ struct WordSearchTests {
         #expect(report.emojis.map(\.emoji) == ["🌟"])
     }
 
+    @Test("Voice transcripts and strings in unrelated archives stay out of word and emoji counts")
+    func voiceTranscript() throws {
+        let fixture = try DatabaseFixture()
+        try fixture.createSchema()
+        let speech = "spoken 🍐"
+        let attribute = [NSAttributedString.Key("IMAudioTranscription"): speech]
+        func blob(_ object: Any) -> String {
+            let data = NSArchiver.archivedData(withRootObject: object)
+            return "X'\(data.map { String(format: "%02X", $0) }.joined())'"
+        }
+        let recording = NSAttributedString(string: "\u{FFFC}", attributes: attribute)
+        let caption = NSMutableAttributedString(string: "\u{FFFC}caption 🍎", attributes: attribute)
+        try fixture.execute("""
+            INSERT INTO chat (ROWID, style, chat_identifier) VALUES (1, 45, 'friend@example.com');
+            INSERT INTO message (ROWID, guid, date, text, attributedBody, is_audio_message) VALUES
+              (1, 'voice', 700000001, NULL, \(blob(recording)), 1),
+              (2, 'caption', 700000002, char(65532), \(blob(caption)), 1),
+              (3, 'unrelated', 700000003, char(65532), \(blob([speech])), 1);
+            INSERT INTO chat_message_join SELECT 1, ROWID FROM message;
+            """)
+        let data = try MessagesImporter().load(from: fixture.url)
+        #expect(data.messages.map(\.emojiCounts) == [nil, ["🍎": 1], nil])
+        #expect(data.messages.allSatisfy { $0.attachments == [.voiceMessage: 1] })
+        let words = try MessageWordSearch.count("spoken", in: data.messages, from: fixture.url)
+        #expect(words.totalOccurrences == 0)
+        #expect(words.unavailableMessages == 2)
+        #expect(try MessageWordSearch.count("caption", in: data.messages, from: fixture.url).totalOccurrences == 1)
+    }
+
     @Test("An edit after import invalidates both plain and archived text until refresh")
     func editsAfterImport() throws {
         let fixture = try DatabaseFixture()
