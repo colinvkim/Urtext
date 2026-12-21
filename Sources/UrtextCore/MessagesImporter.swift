@@ -48,7 +48,8 @@ private struct DatasetReader {
     private var ambiguousIndexes = Set<Int>()
     private var invalidDates = 0
     private var unsent = 0
-    private var editsByIndex: [Int: EditSummary] = [:]
+    private var withdrawalsByIndex: [Int: WithdrawalCoverage] = [:]
+    private var revisionsByIndex: [Int: TextRevision] = [:]
     private var duplicates = 0
     private var unrecognizedEvents = 0
 
@@ -276,64 +277,53 @@ private struct DatasetReader {
     }
 
     private mutating func mergeContent(of message: RawMessage, date: Date, text: String?, edits: EditSummary?, at index: Int) throws {
-        guard let first = records[index].sourceRowID, records[index].textOverride != .retracted else { return }
-        if edits?.isFullyUnsent == true {
-            editsByIndex[index] = edits
+        guard let first = records[index].sourceRowID else { return }
+        let isCopy = first != message.rowID
+        let copyAttachments = isCopy ? attachmentsByMessageRow.removeValue(forKey: message.rowID) : nil
+        let change: WithdrawalCoverage.Change
+        if let edits, edits.isUnsent {
+            change = withdrawalsByIndex[index, default: .partial([])].include(edits)
+        } else {
+            change = isCopy && withdrawalsByIndex[index] != nil ? .ignore : .merge
+        }
+        switch change {
+        case .ignore: return
+        case .suppress:
+            attachmentsByMessageRow[first] = nil
+            revisionsByIndex[index] = nil
             records[index].textOverride = .retracted
-            records[index].sourceEditDate = message.editDate
+            records[index].sourceEditDate = nil
             records[index].isEdited = false
             records[index].emojiCounts = nil
             records[index].attachments = [:]
             return
+        case .replace:
+            if isCopy { attachmentsByMessageRow[first] = copyAttachments }
+        case .merge:
+            if let copyAttachments {
+                attachmentsByMessageRow[first, default: MessageAttachments()].byID.merge(copyAttachments.byID) { current, _ in current }
+            }
         }
+        if message.isVoiceMessage { attachmentsByMessageRow[first, default: MessageAttachments()].isVoiceMessage = true }
+        records[index].attachments = attachmentsByMessageRow[first]?.counts ?? [:]
 
-        let isCopy = first != message.rowID
-        let revision = isCopy ? revision(of: message, edits: edits, at: index) : .newer
-        switch revision {
-        case .newer:
-            // A retraction can remove a photo while keeping its caption.
-            if isCopy, edits?.isUnsent == true { attachmentsByMessageRow[first] = nil }
-            if isCopy || edits != nil { editsByIndex[index] = edits }
-        case .same:
-            if edits?.isEdited == true, editsByIndex[index]?.latestEdit == nil { editsByIndex[index] = edits }
-        case .older:
-            if editsByIndex[index]?.isUnsent == true { return }
+        var revision = TextRevision(date: MessagesTimestamp(message.editDate)?.duration,
+                                    latestEdit: edits?.latestEdit.map { .seconds($0) },
+                                    isEdited: edits?.isEdited == true,
+                                    body: text.map { $0.isEmpty ? .empty : .present } ?? .missing)
+        var useText = true
+        if isCopy, change == .merge {
+            let previous = revisionsByIndex[index] ?? TextRevision(body: records[index].emojiCounts == nil ? .missing : .present)
+            useText = revision.selectText(over: previous)
         }
-        records[index].isEdited = editsByIndex[index]?.isEdited == true
-        if revision == .newer || (revision == .same && records[index].emojiCounts == nil && text != nil) {
+        if revision.needsTracking { revisionsByIndex[index] = revision }
+        else if isCopy { revisionsByIndex[index] = nil }
+        records[index].isEdited = revision.isEdited
+        if useText {
             if isCopy { records[index].textOverride = .copy(rowID: message.rowID, date: date) }
             records[index].sourceEditDate = message.editDate
             records[index].emojiCounts = try text.map(EmojiExtractor.count(in:))
         }
-
-        if isCopy, let copy = attachmentsByMessageRow.removeValue(forKey: message.rowID) {
-            attachmentsByMessageRow[first, default: MessageAttachments()].byID.merge(copy.byID) { current, _ in current }
-        }
-        if message.isVoiceMessage { attachmentsByMessageRow[first, default: MessageAttachments()].isVoiceMessage = true }
-        records[index].attachments = attachmentsByMessageRow[first]?.counts ?? [:]
-    }
-
-    private enum Revision { case older, same, newer }
-
-    private func revision(of message: RawMessage, edits: EditSummary?, at index: Int) -> Revision {
-        let previous = editsByIndex[index]
-        let unsent = edits?.unsentParts ?? []
-        let priorUnsent = previous?.unsentParts ?? []
-        if unsent.isStrictSuperset(of: priorUnsent) { return .newer }
-        if unsent.isStrictSubset(of: priorUnsent) { return .older }
-
-        let date = MessagesTimestamp(message.editDate)?.duration ?? .zero
-        let priorDate = MessagesTimestamp(records[index].sourceEditDate)?.duration ?? .zero
-        if date == priorDate || date == .zero || priorDate == .zero,
-           let edit = edits?.latestEdit, let priorEdit = previous?.latestEdit, edit != priorEdit {
-            return edit > priorEdit ? .newer : .older
-        }
-        if date != priorDate { return date > priorDate ? .newer : .older }
-        if unsent != priorUnsent { return .older }
-        if date == .zero, (edits?.isEdited == true) != records[index].isEdited {
-            return records[index].isEdited ? .older : .newer
-        }
-        return .same
     }
 
     /// Nil for my own messages. An unknown sender in a direct conversation is its one participant.
@@ -360,7 +350,7 @@ private struct DatasetReader {
         var notes: [ImportNote] = []
         if !messageColumns.isSuperset(of: ["associated_message_type", "item_type"]) { notes.append(.missingEventMetadata) }
         if !messageColumns.contains("guid") { notes.append(.missingMessageIdentifiers) }
-        let retractedIndexes = editsByIndex.compactMap { $0.value.isUnsent ? $0.key : nil }
+        let retractedIndexes = withdrawalsByIndex.keys
         if !retractedIndexes.isEmpty {
             let mine = retractedIndexes.count { records[$0].isFromMe }
             notes.append(.retractedMessages(byMe: mine, byOthers: retractedIndexes.count - mine))
@@ -455,6 +445,77 @@ private struct RawMessage {
             return (.system, false)
         }
         return (.message, false)
+    }
+}
+
+private enum WithdrawalCoverage {
+    case partial(Set<String>)
+    case conflict(Set<String>)
+    case full
+
+    enum Change { case merge, replace, ignore, suppress }
+
+    mutating func include(_ edits: EditSummary) -> Change {
+        if edits.isFullyUnsent {
+            self = .full
+            return .suppress
+        }
+        let incoming = edits.unsentParts
+        let known: Set<String>
+        switch self {
+        case .full: return .ignore
+        case .partial(let parts) where parts == incoming: return .merge
+        case .partial(let parts), .conflict(let parts): known = parts
+        }
+        if incoming.isSuperset(of: known) {
+            self = .partial(incoming)
+            return .replace
+        }
+        if incoming.isSubset(of: known) { return .ignore }
+        self = .conflict(known.union(incoming))
+        return .suppress
+    }
+}
+
+private struct TextRevision {
+    enum Body: Comparable { case missing, empty, present }
+    private enum Order { case older, same, newer }
+
+    var date: Duration?
+    var latestEdit: Duration?
+    var isEdited = false
+    var body: Body
+    var needsTracking: Bool { date != nil || isEdited || body == .empty }
+
+    mutating func selectText(over previous: Self) -> Bool {
+        switch order(relativeTo: previous) {
+        case .older:
+            self = previous
+            return false
+        case .newer: return true
+        case .same:
+            date = date ?? previous.date
+            latestEdit = latestEdit ?? previous.latestEdit
+            isEdited = isEdited || previous.isEdited
+            if body > previous.body { return true }
+            body = previous.body
+            return false
+        }
+    }
+
+    private func order(relativeTo previous: Self) -> Order {
+        if let date, let priorDate = previous.date, date != priorDate {
+            return date > priorDate ? .newer : .older
+        }
+        if let latestEdit, let priorEdit = previous.latestEdit {
+            if latestEdit == priorEdit { return .same }
+            return latestEdit > priorEdit ? .newer : .older
+        }
+        let current = date ?? latestEdit ?? .zero
+        let prior = previous.date ?? previous.latestEdit ?? .zero
+        if current != prior { return current > prior ? .newer : .older }
+        if current == .zero, isEdited != previous.isEdited { return isEdited ? .newer : .older }
+        return .same
     }
 }
 

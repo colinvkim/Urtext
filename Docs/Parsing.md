@@ -42,7 +42,9 @@ Messages can record an edit or Undo Send without a date. Urtext checks `message_
 
 When multiple rows have the same message ID, Urtext keeps the first row’s send date and uses the latest edit for text analysis. If the edit dates tie or one is missing, Urtext compares the timestamps in the edit histories when both are available.
 
-Undo Send takes priority over older copies. When one copy lists all the withdrawn parts from another copy plus more, Urtext uses the copy with the additional withdrawals. When `rp` covers all the original parts in `otr`, Urtext excludes the message’s text and attachments. A partial Undo Send can leave a caption or other attachments.
+Undo Send takes priority over older copies. When `rp` covers all the original parts in `otr`, Urtext excludes the message’s text and attachments. A partial Undo Send can leave a caption or other attachments.
+
+Urtext combines attachments from copies that agree on which parts were withdrawn. If copies disagree, Urtext uses only copies that account for every known withdrawal. If none do, the message still counts, but Urtext leaves out its text and attachments.
 
 ### Reactions
 
@@ -90,7 +92,7 @@ A group’s name is the one you set, then its title in Messages, then a list of 
 
 Urtext reads each message’s text during import, counts the emoji, and throws the text away.
 
-Urtext uses `message.text` first. If it’s empty or contains only attachment placeholders, Urtext looks for text in `message.attributedBody`. Recent versions of Messages often store the body there in Apple’s typedstream format. Urtext reads only the string of the top-level attributed text, without instantiating archived objects. It recognizes the little-endian version 4 format used by Messages. An unsupported archive or incomplete string yields no text.
+Urtext uses `message.text` first. If it’s empty or contains only attachment placeholders, Urtext looks for text in `message.attributedBody`. Recent versions of Messages often store the body there in Apple’s typedstream format. Urtext checks that the archive starts with an attributed string and reads only that string’s text. It never creates objects from the archive. It recognizes the little-endian version 4 format used by Messages. An unsupported archive or incomplete string yields no text.
 
 Emoji and word counts include captions. A body that contains only placeholders counts as having no readable text. Urtext skips voice transcripts stored as attachment attributes.
 
