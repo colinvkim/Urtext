@@ -36,8 +36,8 @@ private struct DatasetReader {
     private var conversations: [String: Conversation] = [:]
     /// Conversation IDs by chat row.
     private var conversationIDs: [Int64: String] = [:]
-    /// How many of each kind of attachment a message row has.
-    private var attachments: [Int64: [AttachmentKind: Int]] = [:]
+    /// Visible attachments by message row, merged into the first row for each GUID.
+    private var attachments: [Int64: MessageAttachments] = [:]
     private var records: [MessageRecord] = []
     /// Positions in `records` by message ID.
     private var messageIndexes: [String: Int] = [:]
@@ -186,12 +186,12 @@ private struct DatasetReader {
         guard columns.contains("mime_type"),
               try database.columns(in: "message_attachment_join").isSuperset(of: ["message_id", "attachment_id"]) else { return }
         try database.query("""
-            SELECT j.message_id, a.mime_type, \(columns.column("is_sticker", prefix: "a."))
+            SELECT j.message_id, a.ROWID, a.mime_type, \(columns.column("is_sticker", prefix: "a."))
             FROM message_attachment_join AS j JOIN attachment AS a ON a.ROWID = j.attachment_id
             WHERE COALESCE(\(columns.column("hide_attachment", prefix: "a.")), 0) = 0
             """) { row in
-            let kind = AttachmentKind(mimeType: row.string(1), isSticker: row.integer(2) != 0)
-            attachments[row.integer(0), default: [:]][kind, default: 0] += 1
+            let kind = AttachmentKind(mimeType: row.string(2), isSticker: row.integer(3) != 0)
+            attachments[row.integer(0), default: MessageAttachments()].byID[row.integer(1)] = kind
         }
     }
 
@@ -254,39 +254,70 @@ private struct DatasetReader {
                 conversationID = candidate
             }
         }
+        let (kind, isUnrecognized) = message.classification
         let index: Int
         if let existing {
             index = existing
             duplicates += 1
-            // Keep the original date and text source, but never carry a guessed direct sender into a group.
+            // Never carry a guessed direct sender into a group.
             if conversationID != records[index].conversationID {
                 records[index].conversationID = conversationID
                 if !records[index].isFromMe { records[index].senderID = sender(of: message, in: conversationID) }
             }
         } else {
-            let (kind, isUnrecognized) = message.classification
             if isUnrecognized { unrecognizedEvents += 1 }
             index = records.count
             messageIndexes[id] = index
             records.append(MessageRecord(id: id, date: date, conversationID: conversationID,
                                          senderID: sender(of: message, in: conversationID),
                                          isFromMe: message.isFromMe, kind: kind,
-                                         emojiCounts: try kind == .message ? text.map(EmojiExtractor.count(in:)) : nil,
                                          sourceRowID: message.rowID, sourceEditDate: message.editDate,
-                                         attachments: kind == .message ? attachments(of: message) : [:],
                                          reaction: message.reaction))
         }
         if ambiguous { ambiguousIndexes.insert(index) }
-        // A later duplicate can carry the edit or Undo Send. Count the original once.
-        if let edits, records[index].kind == .message {
-            if edits.isEdited { records[index].isEdited = true }
-            if edits.isUnsent { retractedIndexes.insert(index) }
-        }
+        guard kind == .message, records[index].kind == .message, records[index].isFromMe == message.isFromMe else { return }
+        try mergeContent(of: message, date: date, text: text, edits: edits, at: index)
     }
 
-    /// Messages flags voice messages but often stores their recordings without a type.
-    private func attachments(of message: RawMessage) -> [AttachmentKind: Int] {
-        message.isVoiceMessage ? [.voiceMessage: 1] : attachments[message.rowID] ?? [:]
+    private mutating func mergeContent(of message: RawMessage, date: Date, text: String?, edits: EditSummary?, at index: Int) throws {
+        guard let first = records[index].sourceRowID, records[index].textOverride != .retracted else { return }
+        let retracted = edits?.isUnsent == true
+        let wasRetracted = retractedIndexes.contains(index)
+        if wasRetracted && !retracted { return }
+        if retracted { retractedIndexes.insert(index) }
+        if edits?.isFullyUnsent == true {
+            records[index].textOverride = .retracted
+            records[index].sourceEditDate = message.editDate
+            records[index].isEdited = false
+            records[index].emojiCounts = nil
+            records[index].attachments = [:]
+            return
+        }
+
+        let isCopy = first != message.rowID
+        let previous = Date(messagesTimestamp: records[index].sourceEditDate) ?? .distantPast
+        let incoming = Date(messagesTimestamp: message.editDate) ?? .distantPast
+        if wasRetracted && incoming < previous { return }
+        let newer = incoming > previous || (retracted && !wasRetracted)
+        let fillsMissingText = incoming == previous && records[index].emojiCounts == nil && text != nil
+        if !isCopy || newer || fillsMissingText {
+            if isCopy { records[index].textOverride = .copy(rowID: message.rowID, date: date) }
+            records[index].sourceEditDate = message.editDate
+            records[index].emojiCounts = try text.map(EmojiExtractor.count(in:))
+        }
+        if newer {
+            records[index].isEdited = edits?.isEdited == true
+        } else if incoming == previous && edits?.isEdited == true {
+            records[index].isEdited = true
+        }
+
+        // A retraction can remove a photo while keeping its caption. Older joins must not restore that photo.
+        if isCopy && retracted && newer { attachments[first] = nil }
+        if isCopy, let copy = attachments.removeValue(forKey: message.rowID) {
+            attachments[first, default: MessageAttachments()].byID.merge(copy.byID) { current, _ in current }
+        }
+        if message.isVoiceMessage { attachments[first, default: MessageAttachments()].isVoiceMessage = true }
+        records[index].attachments = attachments[first]?.counts ?? [:]
     }
 
     /// Nil for my own messages. An unknown sender in a direct conversation is its one participant.
@@ -407,6 +438,16 @@ private struct RawMessage {
             return (.system, false)
         }
         return (.message, false)
+    }
+}
+
+private struct MessageAttachments {
+    var byID: [Int64: AttachmentKind] = [:]
+    var isVoiceMessage = false
+
+    var counts: [AttachmentKind: Int] {
+        if isVoiceMessage { return [.voiceMessage: 1] }
+        return byID.values.reduce(into: [:]) { $0[$1, default: 0] += 1 }
     }
 }
 

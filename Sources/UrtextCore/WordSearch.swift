@@ -33,7 +33,7 @@ public enum MessageWordSearch {
         for (index, message) in messages.enumerated() {
             if index.isMultiple(of: 4096) { try Task.checkCancellation() }
             guard message.kind == .message, seen.insert(message.id).inserted else { continue }
-            if let row = message.sourceRowID, byRow[row] == nil { byRow[row] = index }
+            if let row = message.textSource?.rowID, byRow[row] == nil { byRow[row] = index }
         }
         let result = WordSearchResult(word: counter.word, totalMessages: seen.count)
         guard !byRow.isEmpty else { return result }
@@ -62,7 +62,7 @@ public enum MessageWordSearch {
                 let message = messages[index]
                 let id = row.nonemptyString(1)?.lowercased() ?? "row:\(row.integer(0))"
                 // A database can change after import. Do not search a replacement row.
-                guard message.id == id, message.date == Date(messagesTimestamp: row.integer(2)),
+                guard message.id == id, message.textSource?.date == Date(messagesTimestamp: row.integer(2)),
                       message.isFromMe == (row.integer(3) != 0), message.sourceEditDate == row.optionalInteger(4),
                       let text = AttributedBody.text(plain: row.string(5), body: row.blob(6)) else { return }
                 try result.include(text, fromMe: message.isFromMe, counter: counter)

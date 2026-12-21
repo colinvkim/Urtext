@@ -16,9 +16,9 @@ public struct MessageRecord: Codable, Identifiable, Sendable, Hashable {
     public var date: Date
     public var conversationID: String
     public var senderID: String?
-    /// The original SQLite row, used for explicit, on-demand text searches.
+    /// The first SQLite row for this message, even when a copy supplies the current text.
     public var sourceRowID: Int64?
-    /// Preserve the exact database timestamp. An edit or Undo Send can leave the GUID and send date unchanged.
+    /// The exact edit timestamp of the row that supplies the text.
     public var sourceEditDate: Int64?
     // Group the flags in the padding after the optional timestamp.
     public var isFromMe: Bool
@@ -31,6 +31,21 @@ public struct MessageRecord: Codable, Identifiable, Sendable, Hashable {
     public var attachments: [AttachmentKind: Int]
     /// What a reaction record adds or removes. Nil for every other kind.
     public var reaction: Reaction?
+
+    enum TextOverride: Codable, Sendable, Hashable {
+        case copy(rowID: Int64, date: Date)
+        case retracted
+    }
+    var textOverride: TextOverride?
+
+    var textSource: (rowID: Int64, date: Date)? {
+        switch textOverride {
+        case nil: sourceRowID.map { ($0, date) }
+        case .copy(let rowID, let date): (rowID, date)
+        case .retracted: nil
+        }
+    }
+
     public init(id: String, date: Date, conversationID: String, senderID: String?, isFromMe: Bool, kind: MessageKind = .message,
                 emojiCounts: [String: Int]? = nil, sourceRowID: Int64? = nil, sourceEditDate: Int64? = nil,
                 attachments: [AttachmentKind: Int] = [:], isEdited: Bool = false, reaction: Reaction? = nil) {

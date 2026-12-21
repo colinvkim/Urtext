@@ -9,6 +9,8 @@ struct EditSummary {
     let isEdited: Bool
     /// Whether any part was unsent.
     let isUnsent: Bool
+    /// Requires a complete list of original parts. A surviving caption must remain searchable.
+    let isFullyUnsent: Bool
 
     init?(_ data: Data) {
         guard let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else { return nil }
@@ -17,5 +19,7 @@ struct EditSummary {
         isEdited = (plist["ec"] as? [String: Any] ?? [:]).contains { part, versions in
             (versions as? [Any])?.isEmpty == false && !unsent.contains(part)
         }
+        let parts = plist["otr"] as? [String: Any] ?? [:]
+        isFullyUnsent = !isEdited && !parts.isEmpty && parts.keys.allSatisfy(unsent.contains)
     }
 }
