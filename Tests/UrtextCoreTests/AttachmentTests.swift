@@ -68,4 +68,28 @@ struct AttachmentTests {
         let untyped = try MessagesImporter().load(from: fixture.url)
         #expect(untyped.messages.first?.attachments == [.sticker: 1, .file: 9])
     }
+
+    @Test("Common image, video and audio identifiers also work with generic MIME types")
+    func genericTypes() throws {
+        let fixture = try DatabaseFixture()
+        try fixture.createSchema()
+        try fixture.execute("""
+            ALTER TABLE attachment ADD COLUMN uti TEXT;
+            INSERT INTO chat (ROWID, style, chat_identifier) VALUES (1, 45, 'a@example.com');
+            INSERT INTO message (ROWID, guid, date, is_audio_message) VALUES
+              (1, 'files', 700000000, 0), (2, 'voice', 700000001, 1);
+            INSERT INTO attachment (ROWID, uti) VALUES
+              (1, 'public.tiff'), (2, 'org.webmproject.webp'), (3, 'public.avif'),
+              (4, 'public.video'), (5, 'public.avi'), (6, 'org.webmproject.webm'),
+              (7, 'com.microsoft.waveform-audio'), (8, 'com.adobe.pdf');
+            UPDATE attachment SET mime_type = 'application/octet-stream' WHERE ROWID IN (2, 5, 7, 8);
+            INSERT INTO message_attachment_join SELECT 1, ROWID FROM attachment;
+            INSERT INTO message_attachment_join VALUES (2, 7), (2, 8);
+            INSERT INTO chat_message_join SELECT 1, ROWID FROM message;
+            """)
+        let data = try MessagesImporter().load(from: fixture.url)
+        #expect(data.messages.map(\.attachments) == [
+            [.photo: 3, .video: 3, .file: 2], [.voiceMessage: 1, .file: 1]
+        ])
+    }
 }
