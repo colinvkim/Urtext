@@ -469,20 +469,31 @@ private enum StoredAttachment {
     init(mimeType: String?, uti: String?, isSticker: Bool) {
         if isSticker { self = .item(.sticker); return }
         let mime = mimeType?.prefix { $0 != ";" }.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
-        if mime.isEmpty && uti == nil {
-            self = .possibleRecording
-        } else if mime.isEmpty || mime == "application/octet-stream" {
-            guard let uti, let type = UTType(uti) else { self = .item(.file); return }
-            self = if type.conforms(to: .gif) { .item(.gif) }
-                else if type.conforms(to: .image) { .item(.photo) }
-                else if type.conforms(to: .movie) { .item(.video) }
-                else if type.conforms(to: .audio) { .possibleRecording }
-                else { .item(.file) }
+        if mime.isEmpty || mime == "application/octet-stream" {
+            if let uti { self.init(uti: uti) }
+            else { self = mime.isEmpty ? .possibleRecording : .item(.file) }
         } else {
             self = if mime == "image/gif" { .item(.gif) }
                 else if mime.hasPrefix("image/") { .item(.photo) }
                 else if mime.hasPrefix("video/") { .item(.video) }
                 else if mime.hasPrefix("audio/") { .possibleRecording }
+                else { .item(.file) }
+        }
+    }
+
+    private init(uti: String) {
+        // LaunchServices can be unavailable even for built-in types.
+        switch uti.lowercased() {
+        case "com.compuserve.gif": self = .item(.gif)
+        case "public.jpeg", "public.png", "public.heic", "public.heif", "public.heics": self = .item(.photo)
+        case "public.mpeg-4", "public.mpeg", "com.apple.quicktime-movie": self = .item(.video)
+        case "com.apple.coreaudio-format", "com.apple.m4a-audio", "public.mpeg-4-audio", "public.mp3": self = .possibleRecording
+        default:
+            guard let type = UTType(uti) else { self = .item(.file); return }
+            self = if type.conforms(to: .gif) { .item(.gif) }
+                else if type.conforms(to: .image) { .item(.photo) }
+                else if type.conforms(to: .movie) { .item(.video) }
+                else if type.conforms(to: .audio) { .possibleRecording }
                 else { .item(.file) }
         }
     }
