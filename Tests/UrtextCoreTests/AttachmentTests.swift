@@ -53,16 +53,22 @@ struct AttachmentTests {
             INSERT INTO chat (ROWID, style, chat_identifier) VALUES (1, 45, 'a@example.com');
             INSERT INTO message (ROWID, guid, date, is_audio_message, message_summary_info) VALUES
               (1, 'photos', 700000001, 0, \(undo)), (2, 'voice', 700000002, 1, \(undo)),
-              (3, 'kept', 700000003, 1, \(undo));
+              (3, 'kept', 700000003, 1, \(undo)), (4, 'hidden', 700000004, 1, \(undo)),
+              (5, 'preview', 700000005, 1, NULL);
             INSERT INTO attachment (ROWID, guid, mime_type) VALUES
               (1, 'at_0_PHOTOS', 'image/jpeg'), (2, 'at_1_photos', 'image/png'),
               (3, 'at_0_voice', 'audio/x-caf'), (4, 'at_1_voice', 'audio/mpeg'),
               (5, 'at_0_kept', 'audio/mpeg'), (6, 'at_1_kept', 'audio/x-caf');
-            INSERT INTO message_attachment_join VALUES (1, 1), (1, 2), (2, 3), (2, 4), (3, 5), (3, 6), (3, 1);
+            INSERT INTO attachment (ROWID, guid, mime_type, hide_attachment) VALUES
+              (7, 'at_0_hidden', 'application/octet-stream', 1), (8, 'at_1_preview', NULL, 1), (9, 'at_0_preview', NULL, 0);
+            INSERT INTO message_attachment_join VALUES
+              (1, 1), (1, 2), (2, 3), (2, 4), (3, 5), (3, 6), (3, 1), (4, 7), (5, 8), (5, 9);
             INSERT INTO chat_message_join SELECT 1, ROWID FROM message;
             """)
         let data = try MessagesImporter().load(from: fixture.url)
-        #expect(data.messages.map(\.attachments) == [[.photo: 1], [.file: 1], [.voiceMessage: 1, .photo: 1]])
+        #expect(data.messages.map(\.attachments) == [
+            [.photo: 1], [.file: 1], [.voiceMessage: 1, .photo: 1], [:], [.voiceMessage: 1]
+        ])
     }
 
     @Test("Stickers take precedence over MIME types and missing MIME types use the UTI")
