@@ -311,10 +311,10 @@ private struct DatasetReader {
         var revision = TextRevision(date: MessagesTimestamp(message.editDate)?.duration,
                                     latestEdit: edits?.latestEdit.map { .seconds($0) },
                                     isEdited: edits?.isEdited == true,
-                                    body: text.map { $0.isEmpty ? .empty : .present } ?? .missing)
+                                    hasText: text != nil)
         var useText = true
         if isCopy, change == .merge {
-            let previous = revisionsByIndex[index] ?? TextRevision(body: records[index].emojiCounts == nil ? .missing : .present)
+            let previous = revisionsByIndex[index] ?? TextRevision(hasText: records[index].emojiCounts != nil)
             useText = revision.selectText(over: previous)
         }
         if revision.needsTracking { revisionsByIndex[index] = revision }
@@ -480,14 +480,13 @@ private enum WithdrawalCoverage {
 }
 
 private struct TextRevision {
-    enum Body: Comparable { case missing, empty, present }
     private enum Order { case older, same, newer }
 
     var date: Duration?
     var latestEdit: Duration?
     var isEdited = false
-    var body: Body
-    var needsTracking: Bool { date != nil || isEdited || body == .empty }
+    var hasText: Bool
+    var needsTracking: Bool { date != nil || isEdited }
 
     mutating func selectText(over previous: Self) -> Bool {
         switch order(relativeTo: previous) {
@@ -499,8 +498,8 @@ private struct TextRevision {
             date = date ?? previous.date
             latestEdit = latestEdit ?? previous.latestEdit
             isEdited = isEdited || previous.isEdited
-            if body > previous.body { return true }
-            body = previous.body
+            if hasText && !previous.hasText { return true }
+            hasText = previous.hasText
             return false
         }
     }

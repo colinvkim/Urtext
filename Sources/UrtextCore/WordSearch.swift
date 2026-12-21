@@ -107,8 +107,11 @@ struct WordCounter {
     }
 
     private static func normalize(_ text: String) -> String {
-        text.precomposedStringWithCanonicalMapping
+        let text = text.unicodeScalars.contains("\u{20E3}")
+            ? text.replacingOccurrences(of: "[0-9]\u{FE0F}?\u{20E3}", with: " ", options: .regularExpression)
+            : text
+        return text.precomposedStringWithCanonicalMapping
             .replacingOccurrences(of: "’", with: "'")
-            .lowercased(with: Locale(identifier: "en_US_POSIX"))
+            .folding(options: .caseInsensitive, locale: nil)
     }
 }

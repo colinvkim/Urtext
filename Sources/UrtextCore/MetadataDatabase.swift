@@ -103,13 +103,7 @@ extension Set<String> {
     }
 
     func messageTextColumns(prefix: String = "") -> String {
-        let plain = column("text", prefix: prefix)
-        guard contains("attributedbody") else { return "\(plain), NULL" }
-        return """
-            \(plain), CASE WHEN COALESCE(\(plain), '') = ''
-                OR instr(\(plain), char(65532)) OR instr(\(plain), char(65533))
-            THEN \(column("attributedBody", prefix: prefix)) END
-            """
+        "\(column("text", prefix: prefix)), \(column("attributedBody", prefix: prefix))"
     }
 }
 

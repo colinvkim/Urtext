@@ -92,7 +92,7 @@ A group’s name is the one you set, then its title in Messages, then a list of 
 
 Urtext reads each message’s text during import, counts the emoji, and throws the text away.
 
-Urtext uses `message.text` first. If it’s empty or contains only attachment placeholders, Urtext looks for text in `message.attributedBody`. Recent versions of Messages often store the body there in Apple’s typedstream format. Urtext checks that the archive starts with an attributed string and reads only that string’s text. It never creates objects from the archive. It recognizes the little-endian version 4 format used by Messages. An unsupported archive or incomplete string yields no text.
+Urtext uses `message.text` first. If it’s blank or contains only whitespace and attachment placeholders, Urtext looks for text in `message.attributedBody`. Recent versions of Messages often store the body there in Apple’s typedstream format. Urtext checks that the archive starts with an attributed string and reads only that string’s text. It never creates objects from the archive. It recognizes the little-endian version 4 format used by Messages. An unsupported archive or incomplete string yields no text.
 
 Emoji and word counts include captions. A body that contains only placeholders counts as having no readable text. Urtext skips voice transcripts stored as attachment attributes.
 

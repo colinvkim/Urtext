@@ -11,7 +11,7 @@ The rest of this page contains the technical details.
 
 Urtext reads `~/Library/Messages/chat.db`, or a database file you open, through a read-only SQLite connection. It reads message dates, identifiers, direction, senders, conversation membership, participant phone numbers and email addresses, group titles, attachment types, and event and status flags. [Parsing](Parsing.md) lists every field.
 
-Urtext reads message text for two features. It first checks `message.text`. If that field is empty or holds only attachment placeholders, Urtext looks for the string in `message.attributedBody`. It skips the formatting and attachment attributes, including voice transcripts.
+Urtext reads message text for two features. It first checks `message.text`. If that field is blank or holds only whitespace and attachment placeholders, Urtext looks for the string in `message.attributedBody`. It skips the formatting and attachment attributes, including voice transcripts.
 
 - Emoji. During each import, Urtext reads message text on this Mac, counts the emoji in each message and discards the text.
 - The word count reads the text of messages, and only after you use the feature. Urtext keeps only the word and the counts in memory, and saves no history.
