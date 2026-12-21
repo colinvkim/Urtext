@@ -69,8 +69,11 @@ struct AttachmentTests {
         #expect(untyped.messages.first?.attachments == [.sticker: 1, .file: 9])
     }
 
-    @Test("Common image, video and audio identifiers also work with generic MIME types")
-    func genericTypes() throws {
+    @Test("Common image, video and audio identifiers also work with generic MIME types", arguments: [
+        "com.microsoft.waveform-audio", "public.aiff-audio", "org.3gpp.adaptive-multi-rate-audio",
+        "org.xiph.flac", "com.apple.protected-mpeg-4-audio"
+    ])
+    func genericTypes(audioType: String) throws {
         let fixture = try DatabaseFixture()
         try fixture.createSchema()
         try fixture.execute("""
@@ -81,7 +84,8 @@ struct AttachmentTests {
             INSERT INTO attachment (ROWID, uti) VALUES
               (1, 'public.tiff'), (2, 'org.webmproject.webp'), (3, 'public.avif'),
               (4, 'public.video'), (5, 'public.avi'), (6, 'org.webmproject.webm'),
-              (7, 'com.microsoft.waveform-audio'), (8, 'com.adobe.pdf');
+              (7, '\(audioType)'), (8, 'com.adobe.pdf'), (9, 'public.mpeg-2-video'),
+              (10, 'public.camera-raw-image'), (11, 'public.svg-image'), (12, 'com.microsoft.ico');
             UPDATE attachment SET mime_type = 'application/octet-stream' WHERE ROWID IN (2, 5, 7, 8);
             INSERT INTO message_attachment_join SELECT 1, ROWID FROM attachment;
             INSERT INTO message_attachment_join VALUES (2, 7), (2, 8);
@@ -89,7 +93,7 @@ struct AttachmentTests {
             """)
         let data = try MessagesImporter().load(from: fixture.url)
         #expect(data.messages.map(\.attachments) == [
-            [.photo: 3, .video: 3, .file: 2], [.voiceMessage: 1, .file: 1]
+            [.photo: 6, .video: 4, .file: 2], [.voiceMessage: 1, .file: 1]
         ])
     }
 }
