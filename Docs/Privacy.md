@@ -18,7 +18,7 @@ Urtext reads message text for two features. It first checks `message.text`. If t
 
 To count edits and Undo Send, Urtext reads `message.message_summary_info` when available, even for messages with text and no edit date. That field can hold earlier versions of the message. Urtext checks the original, edited, and unsent part lists and edit timestamps, then discards the summary. For word counts, Urtext keeps the withdrawn part numbers and checks them again before searching. It never uses text from the edit history for word or emoji counts.
 
-Urtext uses attachment row IDs, MIME types, uniform type identifiers, and flags to count attachments. It never opens attachments or reads their names.
+Urtext uses attachment row IDs, GUIDs, MIME types, uniform type identifiers, and flags to count attachments. It never opens attachments or reads their names.
 
 (An SQLite authorizer always blocks `subject`, `payload_data`, and attachment `filename` and `transfer_name`, and every write.)
 

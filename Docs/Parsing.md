@@ -13,7 +13,7 @@ These are the fields it reads. Optional columns that an older database lacks rea
 | `message` | row ID, `guid`, `date`, `is_from_me`, `handle_id`, `associated_message_type`, `associated_message_guid`, `associated_message_emoji`, `item_type`, `group_action_type`, `date_edited`, `date_delivered`, `is_delivered`, `is_sent`, `is_system_message`, `is_service_message`, `balloon_bundle_id`, `is_audio_message`, `text`, `attributedBody`, `message_summary_info` |
 | `chat` | row ID, `style`, `chat_identifier`, `display_name`, `guid` |
 | `handle` | row ID, `id` (the phone number or email address) |
-| `attachment` | row ID, `mime_type`, `uti`, `is_sticker`, `hide_attachment` |
+| `attachment` | row ID, `guid`, `mime_type`, `uti`, `is_sticker`, `hide_attachment` |
 | `message_attachment_join` | which message an attachment is in |
 | `chat_message_join` | which chats a message is in |
 | `chat_handle_join` | who is in each chat |
@@ -42,7 +42,7 @@ Messages can record an edit or Undo Send without a date. Urtext checks `message_
 
 When multiple rows have the same message ID, Urtext keeps the first row’s send date and uses the latest edit for text analysis. If the edit dates tie or one is missing, Urtext compares the timestamps in the edit histories when both are available.
 
-Undo Send takes priority over older copies. When `rp` covers all the original parts in `otr`, Urtext excludes the message’s text and attachments. A partial Undo Send can leave a caption or other attachments.
+Undo Send takes priority over older copies. When `rp` covers all the original parts in `otr`, Urtext excludes the message’s text and attachments. A partial Undo Send can leave a caption or other attachments. Urtext skips a withdrawn attachment when its GUID identifies the message and the withdrawn part as `at_<part>_<message GUID>`. If the GUID lacks this information, a leftover attachment link can still count.
 
 Urtext combines attachments from copies that agree on which parts were withdrawn. If copies disagree, Urtext uses only copies that account for every known withdrawal. If none do, the message still counts, but Urtext leaves out its text and attachments.
 
@@ -106,7 +106,9 @@ The sticker flag takes priority. For other attachments, Urtext checks the MIME t
 
 Urtext counts one voice message when Messages sets `is_audio_message`, even if the recording expired. A Keep notification adds nothing. If the original message disappears from the database, Urtext cannot count it.
 
-The recording can lack a type. To avoid counting it twice, Urtext treats at most one visible audio or untyped attachment on that message as the recording. Other attachments still count. If the recording expired and another audio or untyped file remains, Urtext can mistake that file for the recording and undercount files by one.
+Urtext treats at most one attachment as the recording. It prefers CAF, then other audio, then an untyped file. A generic MIME type with no UTI counts as untyped. For equally likely recordings, a withdrawn part takes priority over hidden audio, then visible files. A withdrawn recording cancels the voice count. Hidden audio can identify the recording without counting as a file.
+
+If the recording expired and another audio or untyped file remains, Urtext can mistake that file for the recording and undercount files by one.
 
 ## Word counts
 

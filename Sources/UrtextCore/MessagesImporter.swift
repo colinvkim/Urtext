@@ -185,14 +185,19 @@ private struct DatasetReader {
         let columns = try database.columns(in: "attachment")
         guard !columns.isEmpty,
               try database.columns(in: "message_attachment_join").isSuperset(of: ["message_id", "attachment_id"]) else { return }
+        let guid = columns.column("guid", prefix: "a.")
         try database.query("""
             SELECT j.message_id, a.ROWID, \(columns.column("mime_type", prefix: "a.")),
-                   \(columns.column("uti", prefix: "a.")), \(columns.column("is_sticker", prefix: "a."))
+                   \(columns.column("uti", prefix: "a.")), \(columns.column("is_sticker", prefix: "a.")),
+                   \(columns.column("hide_attachment", prefix: "a.")), CASE WHEN \(guid) GLOB 'at_*' THEN lower(\(guid)) END
             FROM message_attachment_join AS j JOIN attachment AS a ON a.ROWID = j.attachment_id
-            WHERE COALESCE(\(columns.column("hide_attachment", prefix: "a.")), 0) = 0
             """) { row in
-            let attachment = StoredAttachment(mimeType: row.string(2), uti: row.nonemptyString(3), isSticker: row.integer(4) != 0)
-            attachmentsByMessageRow[row.integer(0), default: MessageAttachments()].byID[row.integer(1)] = attachment
+            let type = StoredAttachment(mimeType: row.string(2), uti: row.nonemptyString(3), isSticker: row.integer(4) != 0)
+            let hidden = row.integer(5) != 0
+            if hidden {
+                guard case .possibleRecording(let source) = type, source != .untyped else { return }
+            }
+            attachmentsByMessageRow[row.integer(0), default: MessageAttachments()].byID[row.integer(1)] = (type, hidden, row.string(6))
         }
     }
 
@@ -308,7 +313,8 @@ private struct DatasetReader {
             }
         }
         if message.isVoiceMessage { attachmentsByMessageRow[first, default: MessageAttachments()].isVoiceMessage = true }
-        records[index].attachments = attachmentsByMessageRow[first]?.counts ?? [:]
+        records[index].attachments = attachmentsByMessageRow[first]?.counts(
+            messageID: records[index].id, withdrawn: edits?.unsentParts ?? []) ?? [:]
 
         var revision = TextRevision(date: MessagesTimestamp(message.editDate)?.duration,
                                     latestEdit: edits?.latestEdit.map { .seconds($0) },
@@ -523,39 +529,52 @@ private struct TextRevision {
 }
 
 private struct MessageAttachments {
-    var byID: [Int64: StoredAttachment] = [:]
+    var byID: [Int64: (type: StoredAttachment, hidden: Bool, guid: String?)] = [:]
     var isVoiceMessage = false
 
-    var counts: [AttachmentKind: Int] {
-        var counts: [AttachmentKind: Int] = isVoiceMessage ? [.voiceMessage: 1] : [:]
-        var needsRecording = isVoiceMessage
+    func counts(messageID: String, withdrawn: Set<String>) -> [AttachmentKind: Int] {
+        enum Visibility: Comparable { case visible, hidden, withdrawn }
+        var counts: [AttachmentKind: Int] = [:]
+        var recording = (source: RecordingSource.none, visibility: Visibility.visible)
+        var visibleCandidates = 0
         for attachment in byID.values {
-            switch attachment {
-            case .item(let kind): counts[kind, default: 0] += 1
-            case .possibleRecording where needsRecording: needsRecording = false
-            case .possibleRecording: counts[.file, default: 0] += 1
+            let removed = withdrawn.contains { attachment.guid == "at_\($0)_\(messageID)" }
+            let visibility: Visibility = removed ? .withdrawn : (attachment.hidden ? .hidden : .visible)
+            switch attachment.type {
+            case .item(let kind):
+                if visibility == .visible { counts[kind, default: 0] += 1 }
+            case .possibleRecording(let source):
+                if visibility == .visible { visibleCandidates += 1 }
+                if (source, visibility) > recording { recording = (source, visibility) }
             }
         }
+        if isVoiceMessage && recording.visibility != .withdrawn {
+            counts[.voiceMessage] = 1
+            if recording.source != .none && recording.visibility == .visible { visibleCandidates -= 1 }
+        }
+        if visibleCandidates > 0 { counts[.file, default: 0] += visibleCandidates }
         return counts
     }
 }
 
+private enum RecordingSource: Comparable { case none, untyped, audio, caf }
+
 private enum StoredAttachment {
     case item(AttachmentKind)
-    // Messages can store the recording with no type at all.
-    case possibleRecording
+    case possibleRecording(RecordingSource)
 
     init(mimeType: String?, uti: String?, isSticker: Bool) {
         if isSticker { self = .item(.sticker); return }
         let mime = mimeType?.prefix { $0 != ";" }.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
         if mime.isEmpty || mime == "application/octet-stream" {
             if let uti { self.init(uti: uti) }
-            else { self = mime.isEmpty ? .possibleRecording : .item(.file) }
+            else { self = .possibleRecording(.untyped) }
         } else {
             self = if mime == "image/gif" { .item(.gif) }
                 else if mime.hasPrefix("image/") { .item(.photo) }
                 else if mime.hasPrefix("video/") { .item(.video) }
-                else if mime.hasPrefix("audio/") { .possibleRecording }
+                else if mime == "audio/x-caf" || mime == "audio/caf" { .possibleRecording(.caf) }
+                else if mime.hasPrefix("audio/") { .possibleRecording(.audio) }
                 else { .item(.file) }
         }
     }
@@ -571,16 +590,17 @@ private enum StoredAttachment {
         case "public.video", "public.mpeg-4", "public.mpeg", "public.mpeg-2-video", "public.avi", "public.3gpp",
              "com.apple.quicktime-movie", "org.webmproject.webm":
             self = .item(.video)
+        case "com.apple.coreaudio-format": self = .possibleRecording(.caf)
         case "public.mpeg-4-audio", "public.mp3", "public.aac-audio", "public.aifc-audio", "public.aiff-audio",
-             "com.apple.coreaudio-format", "com.apple.m4a-audio", "com.apple.quicktime-audio", "com.apple.protected-mpeg-4-audio",
+             "com.apple.m4a-audio", "com.apple.quicktime-audio", "com.apple.protected-mpeg-4-audio",
              "com.microsoft.waveform-audio", "org.3gpp.adaptive-multi-rate-audio", "org.xiph.flac":
-            self = .possibleRecording
+            self = .possibleRecording(.audio)
         default:
             guard let type = UTType(uti) else { self = .item(.file); return }
             self = if type.conforms(to: .gif) { .item(.gif) }
                 else if type.conforms(to: .image) { .item(.photo) }
                 else if type.conforms(to: .movie) { .item(.video) }
-                else if type.conforms(to: .audio) { .possibleRecording }
+                else if type.conforms(to: .audio) { .possibleRecording(.audio) }
                 else { .item(.file) }
         }
     }
