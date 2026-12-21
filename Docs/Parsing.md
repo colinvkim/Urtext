@@ -104,7 +104,9 @@ Urtext never opens attachments or reads their names. It skips hidden attachments
 
 The sticker flag takes priority. For other attachments, Urtext checks the MIME type and ignores parameters. If the type is missing or generic, Urtext checks the uniform type identifier (`uti`). Screenshots count as photos. Documents, contacts, ordinary audio files, and unrecognized types count as files.
 
-Urtext counts one voice message when Messages sets `is_audio_message`, even if the recording expired. The recording can lack a type, so the voice count covers at most one audio or untyped attachment. Other attachments still count. A Keep notification adds nothing. If the original message disappears from the database, Urtext cannot count it.
+Urtext counts one voice message when Messages sets `is_audio_message`, even if the recording expired. A Keep notification adds nothing. If the original message disappears from the database, Urtext cannot count it.
+
+The recording can lack a type. To avoid counting it twice, Urtext treats at most one visible audio or untyped attachment on that message as the recording. Other attachments still count. If the recording expired and another audio or untyped file remains, Urtext can mistake that file for the recording and undercount files by one.
 
 ## Word counts
 
