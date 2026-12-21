@@ -22,19 +22,12 @@ public struct UrtextApp: App {
         Settings {
             SettingsView(store: store, onboarding: onboarding)
         }
-        Window("How Urtext Counts", id: "counting") {
-            CountingGuide(store: store)
-        }
-        .defaultSize(width: 520, height: 560)
-        .defaultLaunchBehavior(.suppressed)
-        .restorationBehavior(.disabled)
     }
 }
 
 private struct UrtextCommands: Commands {
     let store: AppStore
     let onboarding: OnboardingModel
-    @Environment(\.openWindow) private var openWindow
     @Environment(\.openURL) private var openURL
     @FocusedValue(\.find) private var find
 
@@ -69,8 +62,6 @@ private struct UrtextCommands: Commands {
             Divider()
         }
         CommandGroup(replacing: .help) {
-            Button("How Urtext Counts") { openWindow(id: "counting") }
-            Divider()
             Button("Report an Issue…") {
                 openURL(URL(string: "https://github.com/colinvkim/Urtext/issues/new/choose")!)
             }

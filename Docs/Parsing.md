@@ -35,8 +35,6 @@ These don’t count:
 - **Messages that never went out**: outgoing rows with `is_sent` set to zero and no delivery flag or delivery date.
 - **Rows without a conversation or a valid date.**
 
-**Help › How Urtext Counts** has notes from the import, including how many rows were skipped and how many messages were unsent.
-
 ### Edited and unsent messages
 
 Messages can record an edit or Undo Send without a date, so Urtext checks `message_summary_info` on every message. Its `ec` field lists the edited parts, `rp` the unsent parts, and `otr` the original parts. A message counts as edited if it has an edited part that wasn’t unsent.
@@ -147,5 +145,5 @@ Only whole words match: `hello` doesn’t match `shellow` or `hello123`. Contrac
 
 ## Limits
 
-- Apple doesn’t document `chat.db`, so a macOS update could change it. Older databases may lack columns, and import notes say so.
+- Apple doesn’t document `chat.db`, so a macOS update could change it. Older databases may lack columns.
 - Urtext only sees messages stored on this Mac, not deleted ones or ones kept only in [iCloud](https://support.apple.com/guide/icloud/set-up-messages-mm0de0d4528d/icloud).

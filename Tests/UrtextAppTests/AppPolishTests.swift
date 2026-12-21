@@ -141,14 +141,6 @@ struct AppPolishTests {
         #expect(SavedChoices(from: defaults) == SavedChoices())
     }
 
-    @Test("Import notes are worded for display")
-    func importNotesAreWorded() {
-        #expect(ImportNote.invalidDates(3).text == "Skipped 3 records with no valid date.")
-        #expect(ImportNote.duplicateMessages(1).text == "Counted 1 repeated message once.")
-        #expect(ImportNote.multipleConversations(1).text == "1 message appears in multiple conversations. Each message counts once.")
-        #expect(ImportNote.multipleConversations(2).text == "2 messages appear in multiple conversations. Each message counts once.")
-    }
-
     @Test("Granting Contacts in Settings refreshes names when returning to the app")
     func newlyAuthorizedContactsRefresh() async throws {
         let defaults = TestDefaults()

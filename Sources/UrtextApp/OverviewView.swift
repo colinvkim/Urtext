@@ -227,7 +227,8 @@ private struct DriftedSection: View {
 
     var body: some View {
         let asOf = store.dataset.map { DateLabels.day($0.importedAt, calendar: store.calendar, includeYear: true) }
-        ReportSection(title: "Drifted apart", subtitle: asOf.map { "As of \($0)" }) {
+        ReportSection(title: "Drifted apart", subtitle: asOf.map { "As of \($0)" },
+                      titleHelp: "People you’ve texted much less often in the past \(DriftedPerson.recentDays) days than in the year before.") {
             VStack(spacing: 4) {
                 ForEach(people) { row($0) }
             }

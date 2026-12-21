@@ -6,6 +6,7 @@ import SwiftUI
 struct ReportSection<Content: View, Accessory: View>: View {
     let title: String
     var subtitle: String? = nil
+    var titleHelp: String? = nil
     @ViewBuilder var accessory: Accessory
     @ViewBuilder var content: Content
 
@@ -13,7 +14,16 @@ struct ReportSection<Content: View, Accessory: View>: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+                    HStack(spacing: 5) {
+                        Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+                        if let titleHelp {
+                            Image(systemName: "info.circle")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .accessibilityLabel(titleHelp)
+                                .help(titleHelp)
+                        }
+                    }
                     if let subtitle { Text(subtitle).font(.subheadline).foregroundStyle(.secondary) }
                 }
                 Spacer(minLength: 0)
@@ -29,8 +39,8 @@ struct ReportSection<Content: View, Accessory: View>: View {
 }
 
 extension ReportSection where Accessory == EmptyView {
-    init(title: String, subtitle: String? = nil, @ViewBuilder content: () -> Content) {
-        self.init(title: title, subtitle: subtitle, accessory: { EmptyView() }, content: content)
+    init(title: String, subtitle: String? = nil, titleHelp: String? = nil, @ViewBuilder content: () -> Content) {
+        self.init(title: title, subtitle: subtitle, titleHelp: titleHelp, accessory: { EmptyView() }, content: content)
     }
 }
 

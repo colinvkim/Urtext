@@ -90,29 +90,6 @@ extension StatisticsReport {
     }
 }
 
-extension ImportNote {
-    var text: String {
-        switch self {
-        case .missingEventMetadata: "This older database doesn’t mark reactions, so some may count as messages."
-        case .missingMessageIdentifiers: "This database has no message IDs, so repeated rows can’t be merged."
-        case .missingAttachmentMetadata: "This database lacks attachment records or their message links. Attachment counts are incomplete."
-        case .missingVoiceMessageFlag: "This database doesn’t identify voice messages. Recordings may count as files."
-        case .orphanedRecords(let count): "Skipped \(plural(count, "record")) with no associated conversation."
-        case .multipleConversations(let count): "\(plural(count, "message")) \(count == 1 ? "appears" : "appear") in multiple conversations. Each message counts once."
-        case .invalidDates(let count): "Skipped \(plural(count, "record")) with no valid date."
-        case .unsentMessages(let count): "Skipped \(plural(count, "outgoing message")) marked as neither sent nor delivered."
-        case .retractedMessages(let mine, let others):
-            "Counted \(plural(mine + others, "unsent message")): \(mine.formatted()) by you and \(others.formatted()) by others."
-        case .duplicateMessages(let count): "Counted \(plural(count, "repeated message")) once."
-        case .unknownSenders(let count): "No phone number or email address was available for \(plural(count, "sender"))."
-        case .uncertainConversations(let count): "Urtext couldn’t identify all participants in \(plural(count, "conversation"))."
-        case .unrecognizedEvents(let count): "Treated \(plural(count, "unrecognized record")) as \(count == 1 ? "an event" : "events")."
-        case .editedMessages(let count): "Counted \(plural(count, "edited message")) once using the original send date."
-        case .messagesWithoutText(let count): "Skipped \(plural(count, "message")) with no readable text when counting emoji."
-        }
-    }
-}
-
 extension MessagesImportError {
     var message: String {
         switch self {
