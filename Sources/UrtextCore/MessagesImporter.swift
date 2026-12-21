@@ -1,4 +1,5 @@
 import Foundation
+import UniformTypeIdentifiers
 
 /// Imports metadata and emoji counts from a local Messages database.
 /// A read transaction includes committed WAL records and keeps every query on one snapshot.
@@ -183,15 +184,16 @@ private struct DatasetReader {
     /// images and data behind link previews, don't count.
     mutating func readAttachments() throws {
         let columns = try database.columns(in: "attachment")
-        guard columns.contains("mime_type"),
+        guard !columns.isEmpty,
               try database.columns(in: "message_attachment_join").isSuperset(of: ["message_id", "attachment_id"]) else { return }
         try database.query("""
-            SELECT j.message_id, a.ROWID, a.mime_type, \(columns.column("is_sticker", prefix: "a."))
+            SELECT j.message_id, a.ROWID, \(columns.column("mime_type", prefix: "a.")),
+                   \(columns.column("uti", prefix: "a.")), \(columns.column("is_sticker", prefix: "a."))
             FROM message_attachment_join AS j JOIN attachment AS a ON a.ROWID = j.attachment_id
             WHERE COALESCE(\(columns.column("hide_attachment", prefix: "a.")), 0) = 0
             """) { row in
-            let kind = AttachmentKind(mimeType: row.string(2), isSticker: row.integer(3) != 0)
-            attachments[row.integer(0), default: MessageAttachments()].byID[row.integer(1)] = kind
+            let attachment = StoredAttachment(mimeType: row.string(2), uti: row.nonemptyString(3), isSticker: row.integer(4) != 0)
+            attachments[row.integer(0), default: MessageAttachments()].byID[row.integer(1)] = attachment
         }
     }
 
@@ -442,23 +444,47 @@ private struct RawMessage {
 }
 
 private struct MessageAttachments {
-    var byID: [Int64: AttachmentKind] = [:]
+    var byID: [Int64: StoredAttachment] = [:]
     var isVoiceMessage = false
 
     var counts: [AttachmentKind: Int] {
-        if isVoiceMessage { return [.voiceMessage: 1] }
-        return byID.values.reduce(into: [:]) { $0[$1, default: 0] += 1 }
+        var counts: [AttachmentKind: Int] = isVoiceMessage ? [.voiceMessage: 1] : [:]
+        var needsRecording = isVoiceMessage
+        for attachment in byID.values {
+            switch attachment {
+            case .item(let kind): counts[kind, default: 0] += 1
+            case .possibleRecording where needsRecording: needsRecording = false
+            case .possibleRecording: counts[.file, default: 0] += 1
+            }
+        }
+        return counts
     }
 }
 
-private extension AttachmentKind {
-    init(mimeType: String?, isSticker: Bool) {
-        let type = mimeType?.lowercased() ?? ""
-        self = if isSticker { .sticker }
-            else if type == "image/gif" { .gif }
-            else if type.hasPrefix("image/") { .photo }
-            else if type.hasPrefix("video/") { .video }
-            else { .file }
+private enum StoredAttachment {
+    case item(AttachmentKind)
+    // Messages can store the recording with no type at all.
+    case possibleRecording
+
+    init(mimeType: String?, uti: String?, isSticker: Bool) {
+        if isSticker { self = .item(.sticker); return }
+        let mime = mimeType?.prefix { $0 != ";" }.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
+        if mime.isEmpty && uti == nil {
+            self = .possibleRecording
+        } else if mime.isEmpty || mime == "application/octet-stream" {
+            guard let uti, let type = UTType(uti) else { self = .item(.file); return }
+            self = if type.conforms(to: .gif) { .item(.gif) }
+                else if type.conforms(to: .image) { .item(.photo) }
+                else if type.conforms(to: .movie) { .item(.video) }
+                else if type.conforms(to: .audio) { .possibleRecording }
+                else { .item(.file) }
+        } else {
+            self = if mime == "image/gif" { .item(.gif) }
+                else if mime.hasPrefix("image/") { .item(.photo) }
+                else if mime.hasPrefix("video/") { .item(.video) }
+                else if mime.hasPrefix("audio/") { .possibleRecording }
+                else { .item(.file) }
+        }
     }
 }
 
