@@ -370,7 +370,6 @@ public struct StatisticsEngine: Sendable {
         message.isFromMe ? meID : message.senderID ?? unknownID
     }
 
-    /// Each sender has one Tapback per part. Repeats keep the first date, replacements use their own.
     private static func standingReactions(in archive: [MessageRecord], visible: [Int]) -> [String: StandingReaction] {
         struct Key: Hashable { var sender: String; var target: String; var part: Int }
         let messages = visible.lazy.map { archive[$0] }
