@@ -157,6 +157,8 @@ public enum ImportNote: Codable, Sendable, Hashable {
     case missingEventMetadata
     /// The database has no message GUIDs, so duplicates across rows cannot be found.
     case missingMessageIdentifiers
+    case missingAttachmentMetadata
+    case missingVoiceMessageFlag
     /// Records without a conversation were skipped. They can be deleted history.
     case orphanedRecords(Int)
     /// Records linked to more than one conversation were counted once, preferring a group.

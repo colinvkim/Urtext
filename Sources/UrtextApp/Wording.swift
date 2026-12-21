@@ -95,6 +95,8 @@ extension ImportNote {
         switch self {
         case .missingEventMetadata: "This older database doesn’t mark reactions, so some may count as messages."
         case .missingMessageIdentifiers: "This database has no message IDs, so repeated rows can’t be merged."
+        case .missingAttachmentMetadata: "This database lacks attachment records or their message links. Attachment counts are incomplete."
+        case .missingVoiceMessageFlag: "This database doesn’t identify voice messages. Recordings may count as files."
         case .orphanedRecords(let count): "Skipped \(plural(count, "record")) with no associated conversation."
         case .multipleConversations(let count): "\(plural(count, "message")) \(count == 1 ? "appears" : "appear") in multiple conversations. Each message counts once."
         case .invalidDates(let count): "Skipped \(plural(count, "record")) with no valid date."

@@ -294,6 +294,25 @@ struct ImporterTests {
         #expect(imported[target]?.reaction == nil)
     }
 
+    @Test("A missing handle falls back to the direct participant for voice rankings")
+    func missingDirectSender() throws {
+        let fixture = try DatabaseFixture()
+        try fixture.createSchema()
+        try fixture.execute("""
+            INSERT INTO chat (ROWID, style, chat_identifier) VALUES (1, 45, 'a@example.com');
+            INSERT INTO handle (ROWID, id) VALUES (1, 'a@example.com'), (2, 'b@example.com');
+            INSERT INTO chat_handle_join VALUES (1, 1);
+            INSERT INTO message (ROWID, guid, date, handle_id, is_audio_message) VALUES
+              (1, 'missing', 700000000, 88, 1), (2, 'known', 700000001, 2, 0);
+            INSERT INTO chat_message_join VALUES (1, 1), (1, 2);
+            """)
+        let data = try MessagesImporter().load(from: fixture.url)
+        let range = DatePreset.allTime.resolve(availableDates: data.messages.map(\.date))
+        let report = StatisticsEngine(dataset: data).report(in: range)
+        #expect(report.attachments.voiceMessageSenders == [PersonCount(personID: "address:a@example.com", count: 1)])
+        #expect(data.messages.last?.senderID == "address:b@example.com")
+    }
+
     @Test("Groups count outgoing messages once and never become direct contacts")
     func groupMapping() throws {
         let fixture = try DatabaseFixture()
@@ -405,7 +424,7 @@ struct ImporterTests {
             """)
         let empty = try MessagesImporter().load(from: fixture.url)
         #expect(empty.messages.isEmpty)
-        #expect(empty.notes == [.missingEventMetadata, .missingMessageIdentifiers])
+        #expect(empty.notes == [.missingEventMetadata, .missingMessageIdentifiers, .missingAttachmentMetadata, .missingVoiceMessageFlag])
         try fixture.execute("""
             INSERT INTO handle VALUES ('PERSON@EXAMPLE.COM');
             INSERT INTO chat VALUES ('person@example.com');
@@ -569,18 +588,25 @@ struct ImporterTests {
         #expect(!String(decoding: try JSONEncoder().encode(data), as: UTF8.self).contains("secret-name"))
     }
 
-    @Test("Databases without attachment tables or the voice message flag still import")
-    func missingAttachmentSchema() throws {
+    @Test("Missing attachment metadata produces a warning without losing flagged recordings",
+          arguments: ["attachment", "message_attachment_join"])
+    func missingAttachmentSchema(table: String) throws {
         let fixture = try DatabaseFixture()
         try fixture.createSchema()
         try fixture.execute("""
-            DROP TABLE attachment; DROP TABLE message_attachment_join;
-            ALTER TABLE message DROP COLUMN is_audio_message;
             INSERT INTO chat (ROWID, style, chat_identifier) VALUES (1, 45, 'person@example.com');
-            INSERT INTO message (ROWID, guid, date, is_from_me) VALUES (1, 'old', 700000000, 1);
+            INSERT INTO message (ROWID, guid, date, is_audio_message, text) VALUES (1, 'voice', 700000000, 1, 'caption');
             INSERT INTO chat_message_join VALUES (1, 1);
+            DROP TABLE \(table);
             """)
-        #expect(try MessagesImporter().load(from: fixture.url).messages.map(\.attachments) == [[:]])
+        let data = try MessagesImporter().load(from: fixture.url)
+        #expect(data.notes == [.missingAttachmentMetadata])
+        #expect(data.messages.map(\.attachments) == [[.voiceMessage: 1]])
+
+        try fixture.execute("ALTER TABLE message DROP COLUMN is_audio_message;")
+        let unflagged = try MessagesImporter().load(from: fixture.url)
+        #expect(unflagged.notes == [.missingAttachmentMetadata, .missingVoiceMessageFlag])
+        #expect(unflagged.messages.map(\.attachments) == [[:]])
     }
 
     @Test("A poll creation is one message; poll updates are events")
