@@ -60,7 +60,7 @@ Urtext combines attachments from copies that agree on which parts were withdrawn
 
 `associated_message_guid` is the message reacted to. A `p:<part>/` prefix says which part of it, such as one of several photos, and each part keeps its own reactions. A `bp:` prefix means the first part.
 
-A Tapback counts until the same person removes it, even if the removal comes after the selected dates. Adding the same one twice counts once. For events with equal timestamps, Urtext uses the database row order.
+Each person has one Tapback per part. A different Tapback replaces the previous one. Repeating it keeps the first date. Replacements and removals apply even after the selected dates. For events with equal timestamps, Urtext uses the database row order.
 
 Each sticker placed on a message counts separately. Removing a sticker Tapback leaves those placements intact.
 

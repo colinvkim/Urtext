@@ -370,13 +370,11 @@ public struct StatisticsEngine: Sendable {
         message.isFromMe ? meID : message.senderID ?? unknownID
     }
 
-    /// Records arrive in date order. A removal cancels the standing reaction with the same sender,
-    /// target part, and tapback, and a repeat of a standing reaction adds nothing. A removal with no
-    /// target cancels nothing, and a reaction with no target always stands.
+    /// Each sender has one Tapback per part. Repeats keep the first date, replacements use their own.
     private static func standingReactions(in archive: [MessageRecord], visible: [Int]) -> [String: StandingReaction] {
-        struct Key: Hashable { var sender: String; var target: String; var part: Int; var tapback: Tapback }
+        struct Key: Hashable { var sender: String; var target: String; var part: Int }
         let messages = visible.lazy.map { archive[$0] }
-        var open: [Key: String] = [:]
+        var open: [Key: (id: String, reaction: Reaction)] = [:]
         var standing: [String: Reaction] = [:]
         for message in messages {
             guard var reaction = message.reaction else { continue }
@@ -387,14 +385,15 @@ public struct StatisticsEngine: Sendable {
                 if !reaction.isRemoval { standing[message.id] = reaction }
                 continue
             }
-            let key = Key(sender: author(of: message), target: target, part: reaction.targetPart, tapback: reaction.tapback)
+            let key = Key(sender: author(of: message), target: target, part: reaction.targetPart)
+            let current = open[key]?.reaction.tapback
             if reaction.isRemoval {
-                if let add = open.removeValue(forKey: key) { standing[add] = nil }
-            } else if open[key] == nil {
-                open[key] = message.id
-                standing[message.id] = reaction
+                if current == reaction.tapback { open[key] = nil }
+            } else if current != reaction.tapback {
+                open[key] = (message.id, reaction)
             }
         }
+        for (id, reaction) in open.values { standing[id] = reaction }
         guard !standing.isEmpty else { return [:] }
         let targets = Set(standing.values.compactMap(\.targetID))
         var authors: [String: String] = [:]
