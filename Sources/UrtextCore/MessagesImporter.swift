@@ -562,13 +562,15 @@ private enum StoredAttachment {
         switch uti.lowercased() {
         case "com.compuserve.gif": self = .item(.gif)
         case "public.jpeg", "public.jpeg-2000", "public.jpeg-xl", "public.png", "public.tiff",
-             "public.heic", "public.heif", "public.heics", "public.avif", "com.microsoft.bmp", "org.webmproject.webp":
+             "public.heic", "public.heif", "public.heics", "public.avif", "public.camera-raw-image", "public.svg-image",
+             "com.microsoft.bmp", "com.microsoft.ico", "org.webmproject.webp":
             self = .item(.photo)
-        case "public.video", "public.mpeg-4", "public.mpeg", "public.avi", "public.3gpp",
+        case "public.video", "public.mpeg-4", "public.mpeg", "public.mpeg-2-video", "public.avi", "public.3gpp",
              "com.apple.quicktime-movie", "org.webmproject.webm":
             self = .item(.video)
-        case "public.mpeg-4-audio", "public.mp3", "public.aac-audio", "public.aifc-audio",
-             "com.apple.coreaudio-format", "com.apple.m4a-audio", "com.apple.quicktime-audio", "com.microsoft.waveform-audio":
+        case "public.mpeg-4-audio", "public.mp3", "public.aac-audio", "public.aifc-audio", "public.aiff-audio",
+             "com.apple.coreaudio-format", "com.apple.m4a-audio", "com.apple.quicktime-audio", "com.apple.protected-mpeg-4-audio",
+             "com.microsoft.waveform-audio", "org.3gpp.adaptive-multi-rate-audio", "org.xiph.flac":
             self = .possibleRecording
         default:
             guard let type = UTType(uti) else { self = .item(.file); return }
