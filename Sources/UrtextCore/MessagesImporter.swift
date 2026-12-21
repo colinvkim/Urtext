@@ -329,7 +329,6 @@ private struct DatasetReader {
             return edit > priorEdit ? .newer : .older
         }
         if date != priorDate { return date > priorDate ? .newer : .older }
-        // Different sets of unsent parts cannot safely share text or attachments.
         if unsent != priorUnsent { return .older }
         if date == .zero, (edits?.isEdited == true) != records[index].isEdited {
             return records[index].isEdited ? .older : .newer

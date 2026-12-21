@@ -3,7 +3,6 @@ import Foundation
 /// What `message_summary_info`, a property list, says about edits and Undo Send.
 ///
 /// `ec` maps each edited part of a message to its versions, and `rp` lists the unsent parts.
-/// Only the part IDs and version dates matter here. Never read a version's text.
 struct EditSummary {
     /// Whether any part was edited and not then unsent.
     let isEdited: Bool
