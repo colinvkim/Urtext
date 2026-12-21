@@ -1,14 +1,17 @@
 import UrtextCore
 import SwiftUI
 
-struct SettingsView: View {
+struct SettingsView<UpdateSettings: View>: View {
     let store: AppStore
     let onboarding: OnboardingModel
+    let updateSettings: UpdateSettings
     @Environment(\.scenePhase) private var scenePhase
     @State private var showingHidden = false
 
     var body: some View {
         Form {
+            Section { updateSettings }
+
             Section {
                 ContactsSetting(store: store)
 
@@ -144,14 +147,22 @@ private struct PrivacySetting: View {
     }
 }
 
-private struct SettingLabel: View {
+/// The icon, title, and detail on the left of a Settings row.
+public struct SettingLabel: View {
     let title: LocalizedStringKey
     let symbol: String
     let color: Color
     /// Can hold a Markdown link.
     let detail: String
 
-    var body: some View {
+    public init(title: LocalizedStringKey, symbol: String, color: Color, detail: String) {
+        self.title = title
+        self.symbol = symbol
+        self.color = color
+        self.detail = detail
+    }
+
+    public var body: some View {
         HStack(spacing: 10) {
             Image(systemName: symbol)
                 .font(.system(size: 16, weight: .medium))

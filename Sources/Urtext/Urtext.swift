@@ -8,10 +8,10 @@ struct Urtext: App {
         startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
 
     var body: some Scene {
-        UrtextScenes()
+        UrtextScenes { UpdateSettings(updater: updaterController.updater) }
             .commands {
                 CommandGroup(after: .appInfo) {
-                    CheckForUpdatesButton(updater: updaterController.updater)
+                    CheckForUpdatesButton("Check for Updates…", updater: updaterController.updater)
                 }
             }
     }

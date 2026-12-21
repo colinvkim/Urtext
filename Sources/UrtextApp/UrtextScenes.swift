@@ -2,11 +2,14 @@ import SwiftUI
 
 /// The app's windows and commands. They live in a library so tests can import them without launching the app;
 /// `Sources/Urtext` starts it.
-public struct UrtextScenes: Scene {
+public struct UrtextScenes<UpdateSettings: View>: Scene {
+    private let updateSettings: UpdateSettings
     @State private var store: AppStore
     @State private var onboarding: OnboardingModel
 
-    public init() {
+    /// The app target supplies the update rows in Settings, because only it links Sparkle.
+    public init(@ViewBuilder updateSettings: () -> UpdateSettings) {
+        self.updateSettings = updateSettings()
         let store = AppStore()
         _store = State(initialValue: store)
         _onboarding = State(initialValue: OnboardingModel(store: store))
@@ -21,7 +24,7 @@ public struct UrtextScenes: Scene {
         .defaultSize(width: 1180, height: 840)
         .commands { UrtextCommands(store: store, onboarding: onboarding) }
         Settings {
-            SettingsView(store: store, onboarding: onboarding)
+            SettingsView(store: store, onboarding: onboarding, updateSettings: updateSettings)
         }
     }
 }
