@@ -4,6 +4,29 @@ import Testing
 
 @Suite("Copies of the same message")
 struct MessageCopyTests {
+    @Test("Word search skips rows whose withdrawn parts changed without an edit date")
+    func withdrawalAfterImport() throws {
+        let fixture = try DatabaseFixture()
+        try fixture.createSchema()
+        let partial = try editSummaryBlob(unsent: [0], parts: 2)
+        try fixture.execute("""
+            INSERT INTO chat (ROWID, style, chat_identifier) VALUES (1, 45, 'a@example.com');
+            INSERT INTO message (ROWID, guid, date, text, message_summary_info) VALUES
+              (1, 'gone', 700000000, 'caption', NULL),
+              (2, 'changed', 700000001, 'caption', NULL),
+              (3, 'unchanged', 700000002, 'caption', \(partial));
+            INSERT INTO chat_message_join SELECT 1, ROWID FROM message;
+            """)
+        let data = try MessagesImporter().load(from: fixture.url)
+        try fixture.execute("""
+            UPDATE message SET message_summary_info = \(try editSummaryBlob(unsent: [0])) WHERE ROWID = 1;
+            UPDATE message SET message_summary_info = \(partial) WHERE ROWID = 2;
+            """)
+        let count = try MessageWordSearch.count("caption", in: data.messages, from: fixture.url)
+        #expect(count.totalOccurrences == 1)
+        #expect(count.unavailableMessages == 2)
+    }
+
     @Test("Copies share voice flags and count each visible attachment once per message", arguments: [true, false])
     func duplicateMedia(emptyFirst: Bool) throws {
         let fixture = try DatabaseFixture()
