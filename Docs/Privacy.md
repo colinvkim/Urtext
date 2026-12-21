@@ -1,6 +1,6 @@
 # Privacy
 
-**Everything Urtext does happens locally on your Mac. Urtext has no analytics or code that connects to the internet.**
+**Urtext processes your messages and contacts locally on your Mac. It has no analytics, and it connects to the internet only for app updates.**
 
 - Urtext can’t change, send, or delete your messages.
 - Your statistics aren’t saved. They stay in memory and are gone when you quit the app.
@@ -20,6 +20,12 @@ Urtext never opens attachments, and never reads their names or message subjects.
 
 Contacts access is optional, and you can turn it on later in Settings. With access, Urtext looks up each phone number and email address on your Mac to show names and photos, and counts the addresses on one contact card as one person. It never edits your contacts, and it doesn’t save their names or photos.
 
+## App updates
+
+Urtext uses [Sparkle](https://sparkle-project.org) to check geturtext.com for new versions and download them from GitHub. It asks before turning on automatic checks, and you can check yourself with **Check for Updates…** in the Urtext menu.
+
+These requests never include your messages, contacts, or statistics. Like any web request, they show those sites your IP address, and they include the version of Urtext you’re using.
+
 ## What Urtext saves
 
 Urtext saves these choices in its preferences on your Mac:
@@ -28,5 +34,6 @@ Urtext saves these choices in its preferences on your Mac:
 - Names you set with **Rename…**, stored with the same addresses and identifiers.
 - People whose addresses you show separately, stored as contact identifiers.
 - Whether you’ve answered the Contacts question during setup.
+- Your update settings and when Urtext last checked for updates, saved by Sparkle.
 
-**Forget All Data…** in Settings clears your statistics and everything on this list except the Contacts answer. It doesn’t change your messages, contacts, or permissions, so Urtext imports your messages again the next time you open it if it still has access.
+**Forget All Data…** in Settings clears your statistics and everything on this list except the Contacts answer and update settings. It doesn’t change your messages, contacts, or permissions, so Urtext imports your messages again the next time you open it if it still has access.

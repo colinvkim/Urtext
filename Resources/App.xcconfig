@@ -1,4 +1,5 @@
-// App metadata shared by Debug and Release. Xcode generates Info.plist from it.
+// App metadata shared by Debug and Release. Xcode merges it with the Sparkle keys in Info.plist.
+INFOPLIST_FILE = Resources/Info.plist
 PRODUCT_BUNDLE_IDENTIFIER = com.colinkim.Urtext
 PRODUCT_NAME = Urtext
 INFOPLIST_KEY_CFBundleDisplayName = Urtext
