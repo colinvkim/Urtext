@@ -14,16 +14,40 @@ struct MessageCopyTests {
             INSERT INTO message (ROWID, guid, date, text, message_summary_info) VALUES
               (1, 'gone', 700000000, 'caption', NULL),
               (2, 'changed', 700000001, 'caption', NULL),
-              (3, 'unchanged', 700000002, 'caption', \(partial));
+              (3, 'unchanged', 700000002, 'caption', \(partial)),
+              (4, 'copied', 700000003, 'caption', NULL),
+              (5, 'COPIED', 700000003, NULL, NULL),
+              (6, 'override', 700000004, NULL, NULL),
+              (7, 'OVERRIDE', 700000004, 'caption', NULL);
             INSERT INTO chat_message_join SELECT 1, ROWID FROM message;
             """)
         let data = try MessagesImporter().load(from: fixture.url)
         try fixture.execute("""
-            UPDATE message SET message_summary_info = \(try editSummaryBlob(unsent: [0])) WHERE ROWID = 1;
-            UPDATE message SET message_summary_info = \(partial) WHERE ROWID = 2;
+            UPDATE message SET message_summary_info = \(try editSummaryBlob(unsent: [0])) WHERE ROWID IN (1, 5);
+            UPDATE message SET message_summary_info = \(partial) WHERE ROWID IN (2, 6);
             """)
         let count = try MessageWordSearch.count("caption", in: data.messages, from: fixture.url)
         #expect(count.totalOccurrences == 1)
+        #expect(count.unavailableMessages == 4)
+    }
+
+    @Test("Word search checks the exact send timestamp of the row that supplied the text")
+    func changedTimestamp() throws {
+        let fixture = try DatabaseFixture()
+        try fixture.createSchema()
+        try fixture.execute("""
+            INSERT INTO chat (ROWID, style, chat_identifier) VALUES (1, 45, 'a@example.com');
+            INSERT INTO message (ROWID, guid, date, text) VALUES
+              (1, 'single', 700000000000000000, 'caption'),
+              (2, 'copy', 700000001000000000, NULL),
+              (3, 'COPY', 700000001000000001, 'caption');
+            INSERT INTO chat_message_join SELECT 1, ROWID FROM message;
+            """)
+        let data = try MessagesImporter().load(from: fixture.url)
+        #expect(try MessageWordSearch.count("caption", in: data.messages, from: fixture.url).totalOccurrences == 2)
+        try fixture.execute("UPDATE message SET date = date + 1, text = 'replacement' WHERE ROWID IN (1, 3);")
+        let count = try MessageWordSearch.count("replacement", in: data.messages, from: fixture.url)
+        #expect(count.totalOccurrences == 0)
         #expect(count.unavailableMessages == 2)
     }
 
