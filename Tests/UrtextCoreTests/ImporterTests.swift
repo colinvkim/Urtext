@@ -142,6 +142,39 @@ struct ImporterTests {
         #expect(try MessageWordSearch.count("caption", in: data.messages, from: fixture.url).totalOccurrences == 1)
     }
 
+    @Test("Partial Undo Send and edit histories identify the latest copy even with tied or absent dates",
+          arguments: [true, false])
+    func progressiveSummaries(currentFirst: Bool) throws {
+        let fixture = try DatabaseFixture()
+        try fixture.createSchema()
+        let current = currentFirst ? 1 : 2
+        let other = currentFirst ? 2 : 1
+        let firstUndo = try summary(unsent: [0], parts: 3)
+        let secondUndo = try summary(unsent: [0, 1], parts: 3)
+        let firstEdit = try summary(edited: ["0"], editDates: [700000003, 700000004])
+        let secondEdit = try summary(edited: ["0"], editDates: [700000003, 700000004, 700000005.5])
+        try fixture.execute("""
+            INSERT INTO chat (ROWID, style, chat_identifier) VALUES (1, 45, 'a@example.com');
+            INSERT INTO message (ROWID, guid, date, text, date_edited, message_summary_info) VALUES
+              (\(current), 'caption', 700000000, NULL, 0, \(secondUndo)),
+              (\(other), 'caption', 700000000, 'older 🍐', 0, \(firstUndo)),
+              (\(current + 2), 'video', 700000001, NULL, 700000004, \(secondUndo)),
+              (\(other + 2), 'video', 700000001, NULL, 700000004, \(firstUndo)),
+              (\(current + 4), 'edited', 700000002, 'current 🍎', NULL, \(secondEdit)),
+              (\(other + 4), 'edited', 700000002, 'older 🍐', NULL, \(firstEdit));
+            INSERT INTO attachment (ROWID, mime_type) VALUES (1, 'image/gif'), (2, 'video/mp4');
+            INSERT INTO message_attachment_join VALUES
+              (1, 1), (2, 1), (3, 1), (4, 1), (\(other + 2), 2);
+            INSERT INTO chat_message_join SELECT 1, ROWID FROM message;
+            """)
+        let data = try MessagesImporter().load(from: fixture.url)
+        #expect(data.messages.map(\.attachments) == [[.gif: 1], [.gif: 1], [:]])
+        #expect(data.messages.map(\.emojiCounts) == [nil, nil, ["🍎": 1]])
+        #expect(data.notes.contains(.retractedMessages(byMe: 0, byOthers: 2)))
+        #expect(try MessageWordSearch.count("older", in: data.messages, from: fixture.url).totalOccurrences == 0)
+        #expect(try MessageWordSearch.count("current", in: data.messages, from: fixture.url).totalOccurrences == 1)
+    }
+
     @Test("Counts real messages once, including attachment-only and multipart messages")
     func messageDeduplication() throws {
         let fixture = try DatabaseFixture()
@@ -783,11 +816,12 @@ final class DatabaseFixture {
 }
 
 /// A `message_summary_info` value as an SQL blob, listing the given edited and unsent parts.
-private func summary(edited: [String] = [], unsent: [Int] = [], parts: Int = 1) throws -> String {
+private func summary(edited: [String] = [], unsent: [Int] = [], parts: Int = 1, editDates: [Double] = [700000000.5]) throws -> String {
     let ranges = Dictionary(uniqueKeysWithValues: (0..<parts).map { (String($0), ["lo": $0 * 4, "le": 4]) })
     var plist: [String: Any] = ["otr": ranges]
     if !edited.isEmpty {
-        plist["ec"] = Dictionary(uniqueKeysWithValues: edited.map { ($0, [["t": Data("secret".utf8), "d": 700000000.5]]) })
+        let events: [[String: Any]] = editDates.map { ["t": Data("secret".utf8), "d": $0] }
+        plist["ec"] = Dictionary(uniqueKeysWithValues: edited.map { ($0, events) })
     }
     if !unsent.isEmpty { plist["rp"] = unsent }
     let data = try PropertyListSerialization.data(fromPropertyList: plist, format: .binary, options: 0)
