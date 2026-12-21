@@ -48,12 +48,12 @@ struct ReactionTests {
                        reaction("like", date(2, 4), in: "a", from: "alice", .liked, on: "mine"),
                        reaction("unlaugh", date(2, 5), in: "a", from: "alice", .laughed, on: "mine", removing: true),
                        reaction("my-like", date(2, 6), in: "a", from: nil, .liked, on: "theirs"),
-                       reaction("their-unlike-of-mine", date(2, 7), in: "a", from: "alice", .liked, on: "theirs", removing: true),
+                       reaction("wrong-sender", date(2, 7), in: "a", from: nil, .liked, on: "mine", removing: true),
                        reaction("fire", date(2, 8), in: "a", from: nil, .emoji("🔥"), on: "theirs"),
                        reaction("un-heart-eyes", date(2, 9), in: "a", from: nil, .emoji("😍"), on: "theirs", removing: true)]
         let summary = engine(records).report(for: .person("alice"), in: march).reactionSummary
         #expect(counts(summary.theirs) == [.liked: 1])
-        #expect(counts(summary.mine) == [.liked: 1, .emoji("🔥"): 1])
+        #expect(counts(summary.mine) == [.emoji("🔥"): 1])
     }
 
     @Test("A reaction keeps its target's author even when the target is an event")
@@ -151,6 +151,28 @@ struct ReactionTests {
         }
     }
 
+    @Test("Nanosecond dates preserve event order and the last instant before midnight")
+    func nanosecondDates() throws {
+        let fixture = try DatabaseFixture()
+        try fixture.createSchema()
+        let midnight = calendar.startOfDay(for: date(3))
+        let nanos = Int64(midnight.timeIntervalSinceReferenceDate) * 1_000_000_000
+        try fixture.execute("""
+            INSERT INTO chat (ROWID, style, chat_identifier) VALUES (1, 45, 'alice@example.com');
+            INSERT INTO message (ROWID, guid, date, associated_message_type, associated_message_guid) VALUES
+              (1, 'target', \(nanos - 1), 0, NULL),
+              (2, 'remove', \(nanos + 1), 3001, 'p:0/target'),
+              (3, 'add', \(nanos), 2001, 'p:0/target');
+            INSERT INTO chat_message_join SELECT 1, ROWID FROM message;
+            """)
+        var data = try MessagesImporter().load(from: fixture.url)
+        #expect(data.messages.map(\.id) == ["target", "add", "remove"])
+        data.messages.reverse()
+        let engine = StatisticsEngine(dataset: data, calendar: calendar)
+        #expect(engine.report(in: DateRange(start: date(2), end: midnight)).total == 1)
+        #expect(engine.report(in: march).reactionSummary.isEmpty)
+    }
+
     @Test("A removal with no earlier add counts nothing, and a reaction added again after removal counts once")
     func unmatchedRemovalCountsNothing() {
         let records = [message("mine", date(2), in: "a", from: nil),
@@ -201,15 +223,22 @@ struct ReactionTests {
         #expect(counts(alice.theirs) == [.loved: 1])
     }
 
-    @Test("Only reactions dated inside the range count, and a removal after the range still cancels")
+    @Test("Replacements keep their first date and later removals never restore an older Tapback")
     func rangeLimitsReactions() {
         let records = [message("mine", date(1), in: "a", from: nil),
                        reaction("before", date(1, 1).addingTimeInterval(-40 * 86_400), in: "a", from: "alice", .liked, on: "mine"),
                        reaction("inside", date(2), in: "a", from: "alice", .loved, on: "mine"),
-                       reaction("removed-later", date(3), in: "a", from: "alice", .laughed, on: "mine"),
+                       reaction("old", date(2, 1), in: "a", from: "alice", .liked, on: "other"),
+                       reaction("repeat", date(3), in: "a", from: "alice", .loved, on: "mine"),
+                       reaction("removed-later", date(3), in: "a", from: "alice", .laughed, on: "other"),
                        reaction("removal", date(3).addingTimeInterval(40 * 86_400), in: "a", from: "alice", .laughed,
-                                on: "mine", removing: true)]
-        let summary = engine(records).report(in: march).reactionSummary
+                                on: "other", removing: true)]
+        let engine = engine(records)
+        let earlier = DateRange(start: date(1).addingTimeInterval(-45 * 86_400), end: date(2))
+        let replacement = DateRange(start: date(2), end: date(3))
+        #expect(engine.report(in: earlier).reactionSummary.isEmpty)
+        #expect(counts(engine.report(in: replacement).reactionSummary.theirs) == [.loved: 1])
+        let summary = engine.report(in: march).reactionSummary
         #expect(counts(summary.theirs) == [.loved: 1])
         #expect(summary.reactingToMe == [PersonCount(personID: "alice", count: 1)])
     }
