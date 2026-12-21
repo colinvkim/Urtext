@@ -238,12 +238,55 @@ private struct Sidebar: View {
                 Text(url.databaseName).lineLimit(1).truncationMode(.middle)
                 Text("Imported \(dataset.importedAt, format: .relative(presentation: .named))")
                     .foregroundStyle(.secondary)
+                let warnings = dataset.notes.compactMap(ImportWarning.init)
+                if !warnings.isEmpty {
+                    ImportWarningsButton(warnings: warnings)
+                }
             }
         }
         .font(.caption)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 20)
         .padding(.vertical, 12)
+    }
+}
+
+private struct ImportWarningsButton: View {
+    let warnings: [ImportWarning]
+    @State private var isShowingWarnings = false
+
+    var body: some View {
+        Button { isShowingWarnings = true } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                    .accessibilityHidden(true)
+                Text(plural(warnings.count, "import warning")).fontWeight(.medium)
+                Image(systemName: "chevron.forward")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+            .padding(.vertical, 2)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .popover(isPresented: $isShowingWarnings, arrowEdge: .leading) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Import Warnings").font(.headline).accessibilityAddTraits(.isHeader)
+                ForEach(warnings.indices, id: \.self) { index in
+                    if index > 0 { Divider() }
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(warnings[index].title).font(.body.weight(.medium))
+                        Text(warnings[index].detail).font(.callout).foregroundStyle(.secondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .textSelection(.enabled)
+            .frame(width: 296, alignment: .leading)
+            .padding(18)
+        }
     }
 }
 

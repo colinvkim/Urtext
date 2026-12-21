@@ -90,6 +90,33 @@ extension StatisticsReport {
     }
 }
 
+struct ImportWarning {
+    let title: String
+    let detail: String
+
+    init?(_ note: ImportNote) {
+        switch note {
+        case .missingEventMetadata:
+            title = "Incomplete reaction counts"
+            detail = "Some reactions may have been counted as messages."
+        case .missingMessageIdentifiers:
+            title = "Possible duplicate messages"
+            detail = "Urtext couldn’t check for duplicate messages in this database."
+        case .missingAttachmentMetadata:
+            title = "Incomplete attachment counts"
+            detail = "This database is missing information about attachments."
+        case .missingVoiceMessageFlag:
+            title = "Voice messages may appear as files"
+            detail = "This database doesn’t identify voice messages separately."
+        case .invalidDates(let count) where count > 0:
+            title = "\(plural(count, "record")) skipped"
+            detail = count == 1 ? "This record had no valid date." : "These records had no valid date."
+        default:
+            return nil
+        }
+    }
+}
+
 extension MessagesImportError {
     var message: String {
         switch self {

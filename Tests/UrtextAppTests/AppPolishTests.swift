@@ -73,6 +73,25 @@ struct AppPolishTests {
         #expect(store.dataset?.messages.count == 2)
     }
 
+    @Test("Only missing metadata and skipped records with invalid dates surface as import warnings")
+    func importWarnings() {
+        let notes: [ImportNote] = [
+            .missingEventMetadata, .missingMessageIdentifiers, .missingAttachmentMetadata, .missingVoiceMessageFlag,
+            .retractedMessages(byMe: 2, byOthers: 1), .orphanedRecords(3), .multipleConversations(1),
+            .invalidDates(12), .unsentMessages(1), .duplicateMessages(2), .unknownSenders(3),
+            .uncertainConversations(1), .unrecognizedEvents(4), .editedMessages(2), .messagesWithoutText(5)
+        ]
+        let warnings = notes.compactMap(ImportWarning.init)
+        #expect(warnings.map(\.title) == [
+            "Incomplete reaction counts", "Possible duplicate messages", "Incomplete attachment counts",
+            "Voice messages may appear as files", "12 records skipped"
+        ])
+        #expect(warnings.last?.detail == "These records had no valid date.")
+        #expect(ImportWarning(.invalidDates(1))?.title == "1 record skipped")
+        #expect(ImportWarning(.invalidDates(1))?.detail == "This record had no valid date.")
+        #expect(ImportWarning(.invalidDates(0)) == nil)
+    }
+
     @Test("Group labels survive reimport and clear back to explicit or current participant names")
     func groupLabelsPreserveOriginalTitles() async throws {
         let defaults = TestDefaults()
