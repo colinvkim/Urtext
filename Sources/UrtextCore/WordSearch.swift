@@ -26,7 +26,8 @@ public enum WordSearchError: Error, Sendable {
 /// Counts whole words without retaining message text or changing the source database.
 public enum MessageWordSearch {
     public static func count(_ word: String, in messages: [MessageRecord], from url: URL) throws -> WordSearchResult {
-        let counter = try WordCounter(word)
+        let trimmed = word.trimmingCharacters(in: .whitespacesAndNewlines)
+        let counter = try WordCounter(trimmed)
         try Task.checkCancellation()
         var seen = Set<String>()
         var byRow: [Int64: Int] = [:]
@@ -35,7 +36,7 @@ public enum MessageWordSearch {
             guard message.kind == .message, seen.insert(message.id).inserted else { continue }
             if let row = message.textSource?.rowID, byRow[row] == nil { byRow[row] = index }
         }
-        let result = WordSearchResult(word: counter.word, totalMessages: seen.count)
+        let result = WordSearchResult(word: trimmed.lowercased(), totalMessages: seen.count)
         guard !byRow.isEmpty else { return result }
         let database = try MetadataDatabase(url: url)
         return try database.snapshot { try count(counter, in: messages, byRow: byRow, from: database, into: result) }
@@ -76,12 +77,12 @@ public enum MessageWordSearch {
 }
 
 struct WordCounter {
-    let word: String
+    private let word: String
     /// Finds every word in a text, or only this one in a language written without spaces.
     private let candidates: NSRegularExpression
 
     init(_ input: String) throws {
-        word = Self.normalize(input.trimmingCharacters(in: .whitespacesAndNewlines))
+        word = Self.normalize(input)
         // Persian joins some words with the invisible U+200C, the way English does with a hyphen.
         let words = try NSRegularExpression(pattern: "[\\p{L}\\p{N}_][\\p{L}\\p{M}\\p{N}_]*(?:['\\x{200C}\\x{200D}-][\\p{L}\\p{N}_][\\p{L}\\p{M}\\p{N}_]*)*")
         let range = NSRange(word.startIndex..., in: word)
