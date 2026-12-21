@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// The whole app. It lives in a library so tests can import it without launching it; `Sources/Urtext` starts it.
-public struct UrtextApp: App {
+/// The app's windows and commands. They live in a library so tests can import them without launching the app;
+/// `Sources/Urtext` starts it.
+public struct UrtextScenes: Scene {
     @State private var store: AppStore
     @State private var onboarding: OnboardingModel
 

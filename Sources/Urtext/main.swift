@@ -1,3 +1,0 @@
-import UrtextApp
-
-UrtextApp.main()
