@@ -28,7 +28,8 @@ struct ContentView: View {
                             .opacity(isOpeningPages ? 0 : 1)
                             .toolbar { toolbar }
                             .navigationDestination(for: StatisticsScope.self) {
-                                ConversationPage(store: store, scope: $0).toolbar { toolbar }
+                                // Each page needs its own identity, or it keeps the last one's state and never loads its report.
+                                ConversationPage(store: store, scope: $0).id($0).toolbar { toolbar }
                             }
                     }
                     .task {
