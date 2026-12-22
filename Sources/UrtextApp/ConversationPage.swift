@@ -180,14 +180,14 @@ struct ConversationPage: View {
                 }
                 Grid(alignment: .topLeading, horizontalSpacing: 24, verticalSpacing: 16) {
                     if group == nil {
-                        GridRow {
+                        GridRow(alignment: .statValue) {
                             StatView(title: .yourReplyTime, value: dynamics.myReplies?.text ?? String(localized: .noReplies),
                                      detail: sampleNote(dynamics.myReplies))
                             StatView(title: theirReplyTitle, value: dynamics.theirReplies?.text ?? String(localized: .noReplies),
                                      detail: sampleNote(dynamics.theirReplies))
                         }
                     }
-                    GridRow {
+                    GridRow(alignment: .statValue) {
                         StatView(title: .longestStreak, value: dynamics.longestStreak.map { String(localized: .dayCount(count: $0.days)) } ?? String(localized: .noneValue),
                                  detail: dynamics.longestStreak.map {
                                      .streakFrom(day: DateLabels.day($0.start, calendar: store.calendar, includeYear: false))
@@ -195,7 +195,7 @@ struct ConversationPage: View {
                         StatView(title: .busiestHour, value: report.busiestHour.map { DateLabels.hour($0) } ?? String(localized: .noneValue))
                     }
                     if group == nil {
-                        GridRow {
+                        GridRow(alignment: .statValue) {
                             StatView(title: .messagesYouEdited, value: dynamics.editedByMe.formatted())
                             StatView(title: firstName.map { .messagesNameEdited(name: $0) } ?? .messagesTheyEdited, value: dynamics.editedByOthers.formatted())
                         }

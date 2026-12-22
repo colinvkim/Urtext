@@ -66,6 +66,15 @@ struct AllTimeSection<Content: View>: View {
     }
 }
 
+extension VerticalAlignment {
+    private enum StatValue: AlignmentID {
+        static func defaultValue(in context: ViewDimensions) -> CGFloat { context[.top] }
+    }
+
+    /// Keeps the values of neighboring `StatView`s on one line when only some of their titles wrap.
+    static let statValue = VerticalAlignment(StatValue.self)
+}
+
 struct StatView: View {
     let title: LocalizedStringResource
     let value: String
@@ -75,6 +84,7 @@ struct StatView: View {
         VStack(alignment: .leading, spacing: 3) {
             Text(title).font(.subheadline).foregroundStyle(.secondary)
             Text(value).font(.title2.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                .alignmentGuide(.statValue) { $0[.firstTextBaseline] }
             if let detail { Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -102,7 +112,7 @@ struct Summary: View {
                 }
             }
             Divider()
-            HStack(alignment: .top, spacing: 24) {
+            HStack(alignment: .statValue, spacing: 24) {
                 ForEach(stats.indices, id: \.self) { stats[$0] }
             }
         }
