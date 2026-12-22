@@ -14,11 +14,19 @@
 
 ## Screenshots
 
-screenshots here
+<picture>
+    <source media="(prefers-color-scheme: dark)" srcset="Docs/Images/overview-dark.png">
+    <img src="Docs/Images/overview-light.png" alt="The Urtext overview, with total messages, a chart of messages by week, and highlights">
+</picture>
+
+<picture>
+    <source media="(prefers-color-scheme: dark)" srcset="Docs/Images/person-dark.png">
+    <img src="Docs/Images/person-light.png" alt="One person’s page in Urtext, with messages by week and who starts conversations">
+</picture>
 
 ## Installation
 
-Urtext requires **macOS Tahoe 26 or later**. Download the latest version from Releases. [change later]
+Urtext requires **macOS Tahoe 26 or later**. Download the latest version from [Releases](https://github.com/colinvkim/Urtext/releases/latest), then drag Urtext into your Applications folder.
 
 ## Privacy
 
