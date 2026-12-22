@@ -2438,7 +2438,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "合并地址"
+            "value" : "合并联系方式"
           }
         },
         "zh-Hant" : {
@@ -2840,7 +2840,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在%#@addresses@中，找到了%1$(names)lld个地址的姓名。"
+            "value" : "%#@addresses@中，有%1$(names)lld个找到了对应的姓名。"
           },
           "substitutions" : {
             "addresses" : {
@@ -2851,7 +2851,7 @@
                   "other" : {
                     "stringUnit" : {
                       "state" : "translated",
-                      "value" : "%arg个地址"
+                      "value" : "%arg个联系方式"
                     }
                   }
                 }
@@ -4476,7 +4476,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "過去%(days)lld天內，你傳訊息的頻率遠低於前一年的對象。"
+            "value" : "與前一年相比，過去%(days)lld天內你明顯較少傳訊息的對象。"
           }
         }
       }
@@ -4678,7 +4678,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%2$(days)lld天前的那一年有%#@earlier@，之後有%3$(recent)lld則"
+            "value" : "最近%2$(days)lld天之前的一年有%#@earlier@，之後有%3$(recent)lld則"
           },
           "substitutions" : {
             "earlier" : {
@@ -5444,7 +5444,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "这会清除你的统计数据、自定义名称以及隐藏的个人和群组列表，还会还原Urtext的地址归组方式。\n\n你的信息、联系人和权限不会改变。如果Urtext仍有访问权限，下次打开时会导入你的信息。"
+            "value" : "这会清除你的统计数据、自定义名称以及隐藏的个人和群组列表，还会重置Urtext合并联系方式的设置。\n\n你的信息、联系人和权限不会改变。如果Urtext仍有访问权限，下次打开时会导入你的信息。"
           }
         },
         "zh-Hant" : {
@@ -16176,7 +16176,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "分开显示地址"
+            "value" : "分开显示联系方式"
           }
         },
         "zh-Hant" : {
@@ -17750,7 +17750,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "開啟開關"
+            "value" : "打開開關"
           }
         }
       }
