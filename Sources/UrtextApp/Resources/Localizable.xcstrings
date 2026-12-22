@@ -38,7 +38,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "접근 허용됨"
+            "value" : "접근이 허용되었습니다"
           }
         },
         "zh-Hans" : {
@@ -140,13 +140,13 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "メッセージのあった日"
+            "value" : "メッセージがあった日数"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "대화한 날"
+            "value" : "메시지가 있었던 날"
           }
         },
         "zh-Hans" : {
@@ -224,13 +224,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$(address)@及另外%2$(more)lld个"
+            "value" : "%1$(address)@，另有%2$(more)lld个"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$(address)@及另外%2$(more)lld個"
+            "value" : "%1$(address)@，另有%2$(more)lld個"
           }
         }
       }
@@ -308,13 +308,13 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Haz clic en Permitir acceso para que Urtext pueda leer tu carpeta Messages. No necesitas seleccionar ningún archivo."
+            "value" : "Haz clic en «Permitir acceso» para que Urtext pueda leer la carpeta «Messages». No hace falta seleccionar ningún archivo."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cliquez sur Autoriser l’accès pour qu’Urtext puisse lire votre dossier « Messages ». Vous n’avez aucun fichier à sélectionner."
+            "value" : "Cliquez sur « Autoriser l’accès » pour permettre à Urtext de lire le dossier « Messages ». Vous n’avez aucun fichier à sélectionner."
           }
         },
         "ja" : {
@@ -374,25 +374,25 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "次のウインドウでは、**Messages**フォルダが開いた状態で表示されます。“**アクセスを許可**”をクリックするだけです。"
+            "value" : "次のウインドウで**Messages**フォルダが自動的に開きます。“**アクセスを許可**”をクリックしてください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "다음 윈도우에는 **Messages** 폴더가 이미 열려 있습니다. **접근 허용**을 클릭하기만 하면 됩니다."
+            "value" : "다음 윈도우에서 **Messages** 폴더가 자동으로 열립니다. **접근 허용**을 클릭하십시오."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "下一个窗口中会直接打开“**Messages**”文件夹。只需点按“**允许访问**”。"
+            "value" : "下一个窗口会自动打开“**Messages**”文件夹。你只需点按“**允许访问**”即可。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "下一個視窗會直接打開**Messages**檔案夾，只要按一下**允許取用**即可。"
+            "value" : "下一個視窗會自動打開「**Messages**」檔案夾，只要按一下「**允許取用**」即可。"
           }
         }
       }
@@ -434,7 +434,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "‘메시지’ 접근 허용"
+            "value" : "‘메시지’ 앱에 대한 접근 허용"
           }
         },
         "zh-Hans" : {
@@ -476,7 +476,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Depuis toujours"
+            "value" : "Tout l’historique"
           }
         },
         "ja" : {
@@ -638,7 +638,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Au %(day)@"
+            "value" : "Données au %(day)@"
           }
         },
         "ja" : {
@@ -956,7 +956,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Videos"
+            "value" : "Vídeos"
           }
         },
         "fr" : {
@@ -1112,19 +1112,19 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Richtung"
+            "value" : "Gesendet oder empfangen"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Enviado o recibido"
+            "value" : "Envío o recepción"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sens"
+            "value" : "Envoi ou réception"
           }
         },
         "ja" : {
@@ -1136,13 +1136,13 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "구분"
+            "value" : "송수신 구분"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "方向"
+            "value" : "收发方向"
           }
         },
         "zh-Hant" : {
@@ -1190,13 +1190,13 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "시간"
+            "value" : "시간대"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "小时"
+            "value" : "时段"
           }
         },
         "zh-Hant" : {
@@ -1220,19 +1220,19 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nachrichten"
+            "value" : "Anzahl der Nachrichten"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mensajes"
+            "value" : "Número de mensajes"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Messages"
+            "value" : "Nombre de messages"
           }
         },
         "ja" : {
@@ -1244,13 +1244,13 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "메시지"
+            "value" : "메시지 수"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "信息"
+            "value" : "信息数"
           }
         },
         "zh-Hant" : {
@@ -1280,13 +1280,13 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Día"
+            "value" : "Día de la semana"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Jour"
+            "value" : "Jour de la semaine"
           }
         },
         "ja" : {
@@ -1382,7 +1382,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aktivste Uhrzeit"
+            "value" : "Aktivste Stunde"
           }
         },
         "es" : {
@@ -1400,13 +1400,13 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "最も多い時間帯"
+            "value" : "メッセージが最も多い時間帯"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "가장 활발한 시간"
+            "value" : "메시지가 가장 많은 시간대"
           }
         },
         "zh-Hans" : {
@@ -1496,13 +1496,13 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Un %1$(percent)@ menos respecto a %2$(dates)@"
+            "value" : "Un %1$(percent)@ menos que en el periodo %2$(dates)@"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "En baisse de %1$(percent)@ par rapport à la période %2$(dates)@"
+            "value" : "%1$(percent)@ de moins que sur la période %2$(dates)@"
           }
         },
         "ja" : {
@@ -1562,13 +1562,13 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "前の期間と比較するには更新してください"
+            "value" : "前の期間と比較するには、“更新”を選択してください"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "이전 기간과 비교하려면 새로 고치십시오"
+            "value" : "이전 기간과 비교하려면 ‘새로 고침’을 선택하십시오"
           }
         },
         "zh-Hans" : {
@@ -1580,7 +1580,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "重新整理即可與上一期間比較"
+            "value" : "重新整理後即可與前一期比較"
           }
         }
       }
@@ -1598,7 +1598,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kein Verlauf für den vorherigen Zeitraum"
+            "value" : "Kein Nachrichtenverlauf für den vorherigen Zeitraum"
           }
         },
         "es" : {
@@ -1616,13 +1616,13 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "前の期間の履歴はありません"
+            "value" : "前の期間のメッセージ履歴がありません"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "이전 기간의 기록 없음"
+            "value" : "이전 기간의 메시지 기록 없음"
           }
         },
         "zh-Hans" : {
@@ -1634,7 +1634,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "上一期間沒有記錄"
+            "value" : "前一期沒有記錄"
           }
         }
       }
@@ -1652,13 +1652,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Keine im Zeitraum %(dates)@"
+            "value" : "Keine Nachrichten im Zeitraum %(dates)@"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sin mensajes en %(dates)@"
+            "value" : "Sin mensajes en el periodo %(dates)@"
           }
         },
         "fr" : {
@@ -1724,25 +1724,25 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "変化"
+            "value" : "やりとりの増減"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "변화"
+            "value" : "메시지 수 변화"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "变化"
+            "value" : "信息量变化"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "變化"
+            "value" : "訊息量變化"
           }
         }
       }
@@ -1766,13 +1766,13 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Igual que en %(dates)@"
+            "value" : "Igual que en el periodo %(dates)@"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Identique à la période %(dates)@"
+            "value" : "Autant que sur la période %(dates)@"
           }
         },
         "ja" : {
@@ -1820,13 +1820,13 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Un %1$(percent)@ más respecto a %2$(dates)@"
+            "value" : "Un %1$(percent)@ más que en el periodo %2$(dates)@"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "En hausse de %1$(percent)@ par rapport à la période %2$(dates)@"
+            "value" : "%1$(percent)@ de plus que sur la période %2$(dates)@"
           }
         },
         "ja" : {
@@ -1874,7 +1874,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Visualización"
+            "value" : "Vista"
           }
         },
         "fr" : {
@@ -1928,7 +1928,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gráfica"
+            "value" : "Gráfico"
           }
         },
         "fr" : {
@@ -2030,13 +2030,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Urtext kann deinen Verlauf immer noch nicht lesen. Füge in „Dateien & Ordner“ den Ordner „Messages“ zu den geschützten Ordnern von Urtext hinzu."
+            "value" : "Urtext kann deinen Nachrichtenverlauf noch nicht lesen. Füge unter „Dateien & Ordner“ den Ordner „Messages“ zur Liste der geschützten Ordner für Urtext hinzu."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Urtext todavía no puede leer tu historial. En Archivos y carpetas, añade la carpeta Messages a las carpetas protegidas de Urtext."
+            "value" : "Urtext sigue sin poder leer tu historial. En «Archivos y carpetas», añade la carpeta «Messages» a las carpetas protegidas de Urtext."
           }
         },
         "fr" : {
@@ -2048,25 +2048,25 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Urtextはまだ履歴を読み取れません。“ファイルとフォルダ”で、Urtextの保護されたフォルダにMessagesフォルダを追加してください。"
+            "value" : "Urtextはまだメッセージの履歴を読み取れません。“ファイルとフォルダ”で、Urtextの“保護されたフォルダへのアクセス”にMessagesフォルダを追加してください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Urtext가 아직 기록을 읽을 수 없습니다. ‘파일 및 폴더’에서 Urtext의 보호된 폴더에 ‘Messages’ 폴더를 추가하십시오."
+            "value" : "Urtext가 아직 메시지 기록을 읽을 수 없습니다. ‘파일 및 폴더’에서 Urtext의 ‘보호된 폴더에 대한 접근’ 목록에 ‘Messages’ 폴더를 추가하십시오."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Urtext仍无法读取你的历史记录。请在“文件与文件夹”中，将“Messages”文件夹添加到Urtext的受保护文件夹。"
+            "value" : "Urtext仍无法读取你的聊天记录。请在“文件与文件夹”中，将“Messages”文件夹添加到Urtext的受保护文件夹列表中。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Urtext仍無法讀取你的記錄。請在「檔案和檔案夾」中，將「Messages」檔案夾加入Urtext的受保護檔案夾。"
+            "value" : "Urtext仍無法讀取你的聊天記錄。請在「檔案和檔案夾」中，將「Messages」檔案夾加入Urtext的受保護檔案夾列表。"
           }
         }
       }
@@ -2270,19 +2270,19 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "최근 메시지"
+            "value" : "마지막 메시지"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "最近信息"
+            "value" : "最后一条信息"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "最後訊息"
+            "value" : "最後一則訊息"
           }
         }
       }
@@ -2324,19 +2324,19 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "메시지"
+            "value" : "메시지 수"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "信息"
+            "value" : "信息数"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "訊息"
+            "value" : "訊息數"
           }
         }
       }
@@ -2360,7 +2360,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Enviaste"
+            "value" : "Enviados"
           }
         },
         "fr" : {
@@ -2372,7 +2372,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "自分の送信"
+            "value" : "送信割合"
           }
         },
         "ko" : {
@@ -2384,13 +2384,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你发送"
+            "value" : "你发送的占比"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你傳送"
+            "value" : "你傳送的比例"
           }
         }
       }
@@ -2426,13 +2426,13 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "アドレスを統合"
+            "value" : "電話番号とメールアドレスをまとめる"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "주소 통합"
+            "value" : "전화번호와 이메일 주소 합치기"
           }
         },
         "zh-Hans" : {
@@ -2468,7 +2468,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "En comparación con %(dates)@"
+            "value" : "En comparación con el periodo %(dates)@"
           }
         },
         "fr" : {
@@ -2570,19 +2570,19 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Erlaube den Zugriff in den Systemeinstellungen, um Namen und Fotos zu sehen."
+            "value" : "Erlaube in den Systemeinstellungen den Zugriff auf „Kontakte“, um Namen und Fotos zu sehen."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Permite el acceso en Ajustes del Sistema para ver los nombres y las fotos."
+            "value" : "Permite el acceso a Contactos en Ajustes del Sistema para ver los nombres y las fotos."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Autorisez l’accès dans Réglages Système pour voir les noms et les photos."
+            "value" : "Autorisez l’accès à Contacts dans Réglages Système pour voir les noms et les photos."
           }
         },
         "ja" : {
@@ -2600,13 +2600,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "请在“系统设置”中允许访问，以查看姓名和照片。"
+            "value" : "请在“系统设置”中允许访问“联系人”，以查看姓名和照片。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "請在「系統設定」中允許取用，以顯示名稱和照片。"
+            "value" : "請在「系統設定」中允許取用「聯絡人」，以顯示姓名和照片。"
           }
         }
       }
@@ -2660,7 +2660,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Urtext無法載入名稱和照片。"
+            "value" : "Urtext無法載入姓名和照片。"
           }
         }
       }
@@ -2728,7 +2728,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nombres encontrados: %1$(names)lld de %#@addresses@."
+            "value" : "Se encontraron nombres para %1$(names)lld de %#@addresses@."
           },
           "substitutions" : {
             "addresses" : {
@@ -2796,7 +2796,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%#@addresses@のうち%1$(names)lld件の名前が見つかりました。"
+            "value" : "%#@addresses@のうち%1$(names)lld件で名前が見つかりました。"
           },
           "substitutions" : {
             "addresses" : {
@@ -2807,7 +2807,7 @@
                   "other" : {
                     "stringUnit" : {
                       "state" : "translated",
-                      "value" : "%arg件のアドレス"
+                      "value" : "電話番号とメールアドレス計%arg件"
                     }
                   }
                 }
@@ -2818,7 +2818,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%#@addresses@ 중 %1$(names)lld개의 이름을 찾았습니다."
+            "value" : "%#@addresses@ 중 %1$(names)lld개에 해당하는 이름을 찾았습니다."
           },
           "substitutions" : {
             "addresses" : {
@@ -2829,7 +2829,7 @@
                   "other" : {
                     "stringUnit" : {
                       "state" : "translated",
-                      "value" : "주소 %arg개"
+                      "value" : "전화번호와 이메일 주소 총 %arg개"
                     }
                   }
                 }
@@ -2840,7 +2840,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%#@addresses@中，有%1$(names)lld个找到了对应的姓名。"
+            "value" : "共%#@addresses@，已为其中%1$(names)lld个找到对应的姓名。"
           },
           "substitutions" : {
             "addresses" : {
@@ -2862,7 +2862,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在%#@addresses@中，有%1$(names)lld個找到名稱。"
+            "value" : "共%#@addresses@，已為其中%1$(names)lld筆找到對應的姓名。"
           },
           "substitutions" : {
             "addresses" : {
@@ -2873,7 +2873,7 @@
                   "other" : {
                     "stringUnit" : {
                       "state" : "translated",
-                      "value" : "%arg個號碼和地址"
+                      "value" : "%arg筆聯絡資訊"
                     }
                   }
                 }
@@ -2920,7 +2920,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "이름 및 사진 찾는 중…"
+            "value" : "이름과 사진을 찾는 중…"
           }
         },
         "zh-Hans" : {
@@ -2932,7 +2932,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在查詢名稱和照片⋯"
+            "value" : "正在查詢姓名和照片⋯"
           }
         }
       }
@@ -2950,7 +2950,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Importiere Nachrichten, um Namen und Fotos aus „Kontakte“ zu sehen."
+            "value" : "Importiere Nachrichten, um Namen und Fotos aus der App „Kontakte“ zu sehen."
           }
         },
         "es" : {
@@ -2962,7 +2962,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Importez les messages pour voir les noms et les photos de Contacts."
+            "value" : "Importez vos messages pour voir les noms et les photos enregistrés dans Contacts."
           }
         },
         "ja" : {
@@ -2986,7 +2986,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "匯入訊息即可顯示「聯絡人」中的名稱和照片。"
+            "value" : "匯入訊息後即可顯示「聯絡人」中的姓名和照片。"
           }
         }
       }
@@ -3010,37 +3010,37 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Muestra nombres y fotos para los números de teléfono y las direcciones de correo."
+            "value" : "Muestra los nombres y las fotos asociados a los números de teléfono y las direcciones de correo."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Affichez des noms et des photos pour les numéros de téléphone et les adresses e-mail."
+            "value" : "Affichez les noms et les photos associés aux numéros de téléphone et aux adresses e-mail."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "電話番号やメールアドレスの名前と写真を表示します。"
+            "value" : "電話番号やメールアドレスに対応する名前と写真を表示します。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "전화번호 및 이메일 주소에 해당하는 이름과 사진을 표시합니다."
+            "value" : "전화번호와 이메일 주소에 연결된 이름과 사진을 표시합니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "为电话号码和电子邮件地址显示姓名和照片。"
+            "value" : "显示与电话号码和电子邮件地址对应的姓名和照片。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "為電話號碼和電子郵件地址顯示名稱和照片。"
+            "value" : "顯示電話號碼和電子郵件地址所對應的姓名和照片。"
           }
         }
       }
@@ -3112,7 +3112,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Namen und Fotos stammen aus „Kontakte“."
+            "value" : "Namen und Fotos stammen aus der App „Kontakte“."
           }
         },
         "es" : {
@@ -3148,7 +3148,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "名稱和照片來自「聯絡人」。"
+            "value" : "姓名和照片來自「聯絡人」。"
           }
         }
       }
@@ -3220,19 +3220,19 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Von dir begonnene Konversationen"
+            "value" : "Du hast zuerst geschrieben"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Conversaciones que empezaste"
+            "value" : "Conversaciones que iniciaste"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Conversations lancées par vous"
+            "value" : "Conversations que vous avez lancées"
           }
         },
         "ja" : {
@@ -3256,7 +3256,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "由你開啟的對話"
+            "value" : "你發起的對話"
           }
         }
       }
@@ -3388,7 +3388,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Copiar ruta de carpeta"
+            "value" : "Copiar ruta de la carpeta"
           }
         },
         "fr" : {
@@ -3526,7 +3526,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "計數"
+            "value" : "統計"
           }
         }
       }
@@ -3620,7 +3620,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$(date)@: %#@messages@, %3$(sent)lld gesendet"
+            "value" : "%1$(date)@: %#@messages@ (%3$(sent)lld gesendet)"
           },
           "substitutions" : {
             "messages" : {
@@ -3648,7 +3648,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$(date)@: %#@messages@; enviados: %3$(sent)lld"
+            "value" : "%1$(date)@: %#@messages@ (enviaste %3$(sent)lld)"
           },
           "substitutions" : {
             "messages" : {
@@ -3682,7 +3682,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$(date)@ : %#@messages@, envoyés : %3$(sent)lld"
+            "value" : "%1$(date)@ : %#@messages@ (vous en avez envoyé %3$(sent)lld)"
           },
           "substitutions" : {
             "messages" : {
@@ -3716,7 +3716,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$(date)@: %#@messages@、うち送信%3$(sent)lld件"
+            "value" : "%1$(date)@：メッセージ%#@messages@（うち送信%3$(sent)lld件）"
           },
           "substitutions" : {
             "messages" : {
@@ -3738,7 +3738,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$(date)@: %#@messages@, %3$(sent)lld개 보냄"
+            "value" : "%1$(date)@: %#@messages@ 중 %3$(sent)lld개 보냄"
           },
           "substitutions" : {
             "messages" : {
@@ -3954,25 +3954,25 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tage mit Nachrichten von euch beiden"
+            "value" : "Tage, an denen ihr beide geschrieben habt"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Días en que ambos escribieron"
+            "value" : "Días con mensajes de ambos"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Jours d’échange réciproque"
+            "value" : "Jours où chacun a écrit"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "お互いに送信した日"
+            "value" : "2人ともメッセージを送った日数"
           }
         },
         "ko" : {
@@ -3984,13 +3984,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "双方都发信息的天数"
+            "value" : "双方都发过信息的天数"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "雙方都傳訊息的天數"
+            "value" : "雙方都傳過訊息的天數"
           }
         }
       }
@@ -4014,7 +4014,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Enviados: %1$(sent)lld; recibidos: %2$(received)lld"
+            "value" : "Enviados: %1$(sent)lld, recibidos: %2$(received)lld"
           }
         },
         "fr" : {
@@ -4176,13 +4176,13 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Arrastra a la lista de Acceso total al disco en Ajustes del Sistema"
+            "value" : "Arrastra el icono a la lista «Acceso total al disco» en Ajustes del Sistema"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Faites glisser dans la liste « Accès complet au disque » de Réglages Système"
+            "value" : "Faites glisser l’icône dans la liste « Accès complet au disque » de Réglages Système"
           }
         },
         "ja" : {
@@ -4230,13 +4230,13 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Arrastra a la lista de Acceso total al disco"
+            "value" : "Arrastra el icono a la lista «Acceso total al disco»"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Faites glisser dans la liste « Accès complet au disque »"
+            "value" : "Faites glisser l’icône dans la liste « Accès complet au disque »"
           }
         },
         "ja" : {
@@ -4284,37 +4284,37 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Arrastra Urtext a la lista y actívalo."
+            "value" : "Arrastra Urtext a la lista y activa el acceso."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Faites glisser Urtext dans la liste, puis activez-le."
+            "value" : "Faites glisser Urtext dans la liste, puis activez l’accès."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Urtextをリストにドラッグしてから、オンにします。"
+            "value" : "Urtextをリストにドラッグし、横にあるスイッチをオンにします。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Urtext를 목록으로 드래그한 다음 켜십시오."
+            "value" : "Urtext를 목록으로 드래그한 다음 옆에 있는 스위치를 켜십시오."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "将Urtext拖到列表中，然后打开开关。"
+            "value" : "将Urtext拖到列表中，然后打开旁边的开关。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "將Urtext拖移到列表中，然後開啟。"
+            "value" : "將Urtext拖移到列表中，然後開啟旁邊的開關。"
           }
         }
       }
@@ -4386,19 +4386,19 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ruhiger geworden"
+            "value" : "Zuletzt seltener in Kontakt"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Poco contacto últimamente"
+            "value" : "Menos contacto últimamente"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Perdus de vue"
+            "value" : "Échanges plus rares"
           }
         },
         "ja" : {
@@ -4410,7 +4410,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "뜸해진 사이"
+            "value" : "연락이 뜸해진 사람"
           }
         },
         "zh-Hans" : {
@@ -4440,43 +4440,43 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Personen, denen du in den letzten %(days)lld Tagen viel seltener geschrieben hast als im Jahr davor."
+            "value" : "Personen, mit denen du in den letzten %(days)lld Tagen deutlich seltener Nachrichten ausgetauscht hast als in den zwölf Monaten davor."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Personas con las que has hablado mucho menos en los últimos %(days)lld días que en el año anterior."
+            "value" : "Personas con las que has intercambiado mensajes con mucha menos frecuencia en los últimos %(days)lld días que en los 12 meses anteriores."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les personnes avec qui vous avez échangé beaucoup moins de messages ces %(days)lld derniers jours qu’au cours de l’année précédente."
+            "value" : "Personnes avec qui vous avez échangé des messages bien moins souvent ces %(days)lld derniers jours qu’au cours des 12 mois précédents."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "過去%(days)lld日間のやりとりが、その前の1年間とくらべて大きく減った相手です。"
+            "value" : "過去%(days)lld日間に、その前の1年間と比べてやりとりの頻度が大きく下がった相手です。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "그 전 1년에 비해 최근 %(days)lld일 동안 메시지를 훨씬 적게 주고받은 사람입니다."
+            "value" : "최근 %(days)lld일 동안 메시지를 주고받은 빈도가 그 직전 1년에 비해 크게 줄어든 사람입니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "与此前一年相比，过去%(days)lld天里你给这些人发信息少了很多。"
+            "value" : "过去%(days)lld天里，你和这些人聊天的频率比此前一年低了很多。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "與前一年相比，過去%(days)lld天內你明顯較少傳訊息的對象。"
+            "value" : "過去%(days)lld天裡，你和這些人聊天的頻率比先前一年低了許多。"
           }
         }
       }
@@ -4516,7 +4516,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%#@earlier@ im Jahr vor den letzten %2$(days)lld Tagen, %3$(recent)lld seitdem"
+            "value" : "%#@earlier@ in den zwölf Monaten davor und %3$(recent)lld in den letzten %2$(days)lld Tagen"
           },
           "substitutions" : {
             "earlier" : {
@@ -4544,7 +4544,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%#@earlier@ en el año previo a los últimos %2$(days)lld días; %3$(recent)lld desde entonces"
+            "value" : "%#@earlier@ en los 12 meses anteriores y %3$(recent)lld en los últimos %2$(days)lld días"
           },
           "substitutions" : {
             "earlier" : {
@@ -4578,7 +4578,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%#@earlier@ dans l’année précédant les %2$(days)lld derniers jours, %3$(recent)lld depuis"
+            "value" : "%#@earlier@ sur les 12 mois précédents et %3$(recent)lld ces %2$(days)lld derniers jours"
           },
           "substitutions" : {
             "earlier" : {
@@ -4612,7 +4612,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "直近%2$(days)lld日間より前の1年間は%#@earlier@、それ以降は%3$(recent)lld件"
+            "value" : "直近%2$(days)lld日間は%3$(recent)lld件、その前の1年間は%#@earlier@"
           },
           "substitutions" : {
             "earlier" : {
@@ -4634,7 +4634,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "최근 %2$(days)lld일 이전의 1년간 %#@earlier@, 그 이후 %3$(recent)lld개"
+            "value" : "최근 %2$(days)lld일 동안 메시지 %3$(recent)lld개, 그 직전 1년 동안 %#@earlier@"
           },
           "substitutions" : {
             "earlier" : {
@@ -4656,7 +4656,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "最近%2$(days)lld天之前的一年里有%#@earlier@，此后有%3$(recent)lld条"
+            "value" : "最近%2$(days)lld天有%3$(recent)lld条信息，此前一年有%#@earlier@"
           },
           "substitutions" : {
             "earlier" : {
@@ -4678,7 +4678,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "最近%2$(days)lld天之前的一年有%#@earlier@，之後有%3$(recent)lld則"
+            "value" : "最近%2$(days)lld天有%3$(recent)lld則訊息，之前一年有%#@earlier@"
           },
           "substitutions" : {
             "earlier" : {
@@ -4826,7 +4826,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Emojis que mostrar"
+            "value" : "Emojis que se muestran"
           }
         },
         "fr" : {
@@ -4874,7 +4874,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "„Nachrichten“ aktualisiert gerade die Datenbank. Versuche es gleich noch einmal."
+            "value" : "Die App „Nachrichten“ aktualisiert gerade ihre Datenbank. Versuche es gleich noch einmal."
           }
         },
         "es" : {
@@ -4934,7 +4934,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Urtext no puede abrir esta base de datos. Selecciona Importar mensajes para revisar el acceso a la carpeta, o abre una copia legible de la base de datos."
+            "value" : "Urtext no puede abrir esta base de datos. Selecciona «Importar mensajes» para comprobar el acceso a la carpeta o abre una copia legible de la base de datos."
           }
         },
         "fr" : {
@@ -5036,7 +5036,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Diese Datei ist keine Datenbank von „Nachrichten“."
+            "value" : "Diese Datei ist keine Datenbank der App „Nachrichten“."
           }
         },
         "es" : {
@@ -5162,7 +5162,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このデータベースを読み取れませんでした。壊れている可能性があります。"
+            "value" : "このデータベースを読み取れませんでした。破損している可能性があります。"
           }
         },
         "ko" : {
@@ -5174,13 +5174,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "无法读取此数据库。它可能已损坏。"
+            "value" : "无法读取此数据库，可能已损坏。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "無法讀取此資料庫。它可能已毀損。"
+            "value" : "無法讀取此資料庫，可能已損毀。"
           }
         }
       }
@@ -5318,7 +5318,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tout effacer"
+            "value" : "Effacer toutes les données"
           }
         },
         "ja" : {
@@ -5414,7 +5414,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dadurch werden deine Statistik, eigene Namen und die Liste der ausgeblendeten Personen und Gruppen gelöscht. Außerdem wird zurückgesetzt, wie Urtext Adressen zusammenfasst.\n\nDeine Nachrichten, Kontakte und Berechtigungen bleiben unverändert. Wenn Urtext weiterhin Zugriff hat, werden deine Nachrichten beim nächsten Öffnen importiert."
+            "value" : "Deine Statistiken, selbst vergebenen Namen und die Liste der ausgeblendeten Personen und Gruppen werden gelöscht. Urtext setzt auch die Einstellungen zum Zusammenführen von Adressen zurück.\n\nDeine Nachrichten, Kontakte und Berechtigungen bleiben unverändert. Wenn Urtext weiterhin Zugriff hat, importiert die App deine Nachrichten beim nächsten Öffnen erneut."
           }
         },
         "es" : {
@@ -5426,31 +5426,31 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cette opération efface vos statistiques, vos noms personnalisés et la liste des personnes et des groupes masqués. Elle réinitialise aussi le regroupement des adresses dans Urtext.\n\nVos messages, vos contacts et vos autorisations ne changeront pas. Si Urtext a toujours accès, vos messages seront importés à sa prochaine ouverture."
+            "value" : "Vos statistiques, vos noms personnalisés et la liste des personnes et des groupes masqués seront effacés. Le regroupement des adresses dans Urtext sera réinitialisé.\n\nVos messages, vos contacts et vos autorisations ne changeront pas. Si Urtext a toujours accès à vos messages, l’app les importera à sa prochaine ouverture."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "統計、カスタム名、非表示の人とグループのリストが消去されます。Urtextでのアドレスのまとめ方もリセットされます。\n\nメッセージ、連絡先、アクセス権は変更されません。Urtextに引き続きアクセス権がある場合は、次回開いたときにメッセージが読み込まれます。"
+            "value" : "統計、変更した名前、非表示にした人とグループのリストが消去されます。電話番号とメールアドレスのまとめ方もリセットされます。\n\nメッセージ、連絡先、アクセス権は変更されません。Urtextに引き続きアクセス権がある場合は、次回の起動時にメッセージが読み込まれます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "통계, 직접 지정한 이름, 가려진 사람 및 그룹 목록이 지워집니다. Urtext가 주소를 묶는 방식도 재설정됩니다.\n\n메시지, 연락처 및 권한은 변경되지 않습니다. Urtext에 접근 권한이 남아 있으면 다음에 열 때 메시지를 다시 가져옵니다."
+            "value" : "통계, 직접 지정한 이름, 가린 사람 및 그룹 목록이 지워집니다. 전화번호와 이메일 주소를 묶는 설정도 초기화됩니다.\n\n메시지, 연락처 및 접근 권한은 그대로 유지됩니다. Urtext에 여전히 접근 권한이 있으면 다음에 Urtext를 열 때 메시지를 다시 가져옵니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "这会清除你的统计数据、自定义名称以及隐藏的个人和群组列表，还会重置Urtext合并联系方式的设置。\n\n你的信息、联系人和权限不会改变。如果Urtext仍有访问权限，下次打开时会导入你的信息。"
+            "value" : "这会清除你的统计数据、自定义名称以及已隐藏的聊天对象和群组列表，还会重置Urtext合并联系方式的设置。\n\n你的信息、联系人和权限不会改变。如果Urtext仍有访问权限，下次打开时会导入你的信息。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "這會清除你的統計資料、自訂名稱，以及隱藏的個人和群組列表，也會重置Urtext合併聯絡資訊的方式。\n\n你的訊息、聯絡人和權限不會變更。如果Urtext仍有取用權限，下次打開時會匯入你的訊息。"
+            "value" : "這會清除你的統計資料、自訂名稱，以及已隱藏的聊天對象和群組列表，也會重置Urtext合併聯絡資訊的設定。\n\n你的訊息、聯絡人和權限不會變更。如果Urtext仍有取用權限，下次打開時會匯入你的訊息。"
           }
         }
       }
@@ -5537,13 +5537,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "aus %(count)lld Antwort"
+                  "value" : "basierend auf %(count)lld Antwort"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "aus %(count)lld Antworten"
+                  "value" : "basierend auf %(count)lld Antworten"
                 }
               }
             }
@@ -5744,13 +5744,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "允许完全磁盘访问权限"
+            "value" : "授予“完全磁盘访问权限”"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "允許「完全取用磁碟」"
+            "value" : "開啟「完全取用磁碟」"
           }
         }
       }
@@ -5960,7 +5960,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Diese Gruppe ist in der Statistik ausgeblendet."
+            "value" : "Diese Gruppe wird in der Statistik nicht berücksichtigt."
           }
         },
         "es" : {
@@ -5984,7 +5984,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "이 그룹은 통계에서 가려져 있습니다."
+            "value" : "이 그룹은 통계에 표시되지 않습니다."
           }
         },
         "zh-Hans" : {
@@ -6098,13 +6098,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "群组中的信息不计入此处。"
+            "value" : "这里不统计群组信息。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "群組中的訊息不會計入此處。"
+            "value" : "這裡不計入群組訊息。"
           }
         }
       }
@@ -6140,7 +6140,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "習慣"
+            "value" : "メッセージの傾向"
           }
         },
         "ko" : {
@@ -6206,13 +6206,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "点按Urtext旁边的ⓘ。如果未列出Urtext，请点按+进行添加。"
+            "value" : "点按Urtext旁边的ⓘ。如果列表中没有Urtext，请点按“+”添加。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "按一下Urtext旁的ⓘ。如果列表中沒有Urtext，請按一下+來加入。"
+            "value" : "按一下Urtext旁的ⓘ。如果列表中沒有Urtext，請按一下「+」來加入。"
           }
         }
       }
@@ -6254,7 +6254,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "어느 선택 윈도우에서든 ⇧⌘G를 누르고 경로를 붙여넣은 다음 Return 키를 누르십시오."
+            "value" : "파일이나 폴더를 선택하는 윈도우에서 ⇧⌘G를 누르고 경로를 붙여넣은 다음 Return 키를 누르십시오."
           }
         },
         "zh-Hans" : {
@@ -6296,7 +6296,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sous **Accès aux dossiers protégés**, activez Messages. S’il n’y figure pas, cliquez sur +, choisissez **~/Library/Messages**, puis cliquez sur Continuer."
+            "value" : "Sous **Accès aux dossiers protégés**, activez Messages. Si Messages ne figure pas dans la liste, cliquez sur +, choisissez **~/Library/Messages**, puis cliquez sur Continuer."
           }
         },
         "ja" : {
@@ -6308,19 +6308,19 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "**보호된 폴더에 대한 접근**에서 ‘메시지’를 켜십시오. 해당 항목이 없으면 +를 클릭하고 **~/Library/Messages**를 선택한 다음 계속을 클릭하십시오."
+            "value" : "**보호된 폴더에 대한 접근**에서 ‘메시지’를 켜십시오. ‘메시지’가 없으면 +를 클릭하고 **~/Library/Messages**를 선택한 다음 ‘계속’을 클릭하십시오."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在“**访问受保护的文件夹**”下方，打开“信息”。如果未列出，请点按+，选取“**~/Library/Messages**”，然后点按“继续”。"
+            "value" : "在“**访问受保护的文件夹**”下方，打开“信息”。如果列表中没有“信息”，请点按“+”，选取“**~/Library/Messages**”，然后点按“继续”。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在**取用受保護的檔案夾**下方，開啟「訊息」。如果沒有此項目，請按一下+，選擇 **~/Library/Messages**，然後按一下「繼續」。"
+            "value" : "在「**取用受保護的檔案夾**」下方開啟「訊息」。如果列表中沒有「訊息」，請按一下「+」，選擇「**~/Library/Messages**」，然後按一下「繼續」。"
           }
         }
       }
@@ -6576,7 +6576,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dein aktivster Tag war der %1$(day)@ mit %#@messages@."
+            "value" : "Mit %#@messages@ war der %1$(day)@ dein aktivster Tag."
           },
           "substitutions" : {
             "messages" : {
@@ -6638,7 +6638,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Votre journée la plus chargée : le %1$(day)@, avec %#@messages@."
+            "value" : "Le %1$(day)@ a été votre journée la plus active, avec %#@messages@."
           },
           "substitutions" : {
             "messages" : {
@@ -6694,7 +6694,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$(day)@에 메시지를 가장 많이 주고받았습니다(%#@messages@)."
+            "value" : "%1$(day)@에 메시지를 가장 많이 주고받았습니다(총 %#@messages@)."
           },
           "substitutions" : {
             "messages" : {
@@ -6705,7 +6705,7 @@
                   "other" : {
                     "stringUnit" : {
                       "state" : "translated",
-                      "value" : "메시지 %arg개"
+                      "value" : "%arg개"
                     }
                   }
                 }
@@ -6716,7 +6716,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$(day)@是你信息最多的一天，共%#@messages@。"
+            "value" : "%1$(day)@是你收发信息最多的一天，共%#@messages@。"
           },
           "substitutions" : {
             "messages" : {
@@ -6738,7 +6738,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$(day)@是你訊息最多的一天，共%#@messages@。"
+            "value" : "%1$(day)@是你收發訊息最多的一天，共%#@messages@。"
           },
           "substitutions" : {
             "messages" : {
@@ -6856,7 +6856,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Parmi vos journées les plus chargées : le %1$(day)@, avec %#@messages@."
+            "value" : "Le %1$(day)@ fait partie de vos journées les plus actives, avec %#@messages@."
           },
           "substitutions" : {
             "messages" : {
@@ -6890,7 +6890,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$(day)@は、メッセージが最も多かった日の1つで、%#@messages@でした。"
+            "value" : "%1$(day)@のメッセージ数は%#@messages@で、ほかの日と並んで最多でした。"
           },
           "substitutions" : {
             "messages" : {
@@ -6912,7 +6912,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$(day)@의 메시지 수가 공동 1위였습니다(%#@messages@)."
+            "value" : "%1$(day)@에 주고받은 메시지 수는 %#@messages@로 공동 1위였습니다."
           },
           "substitutions" : {
             "messages" : {
@@ -6923,7 +6923,7 @@
                   "other" : {
                     "stringUnit" : {
                       "state" : "translated",
-                      "value" : "메시지 %arg개"
+                      "value" : "%arg개"
                     }
                   }
                 }
@@ -6934,7 +6934,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$(day)@是你信息最多的日子之一，共%#@messages@。"
+            "value" : "%1$(day)@，你共收发了%#@messages@，并列单日最高纪录。"
           },
           "substitutions" : {
             "messages" : {
@@ -6956,7 +6956,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$(day)@是你訊息最多的日子之一，共%#@messages@。"
+            "value" : "%1$(day)@，你共收發了%#@messages@，並列單日最高紀錄。"
           },
           "substitutions" : {
             "messages" : {
@@ -7012,7 +7012,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dein aktivster Monat war der %1$(month)@ mit %#@messages@."
+            "value" : "Mit %#@messages@ war der %1$(month)@ dein aktivster Monat."
           },
           "substitutions" : {
             "messages" : {
@@ -7074,7 +7074,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Votre mois le plus chargé : %1$(month)@, avec %#@messages@."
+            "value" : "Votre mois le plus actif a été %1$(month)@, avec %#@messages@."
           },
           "substitutions" : {
             "messages" : {
@@ -7130,7 +7130,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$(month)@에 메시지를 가장 많이 주고받았습니다(%#@messages@)."
+            "value" : "%1$(month)@에 메시지를 가장 많이 주고받았습니다(총 %#@messages@)."
           },
           "substitutions" : {
             "messages" : {
@@ -7141,7 +7141,7 @@
                   "other" : {
                     "stringUnit" : {
                       "state" : "translated",
-                      "value" : "메시지 %arg개"
+                      "value" : "%arg개"
                     }
                   }
                 }
@@ -7152,7 +7152,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$(month)@是你信息最多的月份，共%#@messages@。"
+            "value" : "%1$(month)@是你收发信息最多的月份，共%#@messages@。"
           },
           "substitutions" : {
             "messages" : {
@@ -7174,7 +7174,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$(month)@是你訊息最多的月份，共%#@messages@。"
+            "value" : "%1$(month)@是你收發訊息最多的月份，共%#@messages@。"
           },
           "substitutions" : {
             "messages" : {
@@ -7292,7 +7292,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Parmi vos mois les plus chargés : %1$(month)@, avec %#@messages@."
+            "value" : "Avec %#@messages@, %1$(month)@ fait partie de vos mois les plus actifs."
           },
           "substitutions" : {
             "messages" : {
@@ -7326,7 +7326,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$(month)@は、メッセージが最も多かった月の1つで、%#@messages@でした。"
+            "value" : "%1$(month)@のメッセージ数は%#@messages@で、ほかの月と並んで最多でした。"
           },
           "substitutions" : {
             "messages" : {
@@ -7348,7 +7348,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$(month)@의 메시지 수가 공동 1위였습니다(%#@messages@)."
+            "value" : "%1$(month)@에 주고받은 메시지 수는 %#@messages@로 공동 1위였습니다."
           },
           "substitutions" : {
             "messages" : {
@@ -7359,7 +7359,7 @@
                   "other" : {
                     "stringUnit" : {
                       "state" : "translated",
-                      "value" : "메시지 %arg개"
+                      "value" : "%arg개"
                     }
                   }
                 }
@@ -7370,7 +7370,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$(month)@是你信息最多的月份之一，共%#@messages@。"
+            "value" : "%1$(month)@，你共收发了%#@messages@，并列单月最高纪录。"
           },
           "substitutions" : {
             "messages" : {
@@ -7392,7 +7392,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$(month)@是你訊息最多的月份之一，共%#@messages@。"
+            "value" : "%1$(month)@，你共收發了%#@messages@，並列單月最高紀錄。"
           },
           "substitutions" : {
             "messages" : {
@@ -7426,19 +7426,19 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Du und %1$(name)@ habt ab dem %3$(day)@ an %2$(days)lld Tagen in Folge miteinander geschrieben."
+            "value" : "Ab dem %3$(day)@ war dein Chat mit %1$(name)@ %2$(days)lld Tage in Folge aktiv."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hablaste con %1$(name)@ %2$(days)lld días seguidos, desde el %3$(day)@."
+            "value" : "En tu conversación con %1$(name)@ hubo mensajes durante %2$(days)lld días seguidos a partir del %3$(day)@."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vous et %1$(name)@ avez échangé des messages %2$(days)lld jours d’affilée, à partir du %3$(day)@."
+            "value" : "Votre conversation avec %1$(name)@ a été active %2$(days)lld jours de suite à partir du %3$(day)@."
           }
         },
         "ja" : {
@@ -7462,7 +7462,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你和%1$(name)@從%3$(day)@起，連續%2$(days)lld天互傳訊息。"
+            "value" : "從%3$(day)@起，你和%1$(name)@連續聊了%2$(days)lld天。"
           }
         }
       }
@@ -7480,43 +7480,43 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Am schnellsten antwortet %1$(name)@ (meist innerhalb von %2$(time)@)."
+            "value" : "%1$(name)@ antwortet am schnellsten, meist nach %2$(time)@."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$(name)@ es quien responde más rápido, normalmente en menos de %2$(time)@."
+            "value" : "%1$(name)@ es quien más rápido te responde. Suele tardar %2$(time)@."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$(name)@ répond le plus vite, généralement en moins de %2$(time)@."
+            "value" : "%1$(name)@ vous répond le plus vite, généralement en %2$(time)@."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "返信が最も早いのは%1$(name)@さんで、たいてい%2$(time)@以内です。"
+            "value" : "返信が最も早いのは%1$(name)@さんで、通常は%2$(time)@ほどで返信が届きます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$(name)@님의 답장이 가장 빠르며, 보통 %2$(time)@ 이내에 옵니다."
+            "value" : "%1$(name)@님의 답장이 가장 빠릅니다. 보통 %2$(time)@ 정도 걸립니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$(name)@回复最快，通常不超过%2$(time)@。"
+            "value" : "%1$(name)@回复最快，通常只需%2$(time)@。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$(name)@回覆最快，通常在%2$(time)@內。"
+            "value" : "%1$(name)@回覆最快，通常只要%2$(time)@。"
           }
         }
       }
@@ -7610,7 +7610,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Deine aktivste Gruppe war %1$(name)@ mit %#@messages@."
+            "value" : "Mit %#@messages@ war „%1$(name)@“ deine aktivste Gruppe."
           },
           "substitutions" : {
             "messages" : {
@@ -7672,7 +7672,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Votre groupe le plus actif : %1$(name)@, avec %#@messages@."
+            "value" : "Votre groupe le plus actif était « %1$(name)@ », avec %#@messages@."
           },
           "substitutions" : {
             "messages" : {
@@ -7728,7 +7728,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "메시지가 가장 많았던 그룹은 %1$(name)@입니다(%#@messages@)."
+            "value" : "메시지가 가장 많았던 그룹은 ‘%1$(name)@’입니다(총 %#@messages@)."
           },
           "substitutions" : {
             "messages" : {
@@ -7739,7 +7739,7 @@
                   "other" : {
                     "stringUnit" : {
                       "state" : "translated",
-                      "value" : "메시지 %arg개"
+                      "value" : "%arg개"
                     }
                   }
                 }
@@ -7828,7 +7828,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dein aktivster Einzelchat war der mit %1$(name)@ (%#@messages@)."
+            "value" : "Die meisten Direktnachrichten hast du mit %1$(name)@ ausgetauscht (%#@messages@)."
           },
           "substitutions" : {
             "messages" : {
@@ -7856,7 +7856,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tu chat individual más activo fue con %1$(name)@ (%#@messages@)."
+            "value" : "Tu conversación individual más activa fue con %1$(name)@ (%#@messages@)."
           },
           "substitutions" : {
             "messages" : {
@@ -7890,7 +7890,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Votre conversation individuelle la plus active : %1$(name)@ (%#@messages@)."
+            "value" : "C’est avec %1$(name)@ que vous avez échangé le plus de messages individuels (%#@messages@)."
           },
           "substitutions" : {
             "messages" : {
@@ -7924,7 +7924,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "1対1のチャットで最もやりとりが多かった相手は、%1$(name)@さんです（%#@messages@）。"
+            "value" : "1対1で最も多くのメッセージをやりとりした相手は%1$(name)@さんです（%#@messages@）。"
           },
           "substitutions" : {
             "messages" : {
@@ -7946,7 +7946,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "1:1 대화를 가장 많이 나눈 상대는 %1$(name)@님입니다(%#@messages@)."
+            "value" : "1:1 메시지를 가장 많이 주고받은 사람은 %1$(name)@님입니다(총 %#@messages@)."
           },
           "substitutions" : {
             "messages" : {
@@ -7957,7 +7957,7 @@
                   "other" : {
                     "stringUnit" : {
                       "state" : "translated",
-                      "value" : "메시지 %arg개"
+                      "value" : "%arg개"
                     }
                   }
                 }
@@ -7968,7 +7968,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在一对一对话中，你和%1$(name)@聊得最多（%#@messages@）。"
+            "value" : "和你一对一聊天最多的是%1$(name)@，共%#@messages@。"
           },
           "substitutions" : {
             "messages" : {
@@ -7990,7 +7990,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你最熱絡的一對一聊天對象是%1$(name)@（%#@messages@）。"
+            "value" : "和你一對一聊天最多的是%1$(name)@，共%#@messages@。"
           },
           "substitutions" : {
             "messages" : {
@@ -8054,13 +8054,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "历史记录"
+            "value" : "历年统计"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "歷來記錄"
+            "value" : "歷年統計"
           }
         }
       }
@@ -8072,25 +8072,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hover over a day to see its messages."
+            "value" : "Hover over a day to see its message count."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bewege den Zeiger über einen Tag, um dessen Nachrichten zu sehen."
+            "value" : "Bewege den Zeiger über einen Tag, um die Anzahl der Nachrichten zu sehen."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pasa el puntero sobre un día para ver sus mensajes."
+            "value" : "Pasa el puntero sobre un día para ver cuántos mensajes hubo."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Survolez un jour pour voir ses messages."
+            "value" : "Survolez une date pour voir le nombre de messages ce jour-là."
           }
         },
         "ja" : {
@@ -8108,13 +8108,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "将指针悬停在某一天上，即可查看当天的信息。"
+            "value" : "将指针移到某一天上，即可查看当天的信息数。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "將指標停在某一天上，即可查看訊息數。"
+            "value" : "將指標移到某一天上，即可查看當天的訊息數。"
           }
         }
       }
@@ -8138,7 +8138,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cómo habla el grupo"
+            "value" : "Cómo se comunica el grupo"
           }
         },
         "fr" : {
@@ -8156,19 +8156,19 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "그룹의 대화 방식"
+            "value" : "그룹 대화 패턴"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "群组的聊天方式"
+            "value" : "群组聊天习惯"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "群組的聊天方式"
+            "value" : "群組聊天習慣"
           }
         }
       }
@@ -8192,7 +8192,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cómo es la conversación"
+            "value" : "Cómo os comunicáis"
           }
         },
         "fr" : {
@@ -8210,19 +8210,19 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "두 사람의 대화 방식"
+            "value" : "두 사람의 대화 패턴"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你们的聊天方式"
+            "value" : "你们的聊天习惯"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你們的聊天方式"
+            "value" : "你們的聊天習慣"
           }
         }
       }
@@ -8240,7 +8240,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Importiert %(when)@"
+            "value" : "Import: %(when)@"
           }
         },
         "es" : {
@@ -8540,7 +8540,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mit Gruppen"
+            "value" : "Einschließlich Gruppenchats"
           }
         },
         "es" : {
@@ -8594,7 +8594,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Letzte Nachricht %(when)@"
+            "value" : "Letzte Nachricht: %(when)@"
           }
         },
         "es" : {
@@ -8624,7 +8624,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "上一条信息：%(when)@"
+            "value" : "最后一条信息：%(when)@"
           }
         },
         "zh-Hant" : {
@@ -8648,7 +8648,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die letzte Nachricht war am %(day)@."
+            "value" : "Die letzte Nachricht ist vom %(day)@."
           }
         },
         "es" : {
@@ -8672,7 +8672,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "마지막 메시지 날짜: %(day)@"
+            "value" : "마지막으로 메시지를 주고받은 날은 %(day)@입니다."
           }
         },
         "zh-Hans" : {
@@ -8786,13 +8786,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "最长连续天数"
+            "value" : "最长连续聊天纪录"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "最長連續紀錄"
+            "value" : "最長連續聊天紀錄"
           }
         }
       }
@@ -8816,7 +8816,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Administrar…"
+            "value" : "Gestionar…"
           }
         },
         "fr" : {
@@ -8870,7 +8870,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Administrar personas y grupos ocultos"
+            "value" : "Gestionar personas y grupos ocultos"
           }
         },
         "fr" : {
@@ -8894,13 +8894,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "管理隐藏的个人和群组"
+            "value" : "管理已隐藏的聊天对象和群组"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "管理隱藏的個人和群組"
+            "value" : "管理已隱藏的聊天對象和群組"
           }
         }
       }
@@ -8930,7 +8930,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Association des contacts"
+            "value" : "Recherche dans Contacts"
           }
         },
         "ja" : {
@@ -8987,13 +8987,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Median aus %(count)lld Antwort."
+                  "value" : "Median der Antwortzeit auf Basis von %(count)lld Antwort."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Median aus %(count)lld Antworten."
+                  "value" : "Median der Antwortzeit auf Basis von %(count)lld Antworten."
                 }
               }
             }
@@ -9005,19 +9005,19 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Mediana de %(count)lld respuesta."
+                  "value" : "Mediana del tiempo de respuesta basada en %(count)lld respuesta."
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Mediana de %(count)lld de respuestas."
+                  "value" : "Mediana del tiempo de respuesta basada en %(count)lld de respuestas."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Mediana de %(count)lld respuestas."
+                  "value" : "Mediana del tiempo de respuesta basada en %(count)lld respuestas."
                 }
               }
             }
@@ -9029,19 +9029,19 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Médiane sur %(count)lld réponse."
+                  "value" : "Temps de réponse médian calculé sur %(count)lld réponse."
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Médiane sur %(count)lld de réponses."
+                  "value" : "Temps de réponse médian calculé sur %(count)lld de réponses."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Médiane sur %(count)lld réponses."
+                  "value" : "Temps de réponse médian calculé sur %(count)lld réponses."
                 }
               }
             }
@@ -9053,7 +9053,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%(count)lld件の返信の中央値です。"
+                  "value" : "返信%(count)lld件にかかった時間の中央値です。"
                 }
               }
             }
@@ -9065,7 +9065,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "답장 %(count)lld개의 중앙값입니다."
+                  "value" : "답장을 보내기까지 걸린 시간의 중앙값입니다(답장 %(count)lld개 기준)."
                 }
               }
             }
@@ -9077,7 +9077,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%(count)lld条回复的中位数。"
+                  "value" : "取%(count)lld次回复所用时间的中位数。"
                 }
               }
             }
@@ -9089,7 +9089,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%(count)lld則回覆的中位數。"
+                  "value" : "取%(count)lld次回覆所需時間的中位數。"
                 }
               }
             }
@@ -9266,25 +9266,25 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "日ごとのメッセージ"
+            "value" : "日別のメッセージ数"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "일별 메시지"
+            "value" : "일별 메시지 수"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "每日信息"
+            "value" : "每日信息数"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "每日訊息"
+            "value" : "每日訊息數"
           }
         }
       }
@@ -9320,25 +9320,25 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "月ごとのメッセージ"
+            "value" : "月別のメッセージ数"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "월별 메시지"
+            "value" : "월별 메시지 수"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "每月信息"
+            "value" : "每月信息数"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "每月訊息"
+            "value" : "每月訊息數"
           }
         }
       }
@@ -9368,31 +9368,31 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Messages par mois, depuis toujours"
+            "value" : "Messages par mois sur tout l’historique"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "月ごとのメッセージ、すべての期間"
+            "value" : "月別のメッセージ数（すべての期間）"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "전체 기간의 월별 메시지"
+            "value" : "전체 기간의 월별 메시지 수"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "全部时间的每月信息"
+            "value" : "每月信息数（全部时间）"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "所有時間的每月訊息"
+            "value" : "每月訊息數（所有時間）"
           }
         }
       }
@@ -9428,25 +9428,25 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "週ごとのメッセージ"
+            "value" : "週別のメッセージ数"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "주별 메시지"
+            "value" : "주별 메시지 수"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "每周信息"
+            "value" : "每周信息数"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "每週訊息"
+            "value" : "每週訊息數"
           }
         }
       }
@@ -9482,25 +9482,25 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "曜日と時刻ごとのメッセージ"
+            "value" : "曜日別・時間帯別のメッセージ数"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "요일 및 시간별 메시지"
+            "value" : "요일 및 시간대별 메시지 수"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "按星期和小时统计的信息"
+            "value" : "按星期和时段统计的信息数"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "依星期和時段顯示的訊息"
+            "value" : "依星期和時段統計的訊息數"
           }
         }
       }
@@ -9578,7 +9578,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "mensajes en promedio"
+            "value" : "mensajes de media"
           }
         },
         "fr" : {
@@ -9590,25 +9590,25 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "1日あたりの件数"
+            "value" : "メッセージがあった日の平均"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "평균 메시지 수"
+            "value" : "메시지가 있었던 날 기준"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "平均信息条数"
+            "value" : "仅统计有信息的日子"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "則訊息"
+            "value" : "只計入有訊息的日子"
           }
         }
       }
@@ -9692,7 +9692,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Messages modifiés par l’autre"
+            "value" : "Messages modifiés par l’autre personne"
           }
         },
         "ja" : {
@@ -9964,7 +9964,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Messages modifiés par vous"
+            "value" : "Messages que vous avez modifiés"
           }
         },
         "ja" : {
@@ -10332,43 +10332,43 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die meisten Direktnachrichten je Monat"
+            "value" : "Nach Anzahl der Direktnachrichten"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Con más mensajes directos en cada mes"
+            "value" : "Según el número de mensajes directos"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le plus de messages individuels chaque mois"
+            "value" : "Selon le nombre de messages individuels échangés"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "各月に1対1のメッセージが最も多かった相手"
+            "value" : "1対1のメッセージ数をもとに集計"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "매월 1:1 메시지가 가장 많았던 사람"
+            "value" : "1:1 메시지 수 기준"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "每月一对一信息最多的人"
+            "value" : "按每月收发的一对一信息数统计"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "每月一對一訊息最多的人"
+            "value" : "依每月收發的一對一訊息數統計"
           }
         }
       }
@@ -10440,7 +10440,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Antwortzeit (Median): %(name)@"
+            "value" : "Antwortzeit von %(name)@ (Median)"
           }
         },
         "es" : {
@@ -10464,7 +10464,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%(name)@님의 답장 시간 중앙값"
+            "value" : "%(name)@님의 답장 시간(중앙값)"
           }
         },
         "zh-Hans" : {
@@ -10872,7 +10872,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Öffne eine Kopie der „Nachrichten“-Datenbank von einem anderen Mac."
+            "value" : "Öffne eine Kopie der Nachrichtendatenbank von einem anderen Mac."
           }
         },
         "es" : {
@@ -10884,7 +10884,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ouvrez une copie de la base de données Messages d’un autre Mac."
+            "value" : "Ouvrez une copie de la base de données de l’app Messages provenant d’un autre Mac."
           }
         },
         "ja" : {
@@ -10938,7 +10938,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aucun historique Messages sur ce Mac"
+            "value" : "Aucun historique de l’app Messages sur ce Mac"
           }
         },
         "ja" : {
@@ -11094,7 +11094,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No hay texto de mensajes disponible en este periodo."
+            "value" : "No hay texto disponible en los mensajes de este periodo."
           }
         },
         "fr" : {
@@ -11106,7 +11106,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "この期間の読み取れるメッセージ本文はありません。"
+            "value" : "この期間のメッセージには、読み取れる本文がありません。"
           }
         },
         "ko" : {
@@ -11118,13 +11118,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此时间段内没有可用的信息文本。"
+            "value" : "此时间段内没有可读取的信息文本。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此期間沒有可用的訊息文字。"
+            "value" : "此期間沒有可讀取的訊息文字。"
           }
         }
       }
@@ -11442,7 +11442,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "以后"
+            "value" : "暂时不用"
           }
         },
         "zh-Hant" : {
@@ -11547,7 +11547,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "メッセージのあった%(count)lld日中"
+                  "value" : "メッセージがあった%(count)lld日のうち"
                 }
               }
             }
@@ -11559,7 +11559,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "대화한 날 %(count)lld일 중"
+                  "value" : "메시지가 있었던 %(count)lld일 중"
                 }
               }
             }
@@ -11571,7 +11571,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "共%(count)lld个活跃日"
+                  "value" : "共%(count)lld天有信息"
                 }
               }
             }
@@ -11583,7 +11583,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "有訊息的%(count)lld天中"
+                  "value" : "共%(count)lld天有訊息"
                 }
               }
             }
@@ -11685,7 +11685,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%(count)lld日中"
+                  "value" : "全%(count)lld日のうち"
                 }
               }
             }
@@ -11697,7 +11697,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%(count)lld일 중"
+                  "value" : "전체 %(count)lld일 중"
                 }
               }
             }
@@ -11742,7 +11742,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "an den Nachrichten"
+            "value" : "der Nachrichten"
           }
         },
         "es" : {
@@ -11772,13 +11772,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "占全部信息"
+            "value" : "占群组信息总数"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "佔所有訊息"
+            "value" : "佔群組訊息總數"
           }
         }
       }
@@ -11880,7 +11880,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "入门介绍"
+            "value" : "欢迎界面"
           }
         },
         "zh-Hant" : {
@@ -11904,7 +11904,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die Begrüßungsseiten erneut ansehen."
+            "value" : "Die Einführung noch einmal ansehen."
           }
         },
         "es" : {
@@ -11928,13 +11928,13 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "시작 화면을 다시 봅니다."
+            "value" : "시작 안내를 다시 봅니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "再次查看欢迎屏幕。"
+            "value" : "再次查看欢迎界面。"
           }
         },
         "zh-Hant" : {
@@ -12150,7 +12150,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打开系统设置"
+            "value" : "打开“系统设置”"
           }
         },
         "zh-Hant" : {
@@ -12204,7 +12204,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打开系统设置…"
+            "value" : "打开“系统设置”…"
           }
         },
         "zh-Hant" : {
@@ -12288,7 +12288,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Visión general"
+            "value" : "Vista general"
           }
         },
         "fr" : {
@@ -12366,13 +12366,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%2$(total)lld次中的%1$(part)lld次"
+            "value" : "共%2$(total)lld次，你发起了%1$(part)lld次"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%2$(total)lld個中的%1$(part)lld個"
+            "value" : "共%2$(total)lld次，你發起了%1$(part)lld次"
           }
         }
       }
@@ -12420,13 +12420,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "个人"
+            "value" : "聊天对象"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "個人"
+            "value" : "聊天對象"
           }
         }
       }
@@ -12963,13 +12963,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%(count)lld Person, einschließlich dir"
+                  "value" : "%(count)lld Person (du)"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%(count)lld Personen, einschließlich dir"
+                  "value" : "%(count)lld Personen (dich eingeschlossen)"
                 }
               }
             }
@@ -12981,7 +12981,7 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%(count)lld persona, incluyéndote"
+                  "value" : "%(count)lld persona (tú)"
                 }
               },
               "many" : {
@@ -13005,19 +13005,19 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%(count)lld personne, y compris vous"
+                  "value" : "%(count)lld personne (vous)"
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%(count)lld de personnes, y compris vous"
+                  "value" : "%(count)lld de personnes, dont vous"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%(count)lld personnes, y compris vous"
+                  "value" : "%(count)lld personnes, dont vous"
                 }
               }
             }
@@ -13041,7 +13041,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "나 포함 %(count)lld명"
+                  "value" : "나를 포함해 %(count)lld명"
                 }
               }
             }
@@ -13104,25 +13104,25 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "メッセージのあった日の平均"
+            "value" : "1日あたりのメッセージ数"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "대화한 날 하루당"
+            "value" : "하루 평균 메시지 수"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "每个活跃日"
+            "value" : "日均信息数"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "有訊息日的每日平均"
+            "value" : "平均每日訊息數"
           }
         }
       }
@@ -13152,7 +13152,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Depuis toujours"
+            "value" : "Tout l’historique"
           }
         },
         "ja" : {
@@ -13464,7 +13464,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Direktnachrichten mit %(name)@ sind in der Statistik ausgeblendet."
+            "value" : "Direktnachrichten mit %(name)@ werden in der Statistik nicht berücksichtigt."
           }
         },
         "es" : {
@@ -13488,7 +13488,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%(name)@님과의 1:1 메시지는 통계에서 가려져 있습니다."
+            "value" : "%(name)@님과의 1:1 메시지는 통계에 표시되지 않습니다."
           }
         },
         "zh-Hans" : {
@@ -13713,19 +13713,19 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Auparavant %(count)lld message par mois"
+                  "value" : "Auparavant, %(count)lld message par mois"
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Auparavant %(count)lld de messages par mois"
+                  "value" : "Auparavant, %(count)lld de messages par mois"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Auparavant %(count)lld messages par mois"
+                  "value" : "Auparavant, %(count)lld messages par mois"
                 }
               }
             }
@@ -13737,7 +13737,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "以前は月%(count)lld件"
+                  "value" : "以前は月平均%(count)lld件"
                 }
               }
             }
@@ -13749,7 +13749,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "이전에는 월 %(count)lld개"
+                  "value" : "이전에는 월평균 %(count)lld개"
                 }
               }
             }
@@ -13761,7 +13761,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "以前每月%(count)lld条信息"
+                  "value" : "此前平均每月%(count)lld条信息"
                 }
               }
             }
@@ -13773,7 +13773,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "以往每月%(count)lld則訊息"
+                  "value" : "先前平均每月%(count)lld則訊息"
                 }
               }
             }
@@ -13866,13 +13866,13 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "メッセージはすべてこのMac上で処理されます。[詳しい情報](https://github.com/colinvkim/Urtext/blob/main/Docs/Privacy.md)"
+            "value" : "メッセージはすべてこのMac上で処理されます。[詳しく見る](https://github.com/colinvkim/Urtext/blob/main/Docs/Privacy.md)"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "메시지는 전적으로 이 Mac에서만 처리됩니다. [더 알아보기](https://github.com/colinvkim/Urtext/blob/main/Docs/Privacy.md)"
+            "value" : "메시지는 이 Mac에서만 처리됩니다. [더 알아보기](https://github.com/colinvkim/Urtext/blob/main/Docs/Privacy.md)"
           }
         },
         "zh-Hans" : {
@@ -13926,7 +13926,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "시작"
+            "value" : "시작일"
           }
         },
         "zh-Hans" : {
@@ -13980,7 +13980,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "종료"
+            "value" : "종료일"
           }
         },
         "zh-Hans" : {
@@ -14232,13 +14232,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "惊叹"
+            "value" : "感叹号"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "驚嘆"
+            "value" : "驚訝"
           }
         }
       }
@@ -14286,13 +14286,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "心"
+            "value" : "爱心"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "喜愛"
+            "value" : "愛心"
           }
         }
       }
@@ -14322,7 +14322,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ha ha"
+            "value" : "Rires"
           }
         },
         "ja" : {
@@ -14346,7 +14346,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "大笑"
+            "value" : "哈哈"
           }
         }
       }
@@ -14742,19 +14742,19 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reagieren am meisten auf dich"
+            "value" : "Wer am häufigsten auf deine Nachrichten reagiert"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Quién más reacciona a tus mensajes"
+            "value" : "Quién reacciona más a tus mensajes"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Réagissent le plus à vos messages"
+            "value" : "Qui réagit le plus à vos messages"
           }
         },
         "ja" : {
@@ -14766,19 +14766,19 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "내게 가장 많이 반응한 사람"
+            "value" : "내 메시지에 가장 많이 반응한 사람"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "最常点回你的人"
+            "value" : "谁最常点回你的信息"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "最常回應你的人"
+            "value" : "誰最常回應你的訊息"
           }
         }
       }
@@ -14802,7 +14802,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Volver a leer: %(name)@"
+            "value" : "Volver a leer «%(name)@»"
           }
         },
         "fr" : {
@@ -15156,7 +15156,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "重新整理名稱"
+            "value" : "重新整理姓名"
           }
         }
       }
@@ -15192,7 +15192,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "名称変更…"
+            "value" : "名前を変更…"
           }
         },
         "ko" : {
@@ -15246,7 +15246,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "名称変更"
+            "value" : "名前を変更"
           }
         },
         "ko" : {
@@ -15300,7 +15300,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "グループの名称を変更"
+            "value" : "グループ名を変更"
           }
         },
         "ko" : {
@@ -15342,7 +15342,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El nuevo nombre solo aparece en Urtext. Déjalo vacío para usar el nombre original."
+            "value" : "El nuevo nombre solo se mostrará en Urtext. Deja el campo en blanco para usar el nombre original."
           }
         },
         "fr" : {
@@ -15408,7 +15408,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "相手の名称を変更"
+            "value" : "相手の名前を変更"
           }
         },
         "ko" : {
@@ -15420,13 +15420,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "重新命名个人"
+            "value" : "重新命名聊天对象"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "重新命名個人"
+            "value" : "重新命名聊天對象"
           }
         }
       }
@@ -15444,7 +15444,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Urtext neu öffnen"
+            "value" : "Urtext erneut öffnen"
           }
         },
         "es" : {
@@ -15528,13 +15528,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "重新播放"
+            "value" : "再次查看"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "重新播放"
+            "value" : "再次查看"
           }
         }
       }
@@ -15558,7 +15558,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Repetir la bienvenida"
+            "value" : "Volver a ver las pantallas de bienvenida"
           }
         },
         "fr" : {
@@ -15582,13 +15582,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "重新播放入门介绍"
+            "value" : "再次查看欢迎界面"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "重新播放歡迎畫面"
+            "value" : "再次查看歡迎畫面"
           }
         }
       }
@@ -15630,7 +15630,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "문제 리포트…"
+            "value" : "문제 보고…"
           }
         },
         "zh-Hans" : {
@@ -15822,7 +15822,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Senden dir die meisten Fotos"
+            "value" : "Wer dir die meisten Fotos schickt"
           }
         },
         "es" : {
@@ -15834,13 +15834,13 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vous envoient le plus de photos"
+            "value" : "Qui vous envoie le plus de photos"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "写真をよく送ってくる人"
+            "value" : "写真をよく送ってくれる人"
           }
         },
         "ko" : {
@@ -15876,7 +15876,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Senden dir die meisten Audionachrichten"
+            "value" : "Wer dir die meisten Audionachrichten schickt"
           }
         },
         "es" : {
@@ -15888,13 +15888,13 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vous envoient le plus de messages audio"
+            "value" : "Qui vous envoie le plus de messages audio"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "オーディオメッセージをよく送ってくる人"
+            "value" : "オーディオメッセージをよく送ってくれる人"
           }
         },
         "ko" : {
@@ -15996,31 +15996,31 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Chaque nuance couvre environ un quart des jours actifs de cette période."
+            "value" : "Chaque teinte correspond à environ un quart des jours actifs de cette période."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "色の1段階は、この期間でメッセージのあった日の約4分の1にあたります。"
+            "value" : "この期間にメッセージがあった日を件数順にほぼ4等分し、色の濃さで示しています。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "각 색 농도는 이 기간의 대화한 날 중 약 4분의 1에 해당합니다."
+            "value" : "색이 짙을수록 메시지가 많습니다. 각 단계는 이 기간에 메시지가 있었던 날의 약 4분의 1에 해당합니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "每种深浅约涵盖此时间段内四分之一的活跃日。"
+            "value" : "每种颜色约占这段时间内所有活跃日的四分之一。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "每種深淺約代表此期間四分之一的有訊息天數。"
+            "value" : "此期間有訊息的日子中，每種顏色約佔四分之一。"
           }
         }
       }
@@ -16038,7 +16038,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Anteil an Direktnachrichten"
+            "value" : "Anteil an allen Direktnachrichten"
           }
         },
         "es" : {
@@ -16062,19 +16062,19 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "1:1 메시지 중 비율"
+            "value" : "전체 1:1 메시지에서 차지하는 비율"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "占一对一信息比例"
+            "value" : "占全部一对一信息的比例"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "佔一對一訊息比例"
+            "value" : "佔所有一對一訊息的比例"
           }
         }
       }
@@ -16164,13 +16164,13 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "アドレスを個別に表示"
+            "value" : "電話番号とメールアドレスを個別に表示"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "주소 따로 보기"
+            "value" : "전화번호와 이메일 주소 따로 보기"
           }
         },
         "zh-Hans" : {
@@ -16440,19 +16440,19 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "연락처를 사용하여 전화번호와 이메일 주소 대신 이름과 사진을 표시합니다."
+            "value" : "연락처를 사용하면 전화번호와 이메일 주소 대신 이름과 사진을 표시할 수 있습니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "使用“联系人”显示姓名和照片，而不是电话号码和电子邮件地址。"
+            "value" : "使用“联系人”中的姓名和照片来代替电话号码和电子邮件地址。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "使用「聯絡人」來顯示名稱和照片，而非電話號碼和電子郵件地址。"
+            "value" : "以「聯絡人」中的姓名和照片取代電話號碼和電子郵件地址。"
           }
         }
       }
@@ -16506,7 +16506,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "要顯示名稱和照片嗎？"
+            "value" : "要顯示姓名和照片嗎？"
           }
         }
       }
@@ -16600,7 +16600,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Du hast %1$(started)lld von %#@total@ begonnen."
+            "value" : "Bei %1$(started)lld von %#@total@ hast du zuerst geschrieben."
           },
           "substitutions" : {
             "total" : {
@@ -16628,7 +16628,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Empezaste %1$(started)lld de %#@total@."
+            "value" : "Iniciaste %1$(started)lld de %#@total@."
           },
           "substitutions" : {
             "total" : {
@@ -16662,7 +16662,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lancées par vous : %1$(started)lld sur %#@total@."
+            "value" : "Sur %#@total@, vous en avez lancé %1$(started)lld."
           },
           "substitutions" : {
             "total" : {
@@ -16718,7 +16718,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%#@total@ 중 %1$(started)lld개를 내가 시작했습니다."
+            "value" : "%#@total@ 중 %1$(started)lld건은 내가 먼저 시작했습니다."
           },
           "substitutions" : {
             "total" : {
@@ -16729,7 +16729,7 @@
                   "other" : {
                     "stringUnit" : {
                       "state" : "translated",
-                      "value" : "대화 %arg개"
+                      "value" : "전체 대화 %arg건"
                     }
                   }
                 }
@@ -16762,7 +16762,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在%#@total@中，有%1$(started)lld個由你開啟。"
+            "value" : "在%#@total@中，有%1$(started)lld次由你發起。"
           },
           "substitutions" : {
             "total" : {
@@ -16773,7 +16773,7 @@
                   "other" : {
                     "stringUnit" : {
                       "state" : "translated",
-                      "value" : "%arg個對話"
+                      "value" : "%arg次對話"
                     }
                   }
                 }
@@ -17174,7 +17174,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nachrichten seit %(month)@"
+            "value" : "In Kontakt seit %(month)@"
           }
         },
         "es" : {
@@ -17198,7 +17198,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%(month)@부터 주고받은 메시지"
+            "value" : "%(month)@에 대화 시작"
           }
         },
         "zh-Hans" : {
@@ -17252,13 +17252,13 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "상대방의 답장 시간 중앙값"
+            "value" : "상대방의 답장 시간(중앙값)"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "对方回复时间中位数"
+            "value" : "对方的回复时间中位数"
           }
         },
         "zh-Hant" : {
@@ -17294,7 +17294,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L’autre"
+            "value" : "L’autre personne"
           }
         },
         "ja" : {
@@ -17336,13 +17336,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$(previous)lld damals, %2$(current)lld jetzt"
+            "value" : "Vorher %1$(previous)lld, jetzt %2$(current)lld"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Antes: %1$(previous)lld; ahora: %2$(current)lld"
+            "value" : "Antes: %1$(previous)lld, ahora: %2$(current)lld"
           }
         },
         "fr" : {
@@ -17396,7 +17396,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Los %1$(shown)lld principales de %2$(total)lld"
+            "value" : "Los %1$(shown)lld más activos de un total de %2$(total)lld"
           }
         },
         "fr" : {
@@ -17444,13 +17444,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Top-Personen"
+            "value" : "Häufigste Kontakte"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Personas más frecuentes"
+            "value" : "Con quién hablas más"
           }
         },
         "fr" : {
@@ -17474,7 +17474,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "常聊的人"
+            "value" : "最常聊天的人"
           }
         },
         "zh-Hant" : {
@@ -17498,13 +17498,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Top-Personen"
+            "value" : "Häufigste Kontakte"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Más frecuentes"
+            "value" : "Con quién hablas más"
           }
         },
         "fr" : {
@@ -17528,7 +17528,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "常聊的人"
+            "value" : "最常聊天的人"
           }
         },
         "zh-Hant" : {
@@ -17552,13 +17552,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Top-Person pro Monat"
+            "value" : "Häufigste Kontakte pro Monat"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La persona de cada mes"
+            "value" : "Con quién hablas más cada mes"
           }
         },
         "fr" : {
@@ -17570,13 +17570,13 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "月ごとの1位"
+            "value" : "月ごとに最もやりとりが多かった相手"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "월별 가장 많이 대화한 사람"
+            "value" : "매달 가장 많이 대화한 사람"
           }
         },
         "zh-Hans" : {
@@ -17714,25 +17714,25 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aktivieren"
+            "value" : "Zugriff für Urtext aktivieren"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Actívalo"
+            "value" : "Activa el acceso"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L’activer"
+            "value" : "Activer l’accès"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "オンにする"
+            "value" : "Urtextのスイッチをオンにする"
           }
         },
         "ko" : {
@@ -17744,13 +17744,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打开开关"
+            "value" : "打开Urtext旁边的开关"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打開開關"
+            "value" : "開啟Urtext旁邊的開關"
           }
         }
       }
@@ -18122,19 +18122,19 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Warten auf Zugriff. Falls du ihn bereits erlaubt hast, öffne Urtext neu."
+            "value" : "Warten auf Zugriff. Falls du den Zugriff bereits erlaubt hast, öffne Urtext erneut."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Esperando el acceso. Si ya lo permitiste, vuelve a abrir Urtext."
+            "value" : "Esperando permiso de acceso. Si ya lo has concedido, vuelve a abrir Urtext."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "En attente de l’accès. Si vous l’avez déjà autorisé, rouvrez Urtext."
+            "value" : "En attente d’autorisation. Si vous avez déjà accordé l’accès, rouvrez Urtext."
           }
         },
         "ja" : {
@@ -18146,19 +18146,19 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "접근 권한을 기다리는 중입니다. 이미 허용했다면 Urtext를 다시 여십시오."
+            "value" : "접근 허용을 기다리는 중입니다. 이미 허용했다면 Urtext를 다시 여십시오."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在等待访问权限。如果你已允许，请重新打开Urtext。"
+            "value" : "正在等待访问权限。如果你已授权，请重新打开Urtext。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在等待取用權限。如果你已允許，請重新打開Urtext。"
+            "value" : "正在等待取用權限。如果你已授權，請重新打開Urtext。"
           }
         }
       }
@@ -18188,7 +18188,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Il manque à cette base de données des informations sur les pièces jointes."
+            "value" : "Certaines informations sur les pièces jointes manquent dans cette base de données."
           }
         },
         "ja" : {
@@ -18242,31 +18242,31 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nombre de pièces jointes incomplet"
+            "value" : "Décompte incomplet des pièces jointes"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "添付ファイル数が不完全"
+            "value" : "添付ファイルの集計漏れの可能性"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "첨부 파일 수가 정확하지 않음"
+            "value" : "일부 첨부 파일이 집계되지 않았을 수 있음"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "附件计数不完整"
+            "value" : "附件统计不完整"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "附件數量不完整"
+            "value" : "附件統計不完整"
           }
         }
       }
@@ -18302,7 +18302,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このデータベースでは、重複するメッセージがないかをUrtextで確認できませんでした。"
+            "value" : "このデータベースでは、メッセージの重複を確認できませんでした。"
           }
         },
         "ko" : {
@@ -18338,7 +18338,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mögliche doppelte Nachrichten"
+            "value" : "Möglicherweise doppelte Nachrichten"
           }
         },
         "es" : {
@@ -18350,7 +18350,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Doublons possibles"
+            "value" : "Risque de messages en double"
           }
         },
         "ja" : {
@@ -18458,31 +18458,31 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nombre de réactions incomplet"
+            "value" : "Décompte incomplet des réactions"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "リアクション数が不完全"
+            "value" : "リアクションの集計漏れの可能性"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "반응 수가 정확하지 않음"
+            "value" : "일부 반응이 집계되지 않았을 수 있음"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "点回计数不完整"
+            "value" : "点回统计不完整"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "點按回應次數不完整"
+            "value" : "點按回應統計不完整"
           }
         }
       }
@@ -18524,7 +18524,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "이 기록들에 유효한 날짜가 없습니다."
+            "value" : "해당 기록에 유효한 날짜가 없습니다."
           }
         },
         "zh-Hans" : {
@@ -18701,7 +18701,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "기록 %(count)lld건 건너뜀"
+                  "value" : "기록 %(count)lld건 제외"
                 }
               }
             }
@@ -18800,7 +18800,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Audionachrichten erscheinen eventuell als Dateien"
+            "value" : "Audionachrichten werden eventuell als Dateien angezeigt"
           }
         },
         "es" : {
@@ -18812,7 +18812,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Messages audio parfois affichés comme fichiers"
+            "value" : "Des messages audio peuvent apparaître comme des fichiers"
           }
         },
         "ja" : {
@@ -18962,7 +18962,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Erkunde deinen Verlauf in „Nachrichten“."
+            "value" : "Entdecke deinen Verlauf in „Nachrichten“."
           }
         },
         "es" : {
@@ -18974,7 +18974,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Explorez votre historique Messages."
+            "value" : "Explorez l’historique de l’app Messages."
           }
         },
         "ja" : {
@@ -19034,13 +19034,13 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ようこそUrtextへ"
+            "value" : "Urtextへようこそ"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Urtext 시작하기"
+            "value" : "Urtext에 오신 것을 환영합니다"
           }
         },
         "zh-Hans" : {
@@ -19076,7 +19076,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cuándo habla el grupo"
+            "value" : "Cuándo escribe el grupo"
           }
         },
         "fr" : {
@@ -19088,19 +19088,19 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "グループのやりとりの時間帯"
+            "value" : "グループでやりとりする時間帯"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "그룹이 대화하는 시간대"
+            "value" : "그룹에서 대화하는 시간대"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "群组的聊天时间"
+            "value" : "群组聊天时段"
           }
         },
         "zh-Hant" : {
@@ -19124,7 +19124,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wann du schreibst"
+            "value" : "Wann du Nachrichten sendest und empfängst"
           }
         },
         "es" : {
@@ -19142,7 +19142,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "メッセージの時間帯"
+            "value" : "メッセージをやりとりする時間帯"
           }
         },
         "ko" : {
@@ -19154,7 +19154,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你发信息的时间"
+            "value" : "你的聊天时段"
           }
         },
         "zh-Hant" : {
@@ -19178,7 +19178,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wer am meisten reagiert"
+            "value" : "Wer am häufigsten reagiert"
           }
         },
         "es" : {
@@ -19232,13 +19232,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wer Konversationen beginnt"
+            "value" : "Wer zuerst schreibt"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Quién empieza las conversaciones"
+            "value" : "Quién inicia las conversaciones"
           }
         },
         "fr" : {
@@ -19250,7 +19250,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "会話を始めるのはどちらか"
+            "value" : "どちらが先にメッセージを送ったか"
           }
         },
         "ko" : {
@@ -19262,13 +19262,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "谁发起对话"
+            "value" : "谁先发信息"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "誰先開啟對話"
+            "value" : "誰先傳訊息"
           }
         }
       }
@@ -19286,7 +19286,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wer schreibt"
+            "value" : "Wer wie viel schreibt"
           }
         },
         "es" : {
@@ -19304,25 +19304,25 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "送信が多いメンバー"
+            "value" : "メッセージの送信数が多いメンバー"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "메시지를 보낸 사람"
+            "value" : "메시지를 많이 보낸 사람"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "谁在发言"
+            "value" : "谁发的信息最多"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "誰在傳訊息"
+            "value" : "誰傳的訊息最多"
           }
         }
       }
@@ -19346,7 +19346,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Recuento de palabras"
+            "value" : "Frecuencia de una palabra"
           }
         },
         "fr" : {
@@ -19364,7 +19364,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "단어 수 세기"
+            "value" : "단어 사용 횟수"
           }
         },
         "zh-Hans" : {
@@ -19376,7 +19376,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "字詞計數"
+            "value" : "字詞出現次數"
           }
         }
       }
@@ -19394,13 +19394,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zählt ganze Wörter, unabhängig von Groß- und Kleinschreibung."
+            "value" : "Nur ganze Wörter werden gezählt. Groß- und Kleinschreibung spielt keine Rolle."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Busca palabras completas, sin distinguir mayúsculas."
+            "value" : "Se buscan palabras completas sin distinguir entre mayúsculas y minúsculas."
           }
         },
         "fr" : {
@@ -19412,13 +19412,13 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "大文字/小文字は区別せず、ほかの語の一部も数えます。"
+            "value" : "大文字と小文字は区別しません。日本語では、ほかの単語に含まれる場合も数えます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "대소문자 구분 없이 단어 전체가 일치할 때만 셉니다. 조사가 붙은 단어는 제외됩니다."
+            "value" : "대소문자는 구분하지 않습니다. 조사를 포함해 단어 전체가 일치할 때만 셉니다."
           }
         },
         "zh-Hans" : {
@@ -19538,7 +19538,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "“%1$(word)@” aparece %#@times@ en %#@messages@."
+            "value" : "«%1$(word)@» aparece %#@times@ en %#@messages@."
           },
           "substitutions" : {
             "times" : {
@@ -19658,7 +19658,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "“%1$(word)@”は%#@messages@に%#@times@登場しています。"
+            "value" : "“%1$(word)@”は%#@messages@で計%#@times@使われました。"
           },
           "substitutions" : {
             "times" : {
@@ -19694,7 +19694,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "‘%1$(word)@’ 단어는 %#@messages@에서 %#@times@ 나왔습니다."
+            "value" : "‘%1$(word)@’ 사용 횟수는 총 %#@times@입니다(%#@messages@)."
           },
           "substitutions" : {
             "times" : {
@@ -19705,7 +19705,7 @@
                   "other" : {
                     "stringUnit" : {
                       "state" : "translated",
-                      "value" : "%arg번"
+                      "value" : "%arg회"
                     }
                   }
                 }
@@ -19847,19 +19847,19 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%(count)lld mensaje no tenía texto en el que buscar."
+                  "value" : "No se pudo buscar en %(count)lld mensaje porque no contenía texto."
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%(count)lld de mensajes no tenían texto en el que buscar."
+                  "value" : "No se pudo buscar en %(count)lld de mensajes porque no contenían texto."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%(count)lld mensajes no tenían texto en el que buscar."
+                  "value" : "No se pudo buscar en %(count)lld mensajes porque no contenían texto."
                 }
               }
             }
@@ -19907,7 +19907,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "메시지 %(count)lld개에는 검색할 텍스트가 없습니다."
+                  "value" : "메시지 %(count)lld개에 검색할 수 있는 텍스트가 없었습니다."
                 }
               }
             }
@@ -20036,7 +20036,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "键入一个词"
+            "value" : "输入一个词"
           }
         },
         "zh-Hant" : {
@@ -20066,7 +20066,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Esa no era la carpeta Messages. Haz clic en Continuar para volver a intentarlo."
+            "value" : "La carpeta seleccionada no es «Messages». Haz clic en «Continuar» para volver a intentarlo."
           }
         },
         "fr" : {
@@ -20078,25 +20078,25 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "選択されたのはMessagesフォルダではありません。“続ける”をクリックしてやり直してください。"
+            "value" : "選択したフォルダはMessagesフォルダではありません。“続ける”をクリックしてやり直してください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "선택한 폴더가 ‘Messages’ 폴더가 아닙니다. 계속을 클릭하여 다시 시도하십시오."
+            "value" : "선택한 폴더는 ‘Messages’ 폴더가 아닙니다. ‘계속’을 클릭하여 다시 시도하십시오."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "所选的不是“Messages”文件夹。请点按“继续”重试。"
+            "value" : "你选择的不是“Messages”文件夹。请点按“继续”重试。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "那不是「Messages」檔案夾。請按一下「繼續」再試一次。"
+            "value" : "你選擇的不是「Messages」檔案夾。請按一下「繼續」再試一次。"
           }
         }
       }
@@ -20168,43 +20168,43 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$(years)@ fehlt in der Tabelle, weil ihr nicht beide mindestens %2$(minimum)lld-mal geantwortet habt."
+            "value" : "%1$(years)@ fehlt in der Tabelle, weil mindestens eine Person in diesem Jahr weniger als %2$(minimum)lld-mal geantwortet hat."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$(years)@ no aparece en la tabla porque al menos una de las dos partes respondió menos de %2$(minimum)lld veces."
+            "value" : "%1$(years)@ no aparece en la tabla porque al menos uno de los dos respondió menos de %2$(minimum)lld veces ese año."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Année absente du tableau : %1$(years)@. L’un de vous au moins a répondu moins de %2$(minimum)lld fois."
+            "value" : "%1$(years)@ ne figure pas dans le tableau, car au moins l’un de vous deux a répondu moins de %2$(minimum)lld fois cette année-là."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$(years)@は、少なくとも一方の返信が%2$(minimum)lld回未満のため、表に含まれていません。"
+            "value" : "%1$(years)@年は、自分または相手の返信が%2$(minimum)lld件未満だったため、表に表示していません。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "한 명 이상의 답장이 %2$(minimum)lld번 미만이어서 표에서 제외된 연도: %1$(years)@"
+            "value" : "나 또는 상대방의 답장이 %2$(minimum)lld개 미만이라 %1$(years)@년은 표에서 제외했습니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "表格中未列出%1$(years)@，因为至少有一方的回复少于%2$(minimum)lld次。"
+            "value" : "%1$(years)@年未列入表格，因为这一年至少有一方回复了不到%2$(minimum)lld次。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "表格未列出%1$(years)@，因為你們至少有一方的回覆次數少於%2$(minimum)lld次。"
+            "value" : "%1$(years)@年未列入表格，因為這一年至少有一方回覆不到%2$(minimum)lld次。"
           }
         }
       }
@@ -20222,43 +20222,43 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$(years)@ fehlen in der Tabelle, weil ihr nicht beide mindestens %2$(minimum)lld-mal geantwortet habt."
+            "value" : "%1$(years)@ fehlen in der Tabelle, weil in jedem dieser Jahre mindestens eine Person weniger als %2$(minimum)lld-mal geantwortet hat."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$(years)@ no aparecen en la tabla porque al menos una de las dos partes respondió menos de %2$(minimum)lld veces."
+            "value" : "%1$(years)@ no aparecen en la tabla porque en cada uno de esos años al menos uno de los dos respondió menos de %2$(minimum)lld veces."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Années absentes du tableau : %1$(years)@. L’un de vous au moins a répondu moins de %2$(minimum)lld fois."
+            "value" : "%1$(years)@ ne figurent pas dans le tableau, car pour chacune de ces années, au moins l’un de vous deux a répondu moins de %2$(minimum)lld fois."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$(years)@は、少なくとも一方の返信が%2$(minimum)lld回未満のため、表に含まれていません。"
+            "value" : "%1$(years)@年は、自分または相手の返信が%2$(minimum)lld件未満だったため、表に表示していません。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "한 명 이상의 답장이 %2$(minimum)lld번 미만이어서 표에서 제외된 연도: %1$(years)@"
+            "value" : "나 또는 상대방의 답장이 %2$(minimum)lld개 미만이라 %1$(years)@년은 표에서 제외했습니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "表格中未列出%1$(years)@，因为至少有一方的回复少于%2$(minimum)lld次。"
+            "value" : "%1$(years)@年未列入表格，因为每年至少有一方回复了不到%2$(minimum)lld次。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "表格未列出%1$(years)@，因為你們至少有一方的回覆次數少於%2$(minimum)lld次。"
+            "value" : "%1$(years)@年未列入表格，因為每年至少有一方回覆不到%2$(minimum)lld次。"
           }
         }
       }
@@ -20330,19 +20330,19 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Du reagierst am meisten auf"
+            "value" : "Wem du die meisten Reaktionen schickst"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A quién reaccionas más"
+            "value" : "A quién envías más reacciones"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vous réagissez le plus à"
+            "value" : "À qui vous envoyez le plus de réactions"
           }
         },
         "ja" : {
@@ -20354,19 +20354,19 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "내가 가장 많이 반응한 사람"
+            "value" : "내가 반응을 가장 많이 보낸 사람"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你最常点回的人"
+            "value" : "你最常点回谁的信息"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你最常回應的人"
+            "value" : "你最常回應誰的訊息"
           }
         }
       }
@@ -20384,19 +20384,19 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Du reagierst mit"
+            "value" : "Deine häufigsten Reaktionen"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reaccionas con"
+            "value" : "Tus reacciones más frecuentes"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vous réagissez avec"
+            "value" : "Vos réactions les plus fréquentes"
           }
         },
         "ja" : {
@@ -20462,7 +20462,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "내 답장 시간 중앙값"
+            "value" : "내 답장 시간(중앙값)"
           }
         },
         "zh-Hans" : {
@@ -20498,7 +20498,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tu proporción"
+            "value" : "Tu participación"
           }
         },
         "fr" : {
@@ -20510,25 +20510,25 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "自分の割合"
+            "value" : "自分が送信した割合"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "내 비율"
+            "value" : "내가 보낸 비율"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你的占比"
+            "value" : "你发送的信息"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你的佔比"
+            "value" : "你傳送的訊息"
           }
         }
       }
