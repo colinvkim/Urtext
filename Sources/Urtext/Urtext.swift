@@ -11,7 +11,7 @@ struct Urtext: App {
         UrtextScenes { UpdateSettings(updater: updaterController.updater) }
             .commands {
                 CommandGroup(after: .appInfo) {
-                    CheckForUpdatesButton("Check for Updates…", updater: updaterController.updater)
+                    CheckForUpdatesButton(.checkForUpdatesEllipsis, updater: updaterController.updater)
                 }
             }
     }

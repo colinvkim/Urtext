@@ -30,7 +30,7 @@ struct OnboardingView: View {
         .toolbar {
             if model.exit == .back {
                 ToolbarItem(placement: .navigation) {
-                    Button("Back", systemImage: "chevron.left", action: model.back)
+                    Button(.back, systemImage: "chevron.left", action: model.back)
                 }
             }
         }
@@ -38,35 +38,35 @@ struct OnboardingView: View {
 
     @ViewBuilder private var cancelButton: some View {
         if model.exit == .cancel {
-            ActionButton(title: "Cancel", action: model.back).keyboardShortcut(.cancelAction)
+            ActionButton(title: .cancel, action: model.back).keyboardShortcut(.cancelAction)
         }
     }
 
     private var welcome: some View {
-        OnboardingPage(title: "Welcome to Urtext") {
+        OnboardingPage(title: .welcomeTitle) {
             model.access.icon(size: 128)
         } message: {
-            Text("Explore your Messages history.")
+            Text(.welcomeMessage)
         } actions: {
-            ActionButton(title: "Get Started", isPrimary: true, action: model.checkAccess)
+            ActionButton(title: .getStarted, isPrimary: true, action: model.checkAccess)
         }
     }
 
     @ViewBuilder private func messagesAccess(_ step: MessagesAccessStep) -> some View {
         if step == .chooseFolder || step == .wrongFolder {
-            OnboardingPage(title: "Allow access to Messages") {
+            OnboardingPage(title: .allowMessagesTitle) {
                 messagesFolderIcon
             } message: {
-                Text("The **Messages** folder will already be open in the next window. Just click **Allow Access**.")
+                Text(.allowMessagesMessage)
             } actions: {
-                ActionButton(title: "Continue…", isPrimary: true) {
+                ActionButton(title: .continueEllipsis, isPrimary: true) {
                     Task { await model.chooseFolder() }
                 }
                 cancelButton
             } footnote: {
                 if step == .wrongFolder {
                     Label {
-                        Text("That wasn’t the Messages folder. Click Continue to try again.").foregroundStyle(.primary)
+                        Text(.wrongFolder).foregroundStyle(.primary)
                     } icon: {
                         Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                     }
@@ -91,7 +91,7 @@ struct OnboardingView: View {
 
     private func settingsGuide(settingsOpened: Bool) -> some View {
         let folder = model.access.settings == .messagesFolder
-        return OnboardingPage(title: folder ? "Check folder access" : "Allow Full Disk Access") {
+        return OnboardingPage(title: folder ? .checkFolderTitle : .fullDiskAccessTitle) {
             if folder {
                 messagesFolderIcon
             } else {
@@ -99,21 +99,21 @@ struct OnboardingView: View {
             }
         } message: {
             if folder {
-                Text("Urtext still can’t read your history. In Files & Folders, add the Messages folder to Urtext’s protected folders.")
+                Text(.checkFolderMessage)
             } else {
                 FullDiskAccessSteps(settingsOpened: settingsOpened)
             }
         } actions: {
-            ActionButton(title: folder ? "Open Files & Folders" : "Open System Settings",
+            ActionButton(title: folder ? .openFilesAndFolders : .openSystemSettings,
                          isPrimary: true, action: model.openSettings)
             if settingsOpened {
-                ActionButton(title: "Reopen Urtext", action: model.access.relaunch)
+                ActionButton(title: .reopenUrtext, action: model.access.relaunch)
             }
             cancelButton
         } footnote: {
             if settingsOpened {
                 Label {
-                    Text("Waiting for access. If you’ve already allowed it, reopen Urtext.")
+                    Text(.waitingForAccess)
                 } icon: {
                     ProgressView().controlSize(.small)
                 }
@@ -123,26 +123,26 @@ struct OnboardingView: View {
 
     private var missingDatabase: some View {
         ContentUnavailableView {
-            Label("No Messages history on this Mac", systemImage: "bubble.left.and.bubble.right")
+            Label(.noHistoryTitle, systemImage: "bubble.left.and.bubble.right")
         } description: {
-            Text("Open a copy of the Messages database from another Mac.")
+            Text(.noHistoryMessage)
         } actions: {
             ActionStack {
-                ActionButton(title: "Open Database…", isPrimary: true) { model.store.isChoosingDatabase = true }
+                ActionButton(title: .openDatabase, isPrimary: true) { model.store.isChoosingDatabase = true }
                 cancelButton
             }
         }
     }
 
     private var contacts: some View {
-        OnboardingPage(title: "Show names and photos?") {
+        OnboardingPage(title: .showNamesTitle) {
             HeroSymbol(name: "person.crop.circle").foregroundStyle(.tint)
         } message: {
-            Text("Use Contacts to show names and photos instead of phone numbers and email addresses.")
+            Text(.showNamesMessage)
         } actions: {
             Group {
-                ActionButton(title: "Use Contacts", isPrimary: true) { Task { await model.answerContacts(use: true) } }
-                ActionButton(title: "Not Now") { Task { await model.answerContacts(use: false) } }
+                ActionButton(title: .useContacts, isPrimary: true) { Task { await model.answerContacts(use: true) } }
+                ActionButton(title: .notNow) { Task { await model.answerContacts(use: false) } }
             }
             .disabled(model.isAnsweringContacts)
         }
@@ -151,7 +151,7 @@ struct OnboardingView: View {
     private var importing: some View {
         VStack(spacing: 18) {
             ProgressView().controlSize(.large)
-            Text("Reading your messages…")
+            Text(.readingYourMessages)
                 .font(.title3)
                 .foregroundStyle(.secondary)
         }
@@ -159,7 +159,7 @@ struct OnboardingView: View {
 }
 
 private struct OnboardingPage<Hero: View, Message: View, Actions: View, Footnote: View>: View {
-    let title: String
+    let title: LocalizedStringResource
     @ViewBuilder var hero: Hero
     @ViewBuilder var message: Message
     @ViewBuilder var actions: Actions
@@ -192,14 +192,14 @@ private struct OnboardingPage<Hero: View, Message: View, Actions: View, Footnote
 }
 
 extension OnboardingPage where Footnote == EmptyView {
-    init(title: String, @ViewBuilder hero: () -> Hero, @ViewBuilder message: () -> Message,
+    init(title: LocalizedStringResource, @ViewBuilder hero: () -> Hero, @ViewBuilder message: () -> Message,
          @ViewBuilder actions: () -> Actions) {
         self.init(title: title, hero: hero, message: message, actions: actions) { EmptyView() }
     }
 }
 
 extension OnboardingPage where Actions == EmptyView, Footnote == EmptyView {
-    init(title: String, @ViewBuilder hero: () -> Hero, @ViewBuilder message: () -> Message) {
+    init(title: LocalizedStringResource, @ViewBuilder hero: () -> Hero, @ViewBuilder message: () -> Message) {
         self.init(title: title, hero: hero, message: message, actions: { EmptyView() })
     }
 }
@@ -217,7 +217,7 @@ private struct ActionStack<Content: View>: View {
 }
 
 private struct ActionButton: View {
-    let title: String
+    let title: LocalizedStringResource
     var isPrimary = false
     let action: () -> Void
 
@@ -245,13 +245,13 @@ private struct AccessGranted: View {
     @State private var landed = false
 
     var body: some View {
-        OnboardingPage(title: "Access granted") {
+        OnboardingPage(title: .accessGranted) {
             HeroSymbol(name: "checkmark.circle.fill")
                 .foregroundStyle(.tint)
                 .symbolEffect(.bounce, value: landed)
                 .onAppear { landed = true }
         } message: {
-            Text("Reading your messages…")
+            Text(.readingYourMessages)
         }
     }
 }
@@ -261,13 +261,13 @@ private struct FullDiskAccessSteps: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            row(1, "Open System Settings", isDone: settingsOpened)
-            row(2, "Drag Urtext into the list")
-            row(3, "Turn it on")
+            row(1, .openSystemSettings, isDone: settingsOpened)
+            row(2, .dragUrtext)
+            row(3, .turnItOn)
         }
     }
 
-    private func row(_ number: Int, _ text: String, isDone: Bool = false) -> some View {
+    private func row(_ number: Int, _ text: LocalizedStringResource, isDone: Bool = false) -> some View {
         Label {
             Text(text).foregroundStyle(isDone ? .secondary : .primary)
         } icon: {
@@ -275,7 +275,7 @@ private struct FullDiskAccessSteps: View {
                 .foregroundStyle(.tint)
                 .contentTransition(.symbolEffect(.replace))
         }
-        .accessibilityLabel(isDone ? "Done: \(text)" : "Step \(number): \(text)")
+        .accessibilityLabel(isDone ? .stepDone(step: String(localized: text)) : .stepNumber(number: number, step: String(localized: text)))
     }
 }
 
@@ -297,7 +297,7 @@ private struct DragIllustration: View {
 
     private var settingsList: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label("Full Disk Access", systemImage: "internaldrive.fill")
+            Label(.fullDiskAccess, systemImage: "internaldrive.fill")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
             VStack(spacing: 0) {
@@ -308,7 +308,7 @@ private struct DragIllustration: View {
                 Divider().padding(.leading, 38)
                 row(isOn: true) {
                     access.icon(size: 20)
-                    Text("Urtext").font(.callout)
+                    Text(verbatim: "Urtext").font(.callout)
                 }
             }
             .background(.background, in: .rect(cornerRadius: 10, style: .continuous))
@@ -323,7 +323,7 @@ private struct DragIllustration: View {
         HStack(spacing: 8) {
             label()
             Spacer(minLength: 0)
-            Toggle("", isOn: .constant(isOn))
+            Toggle(isOn: .constant(isOn)) { EmptyView() }
                 .toggleStyle(.switch)
                 .controlSize(.mini)
                 .labelsHidden()

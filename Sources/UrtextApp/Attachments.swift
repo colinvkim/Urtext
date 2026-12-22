@@ -5,12 +5,12 @@ struct AttachmentsCard: View {
     let store: AppStore
     let summary: AttachmentSummary
     var names = DirectionNames()
-    var subtitle: String? = nil
+    var subtitle: LocalizedStringResource? = nil
 
     var body: some View {
-        ReportSection(title: "Attachments", subtitle: subtitle) {
+        ReportSection(title: .attachments, subtitle: subtitle) {
             if summary.counts.isEmpty {
-                Text("No attachments in this period.").foregroundStyle(.secondary)
+                Text(.noAttachments).foregroundStyle(.secondary)
             } else {
                 VStack(alignment: .leading, spacing: 20) {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 32)], alignment: .leading, spacing: 16) {
@@ -38,8 +38,8 @@ struct AttachmentsCard: View {
                     Text(count.kind.name)
                 }
                 Spacer(minLength: 0)
-                Text("\(names.sent) \(count.sent.formatted())")
-                Text("\(names.received) \(count.received.formatted())").foregroundStyle(.secondary)
+                Text(verbatim: "\(names.sent) \(count.sent.formatted())")
+                Text(verbatim: "\(names.received) \(count.received.formatted())").foregroundStyle(.secondary)
             }
             .monospacedDigit()
             .lineLimit(1)
@@ -50,10 +50,12 @@ struct AttachmentsCard: View {
 
     @ViewBuilder private var senders: some View {
         if !summary.photoSenders.isEmpty {
-            PeopleCounts(store: store, title: "Send you the most photos", counts: summary.photoSenders, noun: "photo")
+            PeopleCounts(store: store, title: .sendYouMostPhotos, counts: summary.photoSenders) { .photoCount(count: $0) }
         }
         if !summary.voiceMessageSenders.isEmpty {
-            PeopleCounts(store: store, title: "Send you the most voice messages", counts: summary.voiceMessageSenders, noun: "voice message")
+            PeopleCounts(store: store, title: .sendYouMostVoiceMessages, counts: summary.voiceMessageSenders) {
+                .voiceMessageCount(count: $0)
+            }
         }
     }
 }

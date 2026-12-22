@@ -82,6 +82,8 @@ final class AppStore {
         self.messageLoader = messageLoader
         self.contactAccess = contactAccess()
         var calendar = Calendar(identifier: .gregorian)
+        // Without a locale, a calendar's weekday names are in English.
+        calendar.locale = .autoupdatingCurrent
         calendar.timeZone = .current
         calendar.firstWeekday = 2
         self.calendar = calendar
@@ -94,12 +96,12 @@ final class AppStore {
     func person(_ id: String) -> Person? { directory.people[id] }
     func group(_ id: String) -> Conversation? { directory.groups[id] }
 
-    func personName(_ id: String) -> String { person(id)?.name ?? "Unknown sender" }
+    func personName(_ id: String) -> String { person(id)?.name ?? String(localized: .unknownSender) }
 
     func contactPhoto(for personID: String) -> Data? { directory.photos[personID] }
 
     func participantName(_ participant: ParticipantStatistics) -> String {
-        participant.isMe ? "You" : personName(participant.id)
+        participant.isMe ? String(localized: .you) : personName(participant.id)
     }
 
     var periodDescription: String? {
@@ -286,7 +288,7 @@ final class AppStore {
         let changed = ids.filter { choices[keyPath: list].contains($0) != hidden }
         if hidden { choices[keyPath: list].formUnion(changed) } else { choices[keyPath: list].subtract(changed) }
         choices.save(to: defaults)
-        registerUndo(undoManager, named: hidden ? "Hide" : "Show") { [weak undoManager] in
+        registerUndo(undoManager, named: hidden ? .hideAction : .showAction) { [weak undoManager] in
             $0.setHidden(!hidden, changed, in: list, undoManager: undoManager)
         }
         refreshStatistics(rebuildEngine: true)
@@ -336,7 +338,7 @@ final class AppStore {
         guard choices.separatedCards.contains(card) != separate else { return }
         if separate { choices.separatedCards.insert(card) } else { choices.separatedCards.remove(card) }
         choices.save(to: defaults)
-        registerUndo(undoManager, named: separate ? "Show Addresses Separately" : "Combine Addresses") { [weak undoManager] in
+        registerUndo(undoManager, named: separate ? .showAddressesSeparately : .combineAddresses) { [weak undoManager] in
             $0.setAddressesSeparate(!separate, card: card, undoManager: undoManager)
         }
         rebuildDirectory()
@@ -401,7 +403,7 @@ final class AppStore {
     }
 
     /// Undo applies only to the database it was registered against.
-    private func registerUndo(_ undoManager: UndoManager?, named name: String, _ undo: @escaping @MainActor (AppStore) -> Void) {
+    private func registerUndo(_ undoManager: UndoManager?, named name: LocalizedStringResource, _ undo: @escaping @MainActor (AppStore) -> Void) {
         guard let undoManager else { return }
         undoManagers.add(undoManager)
         let url = databaseURL
@@ -411,7 +413,7 @@ final class AppStore {
                 undo(store)
             }
         }
-        if !undoManager.isUndoing, !undoManager.isRedoing { undoManager.setActionName(name) }
+        if !undoManager.isUndoing, !undoManager.isRedoing { undoManager.setActionName(String(localized: name)) }
     }
 
     // MARK: Forgetting

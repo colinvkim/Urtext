@@ -1,0 +1,60 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "NSContactsUsageDescription" : {
+      "comment" : "Shown by macOS when Urtext asks for access to Contacts. Apple's Contacts app; use its name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Urtext uses Contacts to show names and saved photos for phone numbers and email addresses. Contact information stays on this Mac."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Urtext verwendet „Kontakte“, um Namen und gesicherte Fotos zu Telefonnummern und E-Mail-Adressen anzuzeigen. Die Kontaktinformationen bleiben auf diesem Mac."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Urtext usa Contactos para mostrar los nombres y las fotos guardadas de los números de teléfono y las direcciones de correo. La información de los contactos permanece en este Mac."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Urtext utilise Contacts pour afficher les noms et les photos enregistrées associés aux numéros de téléphone et aux adresses e-mail. Les coordonnées restent sur ce Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Urtextは“連絡先”を使用して、電話番号やメールアドレスに対応する名前と保存されている写真を表示します。連絡先の情報がこのMacの外に送信されることはありません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Urtext는 연락처를 사용하여 전화번호 및 이메일 주소에 해당하는 이름과 저장된 사진을 표시합니다. 연락처 정보는 이 Mac 외부로 전송되지 않습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Urtext使用“联系人”为电话号码和电子邮件地址显示姓名和已存储的照片。联系人信息只保留在此Mac上。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Urtext使用「聯絡人」，為電話號碼和電子郵件地址顯示名稱和已儲存的照片。聯絡人資訊只會保留在此Mac上。"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.1"
+}

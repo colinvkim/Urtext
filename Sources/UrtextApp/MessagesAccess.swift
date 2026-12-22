@@ -42,8 +42,8 @@ struct MessagesAccessController {
         panel.canChooseFiles = false
         panel.canCreateDirectories = false
         panel.directoryURL = folder
-        panel.message = "Click Allow Access to let Urtext read your Messages folder. You don’t need to select any files."
-        panel.prompt = "Allow Access"
+        panel.message = String(localized: .allowAccessPanel)
+        panel.prompt = String(localized: .allowAccess)
         if let window = NSApp.mainWindow ?? NSApp.windows.first(where: \.canBecomeMain) {
             return await panel.beginSheetModal(for: window) == .OK ? panel.url : nil
         }
@@ -121,10 +121,10 @@ struct DraggableAppIcon: View {
             .onHover { isHovering = $0 }
             .pointerStyle(.grabIdle)
             .onDrag { access.dragProvider() } preview: { access.icon(size: size) }
-            .help("Drag into the Full Disk Access list")
+            .help(.dragHint)
             .accessibilityElement()
-            .accessibilityLabel("Urtext app icon")
-            .accessibilityHint("Drag into the Full Disk Access list in System Settings")
+            .accessibilityLabel(.appIcon)
+            .accessibilityHint(.dragAccessibilityHint)
     }
 }
 
@@ -224,12 +224,12 @@ private struct HelperContent: View {
             case .fullDiskAccess:
                 HStack(spacing: 14) {
                     DraggableAppIcon(access: access, size: 72)
-                    Text("Drag Urtext into the list, then turn it on.")
+                    Text(.dragThenTurnOn)
                         .font(.headline)
                         .fixedSize()
                 }
             }
-            Button("Close", systemImage: "xmark", action: close)
+            Button(.close, systemImage: "xmark", action: close)
                 .labelStyle(.iconOnly)
                 .buttonStyle(.glass)
                 .buttonBorderShape(.circle)
@@ -258,31 +258,31 @@ private struct FolderInstructions: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("Files & Folders", systemImage: "folder.fill")
+            Label(.filesAndFolders, systemImage: "folder.fill")
                 .font(.headline)
                 .foregroundStyle(.tint)
             VStack(alignment: .leading, spacing: 6) {
-                Text("Click ⓘ next to Urtext. If Urtext isn’t listed, click + to add it.")
-                copyButton("Copy App Path", url: access.appURL)
+                Text(.helperFindUrtext)
+                copyButton(.copyAppPath, url: access.appURL)
             }
             Divider()
             VStack(alignment: .leading, spacing: 6) {
-                Text("Under **Access to Protected Folders**, turn on Messages. If it’s missing, click +, choose **~/Library/Messages** and click Continue.")
-                copyButton("Copy Folder Path", url: access.databaseURL.deletingLastPathComponent())
+                Text(.helperTurnOnMessages)
+                copyButton(.copyFolderPath, url: access.databaseURL.deletingLastPathComponent())
             }
-            Text("In either picker, press ⇧⌘G, paste the path and press Return.")
+            Text(.helperPastePath)
                 .font(.callout)
                 .foregroundStyle(.secondary)
         }
     }
 
-    private func copyButton(_ title: String, url: URL) -> some View {
+    private func copyButton(_ title: LocalizedStringResource, url: URL) -> some View {
         Button {
             let board = NSPasteboard.general
             board.clearContents()
             copied = board.setString(url.path, forType: .string) ? url : nil
         } label: {
-            Label(copied == url ? "Copied" : title, systemImage: copied == url ? "checkmark" : "doc.on.doc")
+            Label(copied == url ? .copied : title, systemImage: copied == url ? "checkmark" : "doc.on.doc")
         }
         .buttonStyle(.glass)
         .controlSize(.small)

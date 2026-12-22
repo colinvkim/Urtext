@@ -3,11 +3,11 @@ import SwiftUI
 import UrtextApp
 
 struct CheckForUpdatesButton: View {
-    let title: LocalizedStringKey
+    let title: LocalizedStringResource
     let updater: SPUUpdater
     @StateObject private var status: UpdaterStatus
 
-    init(_ title: LocalizedStringKey, updater: SPUUpdater) {
+    init(_ title: LocalizedStringResource, updater: SPUUpdater) {
         self.title = title
         self.updater = updater
         _status = StateObject(wrappedValue: UpdaterStatus(updater: updater))
@@ -31,20 +31,20 @@ struct UpdateSettings: View {
 
     var body: some View {
         LabeledContent {
-            CheckForUpdatesButton("Check for Updates", updater: updater)
+            CheckForUpdatesButton(.checkForUpdates, updater: updater)
         } label: {
-            SettingLabel(title: "Urtext", symbol: "arrow.triangle.2.circlepath", color: .green, detail: version)
+            SettingLabel(title: Text(verbatim: "Urtext"), symbol: "arrow.triangle.2.circlepath", color: .green, detail: Text(version))
         }
-        Toggle("Automatically check for updates", isOn: Binding(
+        Toggle(.automaticallyCheckForUpdates, isOn: Binding(
             get: { status.checksAutomatically },
             set: { updater.automaticallyChecksForUpdates = $0 }))
     }
 
-    private var version: String {
+    private var version: LocalizedStringResource {
         let info = Bundle.main.infoDictionary
         let version = info?["CFBundleShortVersionString"] as? String ?? ""
         let build = info?["CFBundleVersion"] as? String ?? ""
-        return "Version \(version) (\(build))"
+        return .version(version: version, build: build)
     }
 }
 

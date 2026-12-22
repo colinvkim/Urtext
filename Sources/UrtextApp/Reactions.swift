@@ -11,8 +11,7 @@ struct TapbackGlyph: View {
             case .emoji(let emoji?):
                 Text(emoji).font(.system(size: size * 0.85))
             case .laughed:
-                VStack(spacing: -size * 0.14) { Text("HA"); Text("HA") }
-                    .font(.system(size: max(size * 0.38, 8.5), weight: .heavy, design: .rounded))
+                laugh
                     .foregroundStyle(.tint)
             default:
                 Image(systemName: symbol)
@@ -22,6 +21,32 @@ struct TapbackGlyph: View {
         }
         .frame(width: size * 1.2, height: size * 1.2)
         .accessibilityLabel(tapback.name)
+    }
+
+    /// Messages draws this one as a word in the app's language: "HA" over a smaller "HA", a big 哈 with
+    /// a small one at its lower right, or a single 笑.
+    private var laugh: some View {
+        let parts = String(localized: .reactionLaughSymbol).split(separator: "\n").map(String.init)
+        return Group {
+            if parts.count < 2 {
+                laughText(parts.first ?? "", scale: 0.8)
+            } else if parts[0].count > 1 {
+                VStack(spacing: -size * 0.17) {
+                    laughText(parts[0], scale: 0.5)
+                    laughText(parts[1], scale: 0.4)
+                }
+            } else {
+                HStack(alignment: .bottom, spacing: -size * 0.03) {
+                    laughText(parts[0], scale: 0.62).padding(.bottom, size * 0.2)
+                    laughText(parts[1], scale: 0.44)
+                }
+            }
+        }
+        .fixedSize()
+    }
+
+    private func laughText(_ text: String, scale: CGFloat) -> some View {
+        Text(verbatim: text).font(.system(size: size * scale, weight: .heavy, design: .rounded))
     }
 
     private var symbol: String {
@@ -48,7 +73,7 @@ struct TapbackStrip: View {
                     TapbackGlyph(tapback: item.tapback, size: 18)
                     Text(item.count.formatted()).monospacedDigit().foregroundStyle(.secondary)
                 }
-                .help("\(item.tapback.name), \(item.count.formatted())")
+                .help(.reactionTooltip(name: item.tapback.name, count: item.count))
                 .accessibilityElement(children: .combine)
             }
         }
@@ -61,14 +86,14 @@ struct ReactionsCard: View {
     let summary: ReactionSummary
 
     var body: some View {
-        ReportSection(title: "Reactions", subtitle: "Including groups") {
+        ReportSection(title: .reactions, subtitle: .includingGroups) {
             if summary.isEmpty {
-                Text("No reactions in this period.").foregroundStyle(.secondary)
+                Text(.noReactions).foregroundStyle(.secondary)
             } else {
                 VStack(alignment: .leading, spacing: 20) {
                     if !summary.mine.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("You react with").font(.subheadline).foregroundStyle(.secondary)
+                            Text(.youReactWith).font(.subheadline).foregroundStyle(.secondary)
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 56), spacing: 6)], alignment: .leading, spacing: 10) {
                                 ForEach(summary.mine.prefix(8)) { tile($0) }
                             }
@@ -84,8 +109,8 @@ struct ReactionsCard: View {
     }
 
     @ViewBuilder private var lists: some View {
-        PeopleCounts(store: store, title: "React to you most", counts: summary.reactingToMe, noun: "reaction")
-        PeopleCounts(store: store, title: "You react to most", counts: summary.reactedToByMe, noun: "reaction")
+        PeopleCounts(store: store, title: .reactToYouMost, counts: summary.reactingToMe) { .reactionCount(count: $0) }
+        PeopleCounts(store: store, title: .youReactToMost, counts: summary.reactedToByMe) { .reactionCount(count: $0) }
     }
 
     private func tile(_ item: TapbackCount) -> some View {
@@ -94,7 +119,7 @@ struct ReactionsCard: View {
             Text(item.count.formatted(.number.notation(.compactName)))
                 .font(.caption).monospacedDigit().foregroundStyle(.secondary)
         }
-        .help("\(item.tapback.name), \(item.count.formatted())")
+        .help(.reactionTooltip(name: item.tapback.name, count: item.count))
         .accessibilityElement(children: .combine)
     }
 }
@@ -105,9 +130,9 @@ struct ConversationReactions: View {
     let them: String
 
     var body: some View {
-        ReportSection(title: "Reactions") {
+        ReportSection(title: .reactions) {
             if summary.isEmpty {
-                Text("No reactions in this period.").foregroundStyle(.secondary)
+                Text(.noReactions).foregroundStyle(.secondary)
             } else {
                 VStack(alignment: .leading, spacing: 18) {
                     ViewThatFits(in: .horizontal) {
@@ -121,7 +146,7 @@ struct ConversationReactions: View {
     }
 
     @ViewBuilder private var sides: some View {
-        side("You", summary.mine)
+        side(String(localized: .you), summary.mine)
         side(them, summary.theirs)
     }
 
@@ -129,7 +154,7 @@ struct ConversationReactions: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title).font(.subheadline).foregroundStyle(.secondary)
             if counts.isEmpty {
-                Text("None").foregroundStyle(.tertiary)
+                Text(.noneValue).foregroundStyle(.tertiary)
             } else {
                 TapbackStrip(counts: counts)
             }
@@ -139,7 +164,7 @@ struct ConversationReactions: View {
 
     private var reactors: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Who reacts most").font(.subheadline).foregroundStyle(.secondary)
+            Text(.whoReactsMost).font(.subheadline).foregroundStyle(.secondary)
             ParticipantMeters(store: store, participants: Array(summary.reactors.prefix(5)))
         }
     }

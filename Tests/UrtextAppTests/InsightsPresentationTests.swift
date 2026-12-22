@@ -13,10 +13,10 @@ struct InsightsPresentationTests {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try #require(TimeZone(identifier: "America/Los_Angeles"))
         let highlight = StatisticsHighlight.busiestMonth(date, messages: 12, isTie: true)
-        #expect(highlight.sentence(calendar: calendar, locale: locale, name: { $0 })
+        #expect(String(localized: highlight.sentence(calendar: calendar, locale: locale, name: { $0 }))
                 == "December 2025 tied for your busiest month, with 12 messages.")
         calendar.timeZone = try #require(TimeZone(secondsFromGMT: 0))
-        #expect(highlight.sentence(calendar: calendar, locale: locale, name: { $0 })
+        #expect(String(localized: highlight.sentence(calendar: calendar, locale: locale, name: { $0 }))
                 == "January 2026 tied for your busiest month, with 12 messages.")
     }
 
@@ -26,7 +26,7 @@ struct InsightsPresentationTests {
         let sentence = highlight.sentence(calendar: Calendar(identifier: .gregorian), locale: locale) { id in
             id == "a" ? "Alex" : "Someone else"
         }
-        #expect(sentence == "Your busiest direct chat was with Alex (1 message).")
+        #expect(String(localized: sentence) == "Your busiest direct chat was with Alex (1 message).")
     }
 
     @Test("Streak and fastest reply highlights keep their conversational wording")
@@ -35,11 +35,11 @@ struct InsightsPresentationTests {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try #require(TimeZone(secondsFromGMT: 0))
         let streak = StatisticsHighlight.longestStreak(personID: "a", streak: DayStreak(start: start, days: 14))
-        #expect(streak.sentence(calendar: calendar, locale: locale, name: { _ in "Alex" })
+        #expect(String(localized: streak.sentence(calendar: calendar, locale: locale, name: { _ in "Alex" }))
                 == "You and Alex talked 14 days in a row, starting June 3.")
         let replies = ReplyTime(median: 250, samples: 20)
         let fastest = StatisticsHighlight.quickestReplier(personID: "a", replies: replies)
-        #expect(fastest.sentence(calendar: calendar, locale: locale, name: { _ in "Alex" })
+        #expect(String(localized: fastest.sentence(calendar: calendar, locale: locale, name: { _ in "Alex" }))
                 == "Alex replies fastest, usually within 4 min.")
     }
 

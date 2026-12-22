@@ -53,7 +53,7 @@ final class ConversationDirectory {
             group.displayName = choices.groupLabels[group.id] ?? group.title
             if group.displayName == nil {
                 let names = group.participantIDs.compactMap { people[$0]?.name }
-                if !names.isEmpty { group.displayName = names.joined(separator: ", ") }
+                if !names.isEmpty { group.displayName = names.formatted(.list(type: .and, width: .narrow)) }
             }
             groups[group.id] = group
         }

@@ -15,7 +15,7 @@ struct ContentView: View {
             if onboarding.step == .finished, store.dataset != nil {
                 NavigationSplitView(columnVisibility: $columnVisibility) {
                     Sidebar(store: store)
-                        .searchable(text: Bindable(store.navigation).search, placement: .sidebar, prompt: "Search")
+                        .searchable(text: Bindable(store.navigation).search, placement: .sidebar, prompt: Text(.search))
                         .searchFocused($isSearchFocused)
                         .onSubmit(of: .search) {
                             store.openFirstSearchResult()
@@ -47,8 +47,8 @@ struct ContentView: View {
                 OnboardingView(model: onboarding)
             }
         }
-        .alert("Couldn’t Import Messages", isPresented: isShowingFailure) {
-            Button("OK", role: .cancel) {}
+        .alert(.couldNotImport, isPresented: isShowingFailure) {
+            Button(.ok, role: .cancel) {}
         } message: {
             if let message = store.importFailure { Text(message) }
         }
@@ -82,9 +82,9 @@ struct ContentView: View {
         ToolbarItem(placement: .primaryAction) { DateRangeMenu(store: store) }
         ToolbarSpacer(.fixed, placement: .primaryAction)
         ToolbarItem(placement: .primaryAction) {
-            Button("Refresh", systemImage: "arrow.clockwise", action: store.reload)
+            Button(.refresh, systemImage: "arrow.clockwise", action: store.reload)
                 .disabled(store.isImporting)
-                .help("Read \(store.databaseURL?.databaseName ?? "messages") again")
+                .help(store.databaseURL.map { .readAgain(name: $0.databaseName) } ?? .readMessagesAgain)
         }
     }
 
@@ -127,11 +127,11 @@ extension FocusedValues {
 }
 
 extension AppSection {
-    var title: String {
+    var title: LocalizedStringResource {
         switch self {
-        case .overview: "Overview"
-        case .people: "People"
-        case .groups: "Groups"
+        case .overview: .overview
+        case .people: .people
+        case .groups: .groups
         }
     }
 
@@ -163,12 +163,12 @@ private struct Sidebar: View {
         List(selection: Binding<AppSection?> { store.navigation.section } set: { if let section = $0 { store.navigation.section = section } }) {
             if let results {
                 if !results.people.isEmpty {
-                    Section("People") {
+                    Section(.people) {
                         ForEach(results.people) { row($0.person, notes: $0.notes) }
                     }
                 }
                 if !results.groups.isEmpty {
-                    Section("Groups") {
+                    Section(.groups) {
                         ForEach(results.groups) { group in
                             row(.group(group.id), name: group.conversation.name, notes: group.notes) {
                                 Avatar(name: group.conversation.name, size: 20, isGroup: true)
@@ -181,7 +181,7 @@ private struct Sidebar: View {
                     Label(section.title, systemImage: section.symbol).tag(section)
                 }
                 if !store.topPeople.isEmpty {
-                    Section("Top People") {
+                    Section(.topPeopleSection) {
                         ForEach(store.topPeople) { row($0.person) }
                     }
                 }
@@ -231,13 +231,13 @@ private struct Sidebar: View {
             if store.isImporting {
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.small)
-                    Text("Reading messages…").frame(maxWidth: .infinity, alignment: .leading)
-                    Button("Stop", systemImage: "xmark.circle.fill", action: store.cancelLoading)
+                    Text(.readingMessages).frame(maxWidth: .infinity, alignment: .leading)
+                    Button(.stopReading, systemImage: "xmark.circle.fill", action: store.cancelLoading)
                         .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
                 }
             } else if let url = store.databaseURL, let dataset = store.dataset {
                 Text(url.databaseName).lineLimit(1).truncationMode(.middle)
-                Text("Imported \(dataset.importedAt, format: .relative(presentation: .named))")
+                Text(.importedWhen(when: DateLabels.relative(dataset.importedAt, calendar: store.calendar)))
                     .foregroundStyle(.secondary)
                 let warnings = dataset.notes.compactMap(ImportWarning.init)
                 if !warnings.isEmpty {
@@ -262,7 +262,7 @@ private struct ImportWarningsButton: View {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
                     .accessibilityHidden(true)
-                Text(plural(warnings.count, "import warning")).fontWeight(.medium)
+                Text(.importWarningCount(count: warnings.count)).fontWeight(.medium)
                 Image(systemName: "chevron.forward")
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(.tertiary)
@@ -274,7 +274,7 @@ private struct ImportWarningsButton: View {
         .buttonStyle(.plain)
         .popover(isPresented: $isShowingWarnings, arrowEdge: .leading) {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Import Warnings").font(.headline).accessibilityAddTraits(.isHeader)
+                Text(.importWarnings).font(.headline).accessibilityAddTraits(.isHeader)
                 ForEach(warnings.indices, id: \.self) { index in
                     if index > 0 { Divider() }
                     VStack(alignment: .leading, spacing: 3) {
@@ -297,21 +297,23 @@ private struct DateRangeMenu: View {
     @State private var start = Date.now
     @State private var end = Date.now
 
+    private var customTitle: String { store.periodDescription ?? String(localized: DatePreset.custom.title) }
+
     var body: some View {
         Menu {
-            Picker("Period", selection: Binding { store.displayedPreset } set: { store.choose($0) }) {
+            Picker(.periodPicker, selection: Binding { store.displayedPreset } set: { store.choose($0) }) {
                 ForEach(DatePreset.allCases.filter { $0 != .custom }) { Text($0.title).tag($0) }
-                if store.displayedPreset == .custom { Text(store.periodDescription ?? "Custom").tag(DatePreset.custom) }
+                if store.displayedPreset == .custom { Text(customTitle).tag(DatePreset.custom) }
             }
             .pickerStyle(.inline)
             .labelsHidden()
             Divider()
-            Button("Custom Range…") { isEditingCustom = true }
+            Button(.customRange) { isEditingCustom = true }
         } label: {
-            Label(store.displayedPreset == .custom ? store.periodDescription ?? "Custom" : store.displayedPreset.title, systemImage: "calendar")
+            Label(store.displayedPreset == .custom ? customTitle : String(localized: store.displayedPreset.title), systemImage: "calendar")
                 .labelStyle(.titleAndIcon)
         }
-        .help("Choose the period")
+        .help(.choosePeriod)
         .onChange(of: isEditingCustom) { _, isEditing in
             // Start from the period on screen.
             guard isEditing, let range = store.range else { return }
@@ -322,14 +324,14 @@ private struct DateRangeMenu: View {
             VStack(alignment: .trailing, spacing: 0) {
                 Form {
                     let today = Date.now
-                    DatePicker("From", selection: $start, in: ...today, displayedComponents: .date)
-                    DatePicker("To", selection: $end, in: min(start, today)...today, displayedComponents: .date)
+                    DatePicker(.rangeFrom, selection: $start, in: ...today, displayedComponents: .date)
+                    DatePicker(.rangeTo, selection: $end, in: min(start, today)...today, displayedComponents: .date)
                 }
                 .formStyle(.grouped)
                 .scrollDisabled(true)
                 HStack {
-                    Button("Cancel", role: .cancel) { isEditingCustom = false }
-                    Button("Apply") {
+                    Button(.cancel, role: .cancel) { isEditingCustom = false }
+                    Button(.apply) {
                         isEditingCustom = false
                         store.chooseCustomRange(from: start, through: end)
                     }

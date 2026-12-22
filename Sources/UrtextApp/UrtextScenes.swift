@@ -16,7 +16,7 @@ public struct UrtextScenes<UpdateSettings: View>: Scene {
     }
 
     public var body: some Scene {
-        Window("Urtext", id: "main") {
+        Window(Text(verbatim: "Urtext"), id: "main") {
             ContentView(store: store, onboarding: onboarding)
                 .frame(minWidth: 760, minHeight: 540)
                 .task { onboarding.start() }
@@ -38,19 +38,19 @@ private struct UrtextCommands: Commands {
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
             Group {
-                Button("Import Messages") { Task { await onboarding.importMessages() } }
+                Button(.importMessages) { Task { await onboarding.importMessages() } }
                     .keyboardShortcut("i", modifiers: [.command, .shift])
-                Button("Open Database…") { store.isChoosingDatabase = true }
+                Button(.openDatabase) { store.isChoosingDatabase = true }
                     .keyboardShortcut("o")
                 Divider()
-                Button("Refresh") { store.reload() }
+                Button(.refresh) { store.reload() }
                     .keyboardShortcut("r")
                     .disabled(store.databaseURL == nil)
             }
             .disabled(store.isImporting)
         }
         CommandGroup(after: .textEditing) {
-            Button("Find…") { find?() }
+            Button(.find) { find?() }
                 .keyboardShortcut("f")
                 .disabled(find == nil)
         }
@@ -60,13 +60,13 @@ private struct UrtextCommands: Commands {
                     .keyboardShortcut(KeyEquivalent(Character(String(index + 1))))
             }
             .disabled(store.dataset == nil)
-            Button("Back") { store.navigation.path.removeLast() }
+            Button(.back) { store.navigation.path.removeLast() }
                 .keyboardShortcut("[")
                 .disabled(store.navigation.path.isEmpty)
             Divider()
         }
         CommandGroup(replacing: .help) {
-            Button("Report an Issue…") {
+            Button(.reportIssue) {
                 openURL(URL(string: "https://github.com/colinvkim/Urtext/issues/new/choose")!)
             }
         }

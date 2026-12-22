@@ -17,11 +17,11 @@ struct SettingsView<UpdateSettings: View>: View {
 
                 if let hiddenSummary {
                     LabeledContent {
-                        Button("Manage…") { showingHidden = true }
-                            .accessibilityLabel("Manage hidden people and groups")
+                        Button(.manage) { showingHidden = true }
+                            .accessibilityLabel(.manageHidden)
                     } label: {
-                        SettingLabel(title: "Hidden from statistics", symbol: "eye.slash.fill", color: .indigo,
-                                     detail: hiddenSummary)
+                        SettingLabel(title: Text(.hiddenFromStatistics), symbol: "eye.slash.fill", color: .indigo,
+                                     detail: Text(hiddenSummary))
                     }
                 }
             }
@@ -42,14 +42,14 @@ struct SettingsView<UpdateSettings: View>: View {
         }
     }
 
-    private var hiddenSummary: String? {
+    private var hiddenSummary: LocalizedStringResource? {
         let people = store.hiddenPersonIDs.count
         let groups = store.choices.hiddenGroups.count
         switch (people, groups) {
         case (0, 0): return nil
-        case (0, _): return plural(groups, "group")
-        case (_, 0): return plural(people, "person", "people")
-        default: return "\(plural(people, "person", "people")) and \(plural(groups, "group"))"
+        case (0, _): return .groupCount(count: groups)
+        case (_, 0): return .peopleCount(count: people)
+        default: return .peopleAndGroupCounts(people: people, groups: groups)
         }
     }
 }
@@ -63,15 +63,15 @@ private struct ContactsSetting: View {
             case _ where store.databaseURL == nil:
                 EmptyView()
             case _ where store.contactsLookup == .resolving:
-                ProgressView().controlSize(.small).accessibilityLabel("Matching contacts")
+                ProgressView().controlSize(.small).accessibilityLabel(.matchingContacts)
             case .notDetermined:
-                Button("Use Contacts…") { Task { await store.resolveContacts() } }
+                Button(.useContactsEllipsis) { Task { await store.resolveContacts() } }
                     .disabled(store.isImporting)
             case .authorized:
                 Menu {
                     settingsLink
                 } label: {
-                    Text(store.contactsLookup == .failed ? "Try Again" : "Refresh Names")
+                    Text(store.contactsLookup == .failed ? .tryAgain : .refreshNames)
                 } primaryAction: {
                     Task { await store.resolveContacts(requestAccess: false) }
                 }
@@ -82,27 +82,27 @@ private struct ContactsSetting: View {
                 EmptyView()
             }
         } label: {
-            SettingLabel(title: "Contacts", symbol: "person.crop.circle.fill", color: .blue, detail: status)
+            SettingLabel(title: Text(.contacts), symbol: "person.crop.circle.fill", color: .blue, detail: Text(status))
         }
     }
 
     private var settingsLink: some View {
-        Link("Open System Settings…", destination: URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Contacts")!)
+        Link(.openSystemSettingsEllipsis, destination: URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Contacts")!)
     }
 
-    private var status: String {
+    private var status: LocalizedStringResource {
         guard store.databaseURL != nil else {
-            return "Import messages to see names and photos from Contacts."
+            return .contactsNeedsImport
         }
         return switch (store.contactAccess, store.contactsLookup) {
-        case (_, .resolving): "Looking up names and photos…"
-        case (.notDetermined, _): "Show names and photos for phone numbers and email addresses."
-        case (.denied, _): "Allow access in System Settings to see names and photos."
-        case (.restricted, _): "This Mac restricts access to Contacts."
-        case (.authorized, .failed): "Urtext couldn’t load names and photos."
+        case (_, .resolving): .contactsLookingUp
+        case (.notDetermined, _): .contactsOffer
+        case (.denied, _): .contactsDenied
+        case (.restricted, _): .contactsRestricted
+        case (.authorized, .failed): .contactsFailed
         case (.authorized, .matched(let names, let addresses)) where addresses > 0:
-            "Found names for \(names.formatted()) of \(plural(addresses, "address", "addresses"))."
-        case (.authorized, _): "Names and photos come from Contacts."
+            .contactsFound(names: names, addresses: addresses)
+        case (.authorized, _): .contactsSource
         }
     }
 }
@@ -113,15 +113,15 @@ private struct OnboardingSetting: View {
 
     var body: some View {
         LabeledContent {
-            Button("Replay") {
+            Button(.replay) {
                 onboarding.restart()
                 openWindow(id: "main")
             }
-            .accessibilityLabel("Replay onboarding")
+            .accessibilityLabel(.replayOnboarding)
             .disabled(onboarding.step != .finished || onboarding.store.isImporting)
         } label: {
-            SettingLabel(title: "Onboarding", symbol: "hand.wave.fill", color: .orange,
-                         detail: "See the welcome screens again.")
+            SettingLabel(title: Text(.onboarding), symbol: "hand.wave.fill", color: .orange,
+                         detail: Text(.onboardingDetail))
         }
     }
 }
@@ -132,30 +132,29 @@ private struct PrivacySetting: View {
 
     var body: some View {
         LabeledContent {
-            Button("Forget All Data…") { confirmingForget = true }
+            Button(.forgetAllDataEllipsis) { confirmingForget = true }
                 .disabled(!store.hasDataToForget || store.isImporting)
         } label: {
-            SettingLabel(title: "Privacy", symbol: "lock.fill", color: .gray,
-                         detail: "Your messages are processed entirely on this Mac. [Learn more](https://github.com/colinvkim/Urtext/blob/main/Docs/Privacy.md)")
+            SettingLabel(title: Text(.privacy), symbol: "lock.fill", color: .gray, detail: Text(.privacyDetail))
         }
-        .confirmationDialog("Forget all Urtext data?", isPresented: $confirmingForget, titleVisibility: .visible) {
-            Button("Forget All Data", role: .destructive, action: store.forgetData)
-            Button("Cancel", role: .cancel) {}
+        .confirmationDialog(.forgetAllDataTitle, isPresented: $confirmingForget, titleVisibility: .visible) {
+            Button(.forgetAllData, role: .destructive, action: store.forgetData)
+            Button(.cancel, role: .cancel) {}
         } message: {
-            Text("This clears your statistics, custom names, and list of hidden people and groups. It also resets how Urtext groups addresses.\n\nYour messages, contacts, and permissions won’t change. If Urtext still has access, it will import your messages the next time you open it.")
+            Text(.forgetAllDataMessage)
         }
     }
 }
 
 /// The icon, title, and detail on the left of a Settings row.
 public struct SettingLabel: View {
-    let title: LocalizedStringKey
+    let title: Text
     let symbol: String
     let color: Color
-    /// Can hold a Markdown link.
-    let detail: String
+    let detail: Text
 
-    public init(title: LocalizedStringKey, symbol: String, color: Color, detail: String) {
+    /// The app target has its own string catalog, so each side passes text it has already looked up.
+    public init(title: Text, symbol: String, color: Color, detail: Text) {
         self.title = title
         self.symbol = symbol
         self.color = color
@@ -171,8 +170,8 @@ public struct SettingLabel: View {
                 .background(color.gradient, in: .rect(cornerRadius: 7))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                Text(LocalizedStringKey(detail)).font(.callout).foregroundStyle(.secondary)
+                title
+                detail.font(.callout).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

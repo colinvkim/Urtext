@@ -11,19 +11,19 @@ struct OverviewPage: View {
                     noMessages
                     if !report.reactionSummary.isEmpty { reactions(report) }
                 } else {
-                    PageSection(title: "Summary") {
+                    PageSection(title: .summary) {
                         Summary(report: report, calendar: store.calendar, stats: [
-                            StatView(title: "Active days", value: report.activeDays.formatted(),
-                                     detail: "of \(report.periodDays.formatted()) days"),
-                            StatView(title: "Per active day", value: report.perActiveDay, detail: "messages on average"),
-                            StatView(title: "Conversations you started", value: report.dynamics.startShare,
+                            StatView(title: .activeDays, value: report.activeDays.formatted(),
+                                     detail: .ofDays(count: report.periodDays)),
+                            StatView(title: .perActiveDay, value: report.perActiveDay, detail: .messagesOnAverage),
+                            StatView(title: .conversationsYouStarted, value: report.dynamics.startShare,
                                      detail: report.dynamics.sessions > 0
-                                        ? "\(report.dynamics.startedByMe.formatted()) of \(report.dynamics.sessions.formatted())" : nil)
+                                        ? .partOfTotal(part: report.dynamics.startedByMe, total: report.dynamics.sessions) : nil)
                         ])
                         ActivityChart(report: report, calendar: store.calendar)
                         Highlights(store: store, report: report)
                     }
-                    PageSection(title: "People") {
+                    PageSection(title: .people) {
                         Columns {
                             TopPeople(store: store)
                         } trailing: {
@@ -33,12 +33,12 @@ struct OverviewPage: View {
                         }
                         MonthlyLeaders(store: store, months: report.topContactsByMonth)
                     }
-                    PageSection(title: "Habits") {
-                        ReportSection(title: "When you’re messaging") {
+                    PageSection(title: .habits) {
+                        ReportSection(title: .whenYouMessage) {
                             Punchcard(cells: report.punchcard, calendar: store.calendar)
                         }
                         reactions(report)
-                        AttachmentsCard(store: store, summary: report.attachments, subtitle: "Including groups")
+                        AttachmentsCard(store: store, summary: report.attachments, subtitle: .includingGroups)
                         EmojiSection(store: store, report: report)
                     }
                 }
@@ -50,7 +50,7 @@ struct OverviewPage: View {
             }
         }
         .defaultScrollAnchor(showsOnlyNoMessages ? .center : .top, for: .alignment)
-        .navigationTitle("Overview")
+        .navigationTitle(.overview)
         .navigationSubtitle(store.periodDescription ?? "")
     }
 
@@ -61,11 +61,11 @@ struct OverviewPage: View {
 
     private var noMessages: some View {
         ContentUnavailableView {
-            Label(store.displayedPreset == .allTime ? "No messages" : "No messages in this period",
+            Label(store.displayedPreset == .allTime ? .noMessagesTitle : .noMessagesInPeriod,
                   systemImage: "bubble.left.and.bubble.right")
         } actions: {
             if store.displayedPreset != .allTime {
-                Button("Show All Time") { store.choose(.allTime) }
+                Button(.showAllTime) { store.choose(.allTime) }
             }
         }
         .frame(maxWidth: .infinity)
@@ -115,7 +115,7 @@ private struct Highlights: View {
 
     var body: some View {
         if !report.highlights.isEmpty {
-            ReportSection(title: "Highlights") {
+            ReportSection(title: .highlights) {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(report.highlights.enumerated()), id: \.element) { index, highlight in
                         if index > 0 { Divider().padding(.leading, 34) }
@@ -147,7 +147,7 @@ private struct Highlights: View {
     }
 
     private func name(_ id: String) -> String {
-        store.person(id)?.name ?? store.group(id)?.name ?? "Someone"
+        store.person(id)?.name ?? store.group(id)?.name ?? String(localized: .someone)
     }
 }
 
@@ -155,11 +155,11 @@ private struct TopPeople: View {
     let store: AppStore
 
     var body: some View {
-        ReportSection(title: "Top people") {
-            Button("Show All") { store.navigation.section = .people }.buttonStyle(.link)
+        ReportSection(title: .topPeople) {
+            Button(.showAllPeople) { store.navigation.section = .people }.buttonStyle(.link)
         } content: {
             if store.people.isEmpty {
-                Text("No direct messages in this period.").foregroundStyle(.secondary)
+                Text(.noDirectMessagesInPeriod).foregroundStyle(.secondary)
             } else {
                 VStack(spacing: 4) {
                     ForEach(store.topPeople) { row($0) }
@@ -179,9 +179,9 @@ private struct TopPeople: View {
                 SplitBar(leading: person.sent, trailing: person.received, height: 5, scale: store.topPeople.first?.total)
             }
         }
-        .help("\(person.sent.formatted()) sent, \(person.received.formatted()) received")
+        .help(.directionCounts(sent: person.sent, received: person.received))
         .accessibilityLabel(person.person.name)
-        .accessibilityValue("\(person.total.formatted()) messages")
+        .accessibilityValue(.messageCount(count: person.total))
     }
 }
 
@@ -190,21 +190,21 @@ private struct MoversSection: View {
     let movers: Movers
     let comparison: PeriodComparison
 
-    private var subtitle: String? {
+    private var subtitle: LocalizedStringResource? {
         guard case .available(_, let range) = comparison else { return nil }
-        return "Compared with \(DateLabels.range(range, calendar: store.calendar))"
+        return .comparedWith(dates: DateLabels.range(range, calendar: store.calendar))
     }
 
     var body: some View {
-        ReportSection(title: "Changes", subtitle: subtitle) {
+        ReportSection(title: .changes, subtitle: subtitle) {
             VStack(alignment: .leading, spacing: 14) {
-                if !movers.rising.isEmpty { group("Talking more", movers.rising) }
-                if !movers.falling.isEmpty { group("Talking less", movers.falling) }
+                if !movers.rising.isEmpty { group(.talkingMore, movers.rising) }
+                if !movers.falling.isEmpty { group(.talkingLess, movers.falling) }
             }
         }
     }
 
-    private func group(_ title: String, _ movers: [Mover]) -> some View {
+    private func group(_ title: LocalizedStringResource, _ movers: [Mover]) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
             ForEach(movers) { mover in
@@ -215,7 +215,7 @@ private struct MoversSection: View {
                         .monospacedDigit()
                         .foregroundStyle(mover.change > 0 ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                 }
-                .help("\(mover.previous.formatted()) then, \(mover.current.formatted()) now")
+                .help(.thenAndNow(previous: mover.previous, current: mover.current))
             }
         }
     }
@@ -227,8 +227,8 @@ private struct DriftedSection: View {
 
     var body: some View {
         let asOf = store.dataset.map { DateLabels.day($0.importedAt, calendar: store.calendar, includeYear: true) }
-        ReportSection(title: "Drifted apart", subtitle: asOf.map { "As of \($0)" },
-                      titleHelp: "People you’ve texted much less often in the past \(DriftedPerson.recentDays) days than in the year before.") {
+        ReportSection(title: .driftedApart, subtitle: asOf.map { .asOf(day: $0) },
+                      titleHelp: .driftedHelp(days: DriftedPerson.recentDays)) {
             VStack(spacing: 4) {
                 ForEach(people) { row($0) }
             }
@@ -239,14 +239,14 @@ private struct DriftedSection: View {
         PersonButton(store: store, personID: drifted.personID, verticalPadding: 4) { name in
             VStack(alignment: .leading, spacing: 1) {
                 Text(name).lineLimit(1)
-                Text("Last message \(drifted.lastMessage, format: .relative(presentation: .named))")
+                Text(.lastMessageWhen(when: DateLabels.relative(drifted.lastMessage, calendar: store.calendar)))
                     .font(.callout).foregroundStyle(.secondary)
             }
             Spacer()
-            Text("Previously \(drifted.earlierMonthlyAverage.formatted(.number.precision(.fractionLength(0)))) messages per month")
+            Text(.previouslyPerMonth(count: Int(drifted.earlierMonthlyAverage.rounded(.toNearestOrEven))))
                 .monospacedDigit().foregroundStyle(.secondary)
         }
-        .help("\(plural(drifted.earlierCount, "message")) in the year before the last \(DriftedPerson.recentDays) days, \(drifted.recentCount.formatted()) since")
+        .help(.driftedTooltip(earlier: drifted.earlierCount, days: DriftedPerson.recentDays, recent: drifted.recentCount))
         .accessibilityLabel(store.personName(drifted.personID))
     }
 }
@@ -263,7 +263,7 @@ private struct MonthlyLeaders: View {
     var body: some View {
         let shownYear = YearPicker.shown(year, in: years)
         let shown = months.filter { store.calendar.component(.year, from: $0.date) == shownYear }
-        ReportSection(title: "Top person by month", subtitle: "Most direct messages each month") {
+        ReportSection(title: .topPersonByMonth, subtitle: .mostDirectMessagesByMonth) {
             if years.count > 1 { YearPicker(years: years, year: $year) }
         } content: {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12, alignment: .leading)], spacing: 6) {
@@ -275,21 +275,22 @@ private struct MonthlyLeaders: View {
     @ViewBuilder private func cell(_ month: MonthlyTopContact) -> some View {
         let title = DateLabels.month(month.date, calendar: store.calendar)
         if let leader = month.leaders.first {
+            let names = month.leaders.map(\.person.name).formatted(.list(type: .and))
             PersonButton(store: store, personID: leader.id, avatarSize: 26, spacing: 8, verticalPadding: 4) { name in
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("\(title) · \(leader.total.formatted())").font(.caption).monospacedDigit().foregroundStyle(.secondary)
-                    Text(month.leaders.count > 1 ? "\(name) +\(month.leaders.count - 1)" : name)
+                    Text(verbatim: "\(title) · \(leader.total.formatted())").font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                    Text(verbatim: month.leaders.count > 1 ? "\(name) +\((month.leaders.count - 1).formatted())" : name)
                         .font(.callout).lineLimit(1)
                 }
                 Spacer(minLength: 0)
             }
-            .help(month.leaders.map(\.person.name).formatted(.list(type: .and)) + ", \(plural(leader.total, "message"))")
-            .accessibilityLabel("\(title), \(month.leaders.map(\.person.name).formatted(.list(type: .and)))")
-            .accessibilityValue(plural(leader.total, "message"))
+            .help(.monthLeadersTooltip(names: names, messages: leader.total))
+            .accessibilityLabel(.monthLeaders(month: title, names: names))
+            .accessibilityValue(.messageCount(count: leader.total))
         } else {
             VStack(alignment: .leading, spacing: 0) {
                 Text(title).font(.caption).foregroundStyle(.secondary)
-                Text("No messages").font(.callout).foregroundStyle(.tertiary)
+                Text(.noMessagesTitle).font(.callout).foregroundStyle(.tertiary)
             }
             .padding(.vertical, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -305,21 +306,21 @@ struct EmojiSection: View {
     var body: some View {
         let source = store.navigation.emojiSource
         let emojis = report.emojis(for: source)
-        ReportSection(title: "Emoji") {
+        ReportSection(title: .emoji) {
             if !report.emojis.isEmpty {
-                Picker("Emoji to show", selection: Bindable(store.navigation).emojiSource) {
-                    Text("All").tag(EmojiSource.all)
-                    Text("Sent").tag(EmojiSource.sent)
+                Picker(.emojiFilter, selection: Bindable(store.navigation).emojiSource) {
+                    Text(.emojiAll).tag(EmojiSource.all)
+                    Text(.sent).tag(EmojiSource.sent)
                 }
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
             }
         } content: {
             if report.total > 0 && report.emojiAnalyzedMessages == 0 {
-                Text("No message text available for this period.").foregroundStyle(.secondary)
+                Text(.noMessageText).foregroundStyle(.secondary)
             } else if report.emojis.isEmpty {
-                Text("No emoji in this period.").foregroundStyle(.secondary)
+                Text(.noEmoji).foregroundStyle(.secondary)
             } else if emojis.isEmpty {
-                Text("You sent no emoji in this period.").foregroundStyle(.secondary)
+                Text(.noEmojiSent).foregroundStyle(.secondary)
             } else {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 52), spacing: 6)], spacing: 10) {
                     ForEach(emojis.prefix(limit)) { emoji in
@@ -328,7 +329,7 @@ struct EmojiSection: View {
                             Text(emoji.count(for: source).formatted(.number.notation(.compactName)))
                                 .font(.caption).monospacedDigit().foregroundStyle(.secondary)
                         }
-                        .help("\(emoji.sent.formatted()) sent, \(emoji.received.formatted()) received")
+                        .help(.directionCounts(sent: emoji.sent, received: emoji.received))
                         .accessibilityElement(children: .combine)
                     }
                 }

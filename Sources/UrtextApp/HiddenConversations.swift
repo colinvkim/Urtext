@@ -11,15 +11,15 @@ struct HiddenConversations: View {
         let groups = store.hiddenGroups
 
         VStack(alignment: .leading, spacing: 0) {
-            Text("Hidden from Statistics").font(.headline)
+            Text(.hiddenFromStatisticsTitle).font(.headline)
                 .padding([.top, .horizontal], 20)
             if people.isEmpty && groups.isEmpty {
-                ContentUnavailableView("Nothing Hidden", systemImage: "eye")
+                ContentUnavailableView(.nothingHidden, systemImage: "eye")
                     .frame(height: 150)
             } else {
                 Form {
                     if !people.isEmpty {
-                        Section("People") {
+                        Section(.people) {
                             ForEach(people) { person in
                                 row(person.name, detail: person.addressSummary, scope: .person(person.id)) {
                                     Avatar(name: person.name, size: 28, photo: store.contactPhoto(for: person.id))
@@ -28,7 +28,7 @@ struct HiddenConversations: View {
                         }
                     }
                     if !groups.isEmpty {
-                        Section("Groups") {
+                        Section(.groups) {
                             ForEach(groups) { group in
                                 row(group.name, detail: nil, scope: .group(group.id)) {
                                     Avatar(name: group.name, size: 28, isGroup: true)
@@ -42,7 +42,7 @@ struct HiddenConversations: View {
                 .frame(maxHeight: 320)
                 .fixedSize(horizontal: false, vertical: true)
             }
-            Button("Done") { dismiss() }
+            Button(.done) { dismiss() }
                 .keyboardShortcut(.defaultAction)
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .padding([.horizontal, .bottom], 20)
@@ -60,9 +60,9 @@ struct HiddenConversations: View {
                 }
             }
             Spacer()
-            Button("Show") { store.setHidden(false, scope, undoManager: undoManager) }
+            Button(.showAction) { store.setHidden(false, scope, undoManager: undoManager) }
                 .buttonStyle(.bordered)
-                .accessibilityLabel("Show \(name) in statistics")
+                .accessibilityLabel(.showNameInStatistics(name: name))
         }
         .padding(.vertical, 4)
     }

@@ -4,9 +4,9 @@ import UrtextCore
 import SwiftUI
 
 struct ReportSection<Content: View, Accessory: View>: View {
-    let title: String
-    var subtitle: String? = nil
-    var titleHelp: String? = nil
+    let title: LocalizedStringResource
+    var subtitle: LocalizedStringResource? = nil
+    var titleHelp: LocalizedStringResource? = nil
     @ViewBuilder var accessory: Accessory
     @ViewBuilder var content: Content
 
@@ -39,13 +39,14 @@ struct ReportSection<Content: View, Accessory: View>: View {
 }
 
 extension ReportSection where Accessory == EmptyView {
-    init(title: String, subtitle: String? = nil, titleHelp: String? = nil, @ViewBuilder content: () -> Content) {
+    init(title: LocalizedStringResource, subtitle: LocalizedStringResource? = nil, titleHelp: LocalizedStringResource? = nil,
+         @ViewBuilder content: () -> Content) {
         self.init(title: title, subtitle: subtitle, titleHelp: titleHelp, accessory: { EmptyView() }, content: content)
     }
 }
 
 struct PageSection<Content: View>: View {
-    let title: String
+    let title: LocalizedStringResource
     @ViewBuilder var content: Content
 
     var body: some View {
@@ -61,14 +62,14 @@ struct AllTimeSection<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
-        PageSection(title: "All time") { content }
+        PageSection(title: .allTime) { content }
     }
 }
 
 struct StatView: View {
-    let title: String
+    let title: LocalizedStringResource
     let value: String
-    var detail: String? = nil
+    var detail: LocalizedStringResource? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -114,7 +115,7 @@ struct Summary: View {
                 Text(report.total.formatted())
                     .font(.system(size: 60, weight: .regular, design: .serif))
                     .monospacedDigit()
-                Text(report.total == 1 ? "message" : "messages").font(.title2).foregroundStyle(.secondary)
+                Text(.messagesTotalUnit(count: report.total)).font(.title2).foregroundStyle(.secondary)
             }
             .lineLimit(1)
             .fixedSize()
@@ -140,9 +141,9 @@ struct DirectionSplit: View {
     var body: some View {
         VStack(spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                Text("\(leadingTitle) \(value(leading))")
+                Text(verbatim: "\(leadingTitle) \(value(leading))")
                 Spacer()
-                Text("\(trailingTitle) \(value(trailing))").foregroundStyle(.secondary)
+                Text(verbatim: "\(trailingTitle) \(value(trailing))").foregroundStyle(.secondary)
             }
             .font(.callout.weight(.medium))
             .monospacedDigit()
@@ -240,15 +241,16 @@ struct PersonButton<Content: View>: View {
 
 struct PeopleCounts: View {
     let store: AppStore
-    let title: String
+    let title: LocalizedStringResource
     let counts: [PersonCount]
-    let noun: String
+    /// A count with its noun, for VoiceOver.
+    let spokenCount: (Int) -> LocalizedStringResource
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.subheadline).foregroundStyle(.secondary)
             if counts.isEmpty {
-                Text("No one yet").foregroundStyle(.tertiary).padding(.vertical, 3)
+                Text(.noOneYet).foregroundStyle(.tertiary).padding(.vertical, 3)
             }
             ForEach(counts.prefix(5)) { count in
                 PersonButton(store: store, personID: count.personID, avatarSize: 26, spacing: 10, verticalPadding: 3) { name in
@@ -257,7 +259,7 @@ struct PeopleCounts: View {
                     Text(count.count.formatted()).monospacedDigit().foregroundStyle(.secondary)
                 }
                 .accessibilityLabel(store.personName(count.personID))
-                .accessibilityValue(plural(count.count, noun))
+                .accessibilityValue(spokenCount(count.count))
             }
         }
         .frame(minWidth: 240, maxWidth: .infinity, alignment: .leading)
@@ -337,8 +339,8 @@ struct YearPicker: View {
     }
 
     var body: some View {
-        Picker("Year", selection: Binding { Self.shown(year, in: years) ?? 0 } set: { year = $0 }) {
-            ForEach(years, id: \.self) { Text(String($0)).tag($0) }
+        Picker(.yearLabel, selection: Binding { Self.shown(year, in: years) ?? 0 } set: { year = $0 }) {
+            ForEach(years, id: \.self) { Text(verbatim: String($0)).tag($0) }
         }
         .labelsHidden().fixedSize()
     }
@@ -355,12 +357,12 @@ struct ActivityChart: View {
         switch report.activityGranularity { case .day: .day; case .week: .weekOfYear; case .month: .month }
     }
 
-    private var title: String {
-        if showsCalendar { return "Messages by day" }
+    private var title: LocalizedStringResource {
+        if showsCalendar { return .messagesByDay }
         switch report.activityGranularity {
-        case .day: return "Messages by day"
-        case .week: return "Messages by week"
-        case .month: return "Messages by month"
+        case .day: return .messagesByDay
+        case .week: return .messagesByWeek
+        case .month: return .messagesByMonth
         }
     }
 
@@ -369,9 +371,9 @@ struct ActivityChart: View {
         ReportSection(title: title) {
             HStack(spacing: 12) {
                 if showsCalendar && years.count > 1 { YearPicker(years: years, year: $calendarYear) }
-                Picker("View", selection: $showsCalendar) {
-                    Image(systemName: "chart.bar.fill").help("Chart").tag(false)
-                    Image(systemName: "calendar").help("Calendar").tag(true)
+                Picker(.chartStyle, selection: $showsCalendar) {
+                    Image(systemName: "chart.bar.fill").help(.chartStyleBars).tag(false)
+                    Image(systemName: "calendar").help(.chartStyleCalendar).tag(true)
                 }
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
             }
@@ -418,17 +420,17 @@ struct SentReceivedBars: View {
         }
         Chart {
             ForEach(buckets) { bucket in
-                BarMark(x: .value("Date", bucket.date, unit: unit), y: .value("Messages", bucket.sent))
-                    .foregroundStyle(by: .value("Direction", names.sent))
-                BarMark(x: .value("Date", bucket.date, unit: unit), y: .value("Messages", bucket.received))
-                    .foregroundStyle(by: .value("Direction", names.received))
+                BarMark(x: .value(.axisDate, bucket.date, unit: unit), y: .value(.axisMessages, bucket.sent))
+                    .foregroundStyle(by: .value(.axisDirection, names.sent))
+                BarMark(x: .value(.axisDate, bucket.date, unit: unit), y: .value(.axisMessages, bucket.received))
+                    .foregroundStyle(by: .value(.axisDirection, names.received))
             }
             if let selected {
-                RuleMark(x: .value("Date", selected.date, unit: unit))
+                RuleMark(x: .value(.axisDate, selected.date, unit: unit))
                     .foregroundStyle(.secondary.opacity(0.3))
                     .annotation(position: .top, overflowResolution: .init(x: .fit, y: .disabled)) {
                         ChartCallout(title: label(selected.date),
-                                     lines: ["\(selected.count.formatted()) messages",
+                                     lines: [String(localized: .messageCount(count: selected.count)),
                                              names.counts(sent: selected.sent, received: selected.received)])
                     }
             }
@@ -502,8 +504,9 @@ struct Punchcard: View {
                     // The top rows have no room above them, so their callout goes below.
                     .annotation(position: row(hovered.weekday) >= 5 ? .bottom : .top, spacing: 4,
                                 overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
-                        ChartCallout(title: "\(calendar.weekdaySymbols[hovered.weekday - 1]), \(DateLabels.hour(hovered.hour))",
-                                     lines: [plural(hovered.count, "message")])
+                        ChartCallout(title: String(localized: .weekdayAndHour(weekday: calendar.standaloneWeekdaySymbols[hovered.weekday - 1],
+                                                                                hour: DateLabels.hour(hovered.hour))),
+                                     lines: [String(localized: .messageCount(count: hovered.count))])
                     }
             }
         }
@@ -518,7 +521,7 @@ struct Punchcard: View {
             AxisMarks(position: .leading, values: (0..<7).map { Double($0) + 0.5 }) { value in
                 AxisValueLabel {
                     if let position = value.as(Double.self) {
-                        Text(calendar.shortWeekdaySymbols[weekday(row: Int(position)) - 1])
+                        Text(calendar.shortStandaloneWeekdaySymbols[weekday(row: Int(position)) - 1])
                     }
                 }
             }
@@ -526,13 +529,13 @@ struct Punchcard: View {
         .chartXSelection(value: $hoveredHour)
         .chartYSelection(value: $hoveredRow)
         .frame(height: 210)
-        .accessibilityLabel("Messages by weekday and hour")
+        .accessibilityLabel(.messagesByWeekdayAndHour)
     }
 
     private func square(_ cell: PunchcardCell) -> RectangleMark {
         let row = Double(row(cell.weekday))
-        return RectangleMark(xStart: .value("Hour", Double(cell.hour) + 0.06), xEnd: .value("Hour", Double(cell.hour) + 0.94),
-                             yStart: .value("Day", row + 0.08), yEnd: .value("Day", row + 0.92))
+        return RectangleMark(xStart: .value(.axisHour, Double(cell.hour) + 0.06), xEnd: .value(.axisHour, Double(cell.hour) + 0.94),
+                             yStart: .value(.axisWeekday, row + 0.08), yEnd: .value(.axisWeekday, row + 0.92))
     }
 }
 
@@ -595,7 +598,7 @@ struct CalendarHeatmap: View {
             if let date = selectedDate, calendar.component(.year, from: date) != year { selectedDate = nil }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Messages by day")
+        .accessibilityLabel(.messagesByDay)
         .accessibilityValue(summary)
         .accessibilityAdjustableAction { direction in
             move(byDays: direction == .increment ? 1 : -1)
@@ -604,23 +607,23 @@ struct CalendarHeatmap: View {
 
     private var legend: some View {
         HStack(spacing: gap) {
-            Text("Less").padding(.trailing, 3)
+            Text(.lessShade).padding(.trailing, 3)
             ForEach(0...HeatmapScale.levels, id: \.self) { level in
                 RoundedRectangle(cornerRadius: 3, style: .continuous)
                     .fill(HeatmapScale.style(level: level))
                     .frame(width: cell, height: cell)
             }
-            Text("More").padding(.leading, 3)
+            Text(.moreShade).padding(.leading, 3)
         }
         .font(.caption).foregroundStyle(.secondary)
         .fixedSize()
-        .help("Each shade covers about a quarter of the active days in this period.")
+        .help(.shadesHelp)
     }
 
-    private var summary: String {
-        guard let selected else { return "Hover over a day to see its messages." }
+    private var summary: LocalizedStringResource {
+        guard let selected else { return .hoverOverDay }
         let date = DateLabels.day(selected.date, calendar: calendar, includeYear: true)
-        return "\(date): \(selected.count.formatted()) messages, \(selected.sent.formatted()) sent"
+        return .dayAndMessageCounts(date: date, messages: selected.count, sent: selected.sent)
     }
 
     private func move(byDays offset: Int) {
@@ -707,7 +710,7 @@ enum DateLabels {
                        locale: Locale = .autoupdatingCurrent) -> String {
         switch granularity {
         case .day: day(date, calendar: calendar, includeYear: includeYear, locale: locale)
-        case .week: "Week of \(day(date, calendar: calendar, includeYear: true, locale: locale))"
+        case .week: String(localized: .weekOf(day: day(date, calendar: calendar, includeYear: true, locale: locale)))
         case .month: date.formatted(style(calendar, locale).month(.wide).year())
         }
     }
@@ -723,7 +726,13 @@ enum DateLabels {
         return formatter.string(from: range.start, to: max(range.start, range.end.addingTimeInterval(-1)))
     }
 
-    /// "7 PM" where the locale uses a 12-hour clock, "19:00" where it doesn't.
+    /// "5 minutes ago" or "yesterday", for use inside a sentence.
+    static func relative(_ date: Date, calendar: Calendar, locale: Locale = .autoupdatingCurrent) -> String {
+        date.formatted(Date.RelativeFormatStyle(presentation: .named, locale: locale, calendar: calendar,
+                                                capitalizationContext: .middleOfSentence))
+    }
+
+    /// "7 PM" or "19 Uhr" where the locale names the hour, "19:00" where it would be a bare number.
     static func hour(_ hour: Int, locale: Locale = .autoupdatingCurrent) -> String {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
