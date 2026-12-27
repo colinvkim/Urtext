@@ -1,56 +1,28 @@
 name: Bug report
-description: Report an incorrect count, an import problem, or something else that went wrong.
+description: Something is broken or a number looks wrong.
 labels: [bug]
 body:
   - type: markdown
     attributes:
       value: |
-        **Protect your privacy.** Use made-up examples. Don’t share your Messages database (`chat.db`), message text, contact details, group names, or unredacted screenshots.
-
-  - type: dropdown
-    id: area
-    attributes:
-      label: Where did you see the problem?
-      options:
-        - Setup or Messages access
-        - Import or refresh
-        - Counts, charts, or date ranges
-        - People or groups
-        - Contacts or names
-        - Sidebar or search
-        - Settings
-        - Other or not sure
-    validations:
-      required: true
+        Issues are public. Don’t post your `chat.db`, message text, names, phone numbers, or email addresses, and redact any screenshots.
 
   - type: textarea
     id: behavior
     attributes:
-      label: What happened and what did you expect?
-      description: For a counting problem, mention the selected period and whether it involved a direct chat or a group.
-      placeholder: After a refresh, Urtext took me back to the People list. I expected the same conversation to stay open.
+      label: What happened, and what did you expect?
+      description: If a count is wrong, include the date range and whether it’s a direct or group chat.
     validations:
       required: true
 
   - type: textarea
     id: steps
     attributes:
-      label: How can we reproduce it?
-      description: If it only happened once, tell us what you did just before it happened.
-      placeholder: |
-        1. Open a conversation in People.
-        2. Click Refresh.
-        3. Wait for the import to finish.
+      label: Steps to reproduce
+      description: If you can’t reproduce it, describe what you were doing at the time.
 
   - type: input
     id: versions
     attributes:
       label: Urtext and macOS versions
-      description: Check Urtext → About Urtext and Apple menu → About This Mac.
       placeholder: Urtext 1.0, macOS 26.2
-
-  - type: textarea
-    id: context
-    attributes:
-      label: Anything else that might help?
-      description: For example, does it happen every time or only with certain settings?
